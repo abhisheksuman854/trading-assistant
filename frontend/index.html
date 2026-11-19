@@ -1,267 +1,1131 @@
 <!DOCTYPE html>
 <html lang="en" class="dark">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TradeLens AI - Indian Stock Decision Support & Trade Shortlist Assistant</title>
   <style>
-    *, *::before, *::after { box-sizing: border-box; }
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.5; }
-    .hidden { display: none !important; }
-    .block { display: block; }
-    .inline-block { display: inline-block; }
-    .flex { display: flex; }
-    .inline-flex { display: inline-flex; }
-    .flex-col { flex-direction: column; }
-    .flex-wrap { flex-wrap: wrap; }
-    .flex-1 { flex: 1 1 0%; }
-    .shrink-0 { flex-shrink: 0; }
-    .items-center { align-items: center; }
-    .items-start { align-items: flex-start; }
-    .items-baseline { align-items: baseline; }
-    .justify-between { justify-content: space-between; }
-    .justify-center { justify-content: center; }
-    .justify-end { justify-content: flex-end; }
-    .grid { display: grid; }
-    .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
-    .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .col-span-full { grid-column: 1 / -1; }
-    .gap-1 { gap: 0.25rem; }
-    .gap-1\.5 { gap: 0.375rem; }
-    .gap-2 { gap: 0.5rem; }
-    .gap-3 { gap: 0.75rem; }
-    .gap-4 { gap: 1rem; }
-    .gap-6 { gap: 1.5rem; }
-    .space-y-1 > * + * { margin-top: 0.25rem; }
-    .space-y-1\.5 > * + * { margin-top: 0.375rem; }
-    .space-y-2 > * + * { margin-top: 0.5rem; }
-    .space-y-2\.5 > * + * { margin-top: 0.625rem; }
-    .space-y-3 > * + * { margin-top: 0.75rem; }
-    .space-y-4 > * + * { margin-top: 1rem; }
-    .space-y-5 > * + * { margin-top: 1.25rem; }
-    .space-y-6 > * + * { margin-top: 1.5rem; }
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .block {
+      display: block;
+    }
+
+    .inline-block {
+      display: inline-block;
+    }
+
+    .flex {
+      display: flex;
+    }
+
+    .inline-flex {
+      display: inline-flex;
+    }
+
+    .flex-col {
+      flex-direction: column;
+    }
+
+    .flex-wrap {
+      flex-wrap: wrap;
+    }
+
+    .flex-1 {
+      flex: 1 1 0%;
+    }
+
+    .shrink-0 {
+      flex-shrink: 0;
+    }
+
+    .items-center {
+      align-items: center;
+    }
+
+    .items-start {
+      align-items: flex-start;
+    }
+
+    .items-baseline {
+      align-items: baseline;
+    }
+
+    .justify-between {
+      justify-content: space-between;
+    }
+
+    .justify-center {
+      justify-content: center;
+    }
+
+    .justify-end {
+      justify-content: flex-end;
+    }
+
+    .grid {
+      display: grid;
+    }
+
+    .grid-cols-1 {
+      grid-template-columns: repeat(1, minmax(0, 1fr));
+    }
+
+    .grid-cols-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .grid-cols-4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .col-span-full {
+      grid-column: 1 / -1;
+    }
+
+    .gap-1 {
+      gap: 0.25rem;
+    }
+
+    .gap-1\.5 {
+      gap: 0.375rem;
+    }
+
+    .gap-2 {
+      gap: 0.5rem;
+    }
+
+    .gap-3 {
+      gap: 0.75rem;
+    }
+
+    .gap-4 {
+      gap: 1rem;
+    }
+
+    .gap-6 {
+      gap: 1.5rem;
+    }
+
+    .space-y-1>*+* {
+      margin-top: 0.25rem;
+    }
+
+    .space-y-1\.5>*+* {
+      margin-top: 0.375rem;
+    }
+
+    .space-y-2>*+* {
+      margin-top: 0.5rem;
+    }
+
+    .space-y-2\.5>*+* {
+      margin-top: 0.625rem;
+    }
+
+    .space-y-3>*+* {
+      margin-top: 0.75rem;
+    }
+
+    .space-y-4>*+* {
+      margin-top: 1rem;
+    }
+
+    .space-y-5>*+* {
+      margin-top: 1.25rem;
+    }
+
+    .space-y-6>*+* {
+      margin-top: 1.5rem;
+    }
+
     @media (min-width: 640px) {
-      .sm\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .sm\:grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .sm\:grid-cols-2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .sm\:grid-cols-4 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
     }
+
     @media (min-width: 768px) {
-      .md\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .md\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .md\:grid-cols-2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .md\:grid-cols-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
     }
+
     @media (min-width: 1024px) {
-      .lg\:flex { display: flex !important; }
-      .lg\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .lg\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .lg\:grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-      .lg\:grid-cols-12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
-      .lg\:col-span-4 { grid-column: span 4 / span 4; }
-      .lg\:col-span-5 { grid-column: span 5 / span 5; }
-      .lg\:col-span-7 { grid-column: span 7 / span 7; }
-      .lg\:col-span-8 { grid-column: span 8 / span 8; }
+      .lg\:flex {
+        display: flex !important;
+      }
+
+      .lg\:grid-cols-2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .lg\:grid-cols-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .lg\:grid-cols-4 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+
+      .lg\:grid-cols-12 {
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+      }
+
+      .lg\:col-span-4 {
+        grid-column: span 4 / span 4;
+      }
+
+      .lg\:col-span-5 {
+        grid-column: span 5 / span 5;
+      }
+
+      .lg\:col-span-7 {
+        grid-column: span 7 / span 7;
+      }
+
+      .lg\:col-span-8 {
+        grid-column: span 8 / span 8;
+      }
     }
-    .max-w-7xl { max-width: 80rem; }
-    .max-w-md { max-width: 28rem; }
-    .mx-auto { margin-left: auto; margin-right: auto; }
-    .min-h-screen { min-height: 100vh; }
-    .w-full { width: 100%; }
-    .w-2 { width: 0.5rem; }
-    .h-2 { height: 0.5rem; }
-    .w-2\.5 { width: 0.625rem; }
-    .h-2\.5 { height: 0.625rem; }
-    .w-8 { width: 2rem; }
-    .h-8 { height: 2rem; }
-    .w-10 { width: 2.5rem; }
-    .h-10 { height: 2.5rem; }
-    .w-14 { width: 3.5rem; }
-    .h-14 { height: 3.5rem; }
-    .p-1 { padding: 0.25rem; }
-    .p-1\.5 { padding: 0.375rem; }
-    .p-2 { padding: 0.5rem; }
-    .p-2\.5 { padding: 0.625rem; }
-    .p-3 { padding: 0.75rem; }
-    .p-4 { padding: 1rem; }
-    .p-5 { padding: 1.25rem; }
-    .p-8 { padding: 2rem; }
-    .px-1 { padding-left: 0.25rem; padding-right: 0.25rem; }
-    .px-1\.5 { padding-left: 0.375rem; padding-right: 0.375rem; }
-    .px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
-    .px-2\.5 { padding-left: 0.625rem; padding-right: 0.625rem; }
-    .px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
-    .px-3\.5 { padding-left: 0.875rem; padding-right: 0.875rem; }
-    .px-4 { padding-left: 1rem; padding-right: 1rem; }
-    .py-0\.5 { padding-top: 0.125rem; padding-bottom: 0.125rem; }
-    .py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
-    .py-1\.5 { padding-top: 0.375rem; padding-bottom: 0.375rem; }
-    .py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
-    .py-2\.5 { padding-top: 0.625rem; padding-bottom: 0.625rem; }
-    .py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
-    .py-6 { padding-top: 1.5rem; padding-bottom: 1.5rem; }
-    .pb-3 { padding-bottom: 0.75rem; }
-    .pb-4 { padding-bottom: 1rem; }
-    .pt-1\.5 { padding-top: 0.375rem; }
-    .pt-2 { padding-top: 0.5rem; }
-    .mr-1 { margin-right: 0.25rem; }
-    .mt-0\.5 { margin-top: 0.125rem; }
-    .mt-1 { margin-top: 0.25rem; }
-    .mt-1\.5 { margin-top: 0.375rem; }
-    .mt-2 { margin-top: 0.5rem; }
-    .mt-3 { margin-top: 0.75rem; }
-    .mt-6 { margin-top: 1.5rem; }
-    .mb-1 { margin-bottom: 0.25rem; }
-    .mb-1\.5 { margin-bottom: 0.375rem; }
-    .mb-2 { margin-bottom: 0.5rem; }
-    .mb-3 { margin-bottom: 0.75rem; }
-    .mb-4 { margin-bottom: 1rem; }
-    .mb-6 { margin-bottom: 1.5rem; }
-    .my-2\.5 { margin-top: 0.625rem; margin-bottom: 0.625rem; }
-    .my-3 { margin-top: 0.75rem; margin-bottom: 0.75rem; }
-    .fixed { position: fixed; }
-    .sticky { position: sticky; }
-    .relative { position: relative; }
-    .inset-0 { inset: 0; }
-    .top-0 { top: 0; }
-    .z-50 { z-index: 50; }
-    .overflow-hidden { overflow: hidden; }
-    .overflow-x-auto { overflow-x: auto; }
-    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .rounded { border-radius: 0.25rem; }
-    .rounded-md { border-radius: 0.375rem; }
-    .rounded-lg { border-radius: 0.5rem; }
-    .rounded-xl { border-radius: 0.75rem; }
-    .rounded-2xl { border-radius: 1rem; }
-    .rounded-full { border-radius: 9999px; }
-    .border { border: 1px solid; }
-    .border-t { border-top: 1px solid; }
-    .border-b { border-bottom: 1px solid; }
-    .text-left { text-align: left; }
-    .text-center { text-align: center; }
-    .text-right { text-align: right; }
-    .text-\[9px\] { font-size: 9px; }
-    .text-\[10px\] { font-size: 10px; }
-    .text-\[11px\] { font-size: 11px; }
-    .text-xs { font-size: 0.75rem; }
-    .text-sm { font-size: 0.875rem; }
-    .text-base { font-size: 1rem; }
-    .text-lg { font-size: 1.125rem; }
-    .text-xl { font-size: 1.25rem; }
-    .text-2xl { font-size: 1.5rem; }
-    .font-normal { font-weight: 400; }
-    .font-medium { font-weight: 500; }
-    .font-semibold { font-weight: 600; }
-    .font-bold { font-weight: 700; }
-    .font-extrabold { font-weight: 800; }
-    .font-black { font-weight: 900; }
-    .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    .uppercase { text-transform: uppercase; }
-    .tracking-wide { letter-spacing: 0.025em; }
-    .tracking-wider { letter-spacing: 0.05em; }
-    .cursor-pointer { cursor: pointer; }
-    .text-white { color: #ffffff; }
-    .text-emerald-400, .dark .dark\:text-emerald-400, .dark .dark\:text-emerald-300 { color: #34d399; }
-    .text-emerald-500, .text-emerald-600, .text-emerald-700 { color: #10b981; }
-    .text-amber-400, .text-amber-500, .text-amber-600, .text-amber-700, .dark .dark\:text-amber-300, .dark .dark\:text-amber-400 { color: #f59e0b; }
-    .text-rose-400, .text-rose-500, .text-rose-600, .text-rose-700, .dark .dark\:text-rose-300, .dark .dark\:text-rose-400 { color: #f43f5e; }
-    .text-blue-400, .text-blue-500, .text-blue-600, .text-blue-700, .dark .dark\:text-blue-300, .dark .dark\:text-blue-400 { color: #60a5fa; }
-    .bg-emerald-600 { background-color: #059669; }
-    .bg-emerald-500 { background-color: #10b981; }
-    .bg-emerald-500\/10 { background-color: rgba(16, 185, 129, 0.12); }
-    .bg-emerald-500\/20 { background-color: rgba(16, 185, 129, 0.22); }
-    .bg-emerald-500\/5 { background-color: rgba(16, 185, 129, 0.06); }
-    .bg-amber-500 { background-color: #f59e0b; }
-    .bg-amber-500\/10 { background-color: rgba(245, 158, 11, 0.12); }
-    .bg-amber-500\/20 { background-color: rgba(245, 158, 11, 0.22); }
-    .bg-rose-500 { background-color: #f43f5e; }
-    .bg-rose-500\/10 { background-color: rgba(244, 63, 94, 0.12); }
-    .bg-rose-500\/20 { background-color: rgba(244, 63, 94, 0.22); }
-    .bg-blue-500\/10 { background-color: rgba(59, 130, 246, 0.12); }
-    .bg-blue-500\/20 { background-color: rgba(59, 130, 246, 0.22); }
-    .bg-slate-950\/70 { background-color: rgba(2, 6, 23, 0.78); }
-    .border-emerald-500\/20, .border-emerald-500\/30, .border-emerald-500\/40, .border-emerald-500\/50 { border-color: rgba(16, 185, 129, 0.35); }
-    .border-amber-500\/20, .border-amber-500\/30, .border-amber-500\/50 { border-color: rgba(245, 158, 11, 0.35); }
-    .border-rose-500\/20, .border-rose-500\/30, .border-rose-500\/50 { border-color: rgba(244, 63, 94, 0.35); }
-    .border-blue-500\/20, .border-blue-500\/30 { border-color: rgba(59, 130, 246, 0.35); }
-    button { cursor: pointer; font-family: inherit; }
-    input, select { font-family: inherit; }
-    .dark .dark\:hidden { display: none; }
-    .dark .dark\:inline { display: inline; }
+
+    .max-w-7xl {
+      max-width: 80rem;
+    }
+
+    .max-w-md {
+      max-width: 28rem;
+    }
+
+    .mx-auto {
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    .min-h-screen {
+      min-height: 100vh;
+    }
+
+    .w-full {
+      width: 100%;
+    }
+
+    .w-2 {
+      width: 0.5rem;
+    }
+
+    .h-2 {
+      height: 0.5rem;
+    }
+
+    .w-2\.5 {
+      width: 0.625rem;
+    }
+
+    .h-2\.5 {
+      height: 0.625rem;
+    }
+
+    .w-8 {
+      width: 2rem;
+    }
+
+    .h-8 {
+      height: 2rem;
+    }
+
+    .w-10 {
+      width: 2.5rem;
+    }
+
+    .h-10 {
+      height: 2.5rem;
+    }
+
+    .w-14 {
+      width: 3.5rem;
+    }
+
+    .h-14 {
+      height: 3.5rem;
+    }
+
+    .p-1 {
+      padding: 0.25rem;
+    }
+
+    .p-1\.5 {
+      padding: 0.375rem;
+    }
+
+    .p-2 {
+      padding: 0.5rem;
+    }
+
+    .p-2\.5 {
+      padding: 0.625rem;
+    }
+
+    .p-3 {
+      padding: 0.75rem;
+    }
+
+    .p-4 {
+      padding: 1rem;
+    }
+
+    .p-5 {
+      padding: 1.25rem;
+    }
+
+    .p-8 {
+      padding: 2rem;
+    }
+
+    .px-1 {
+      padding-left: 0.25rem;
+      padding-right: 0.25rem;
+    }
+
+    .px-1\.5 {
+      padding-left: 0.375rem;
+      padding-right: 0.375rem;
+    }
+
+    .px-2 {
+      padding-left: 0.5rem;
+      padding-right: 0.5rem;
+    }
+
+    .px-2\.5 {
+      padding-left: 0.625rem;
+      padding-right: 0.625rem;
+    }
+
+    .px-3 {
+      padding-left: 0.75rem;
+      padding-right: 0.75rem;
+    }
+
+    .px-3\.5 {
+      padding-left: 0.875rem;
+      padding-right: 0.875rem;
+    }
+
+    .px-4 {
+      padding-left: 1rem;
+      padding-right: 1rem;
+    }
+
+    .py-0\.5 {
+      padding-top: 0.125rem;
+      padding-bottom: 0.125rem;
+    }
+
+    .py-1 {
+      padding-top: 0.25rem;
+      padding-bottom: 0.25rem;
+    }
+
+    .py-1\.5 {
+      padding-top: 0.375rem;
+      padding-bottom: 0.375rem;
+    }
+
+    .py-2 {
+      padding-top: 0.5rem;
+      padding-bottom: 0.5rem;
+    }
+
+    .py-2\.5 {
+      padding-top: 0.625rem;
+      padding-bottom: 0.625rem;
+    }
+
+    .py-3 {
+      padding-top: 0.75rem;
+      padding-bottom: 0.75rem;
+    }
+
+    .py-6 {
+      padding-top: 1.5rem;
+      padding-bottom: 1.5rem;
+    }
+
+    .pb-3 {
+      padding-bottom: 0.75rem;
+    }
+
+    .pb-4 {
+      padding-bottom: 1rem;
+    }
+
+    .pt-1\.5 {
+      padding-top: 0.375rem;
+    }
+
+    .pt-2 {
+      padding-top: 0.5rem;
+    }
+
+    .mr-1 {
+      margin-right: 0.25rem;
+    }
+
+    .mt-0\.5 {
+      margin-top: 0.125rem;
+    }
+
+    .mt-1 {
+      margin-top: 0.25rem;
+    }
+
+    .mt-1\.5 {
+      margin-top: 0.375rem;
+    }
+
+    .mt-2 {
+      margin-top: 0.5rem;
+    }
+
+    .mt-3 {
+      margin-top: 0.75rem;
+    }
+
+    .mt-6 {
+      margin-top: 1.5rem;
+    }
+
+    .mb-1 {
+      margin-bottom: 0.25rem;
+    }
+
+    .mb-1\.5 {
+      margin-bottom: 0.375rem;
+    }
+
+    .mb-2 {
+      margin-bottom: 0.5rem;
+    }
+
+    .mb-3 {
+      margin-bottom: 0.75rem;
+    }
+
+    .mb-4 {
+      margin-bottom: 1rem;
+    }
+
+    .mb-6 {
+      margin-bottom: 1.5rem;
+    }
+
+    .my-2\.5 {
+      margin-top: 0.625rem;
+      margin-bottom: 0.625rem;
+    }
+
+    .my-3 {
+      margin-top: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .fixed {
+      position: fixed;
+    }
+
+    .sticky {
+      position: sticky;
+    }
+
+    .relative {
+      position: relative;
+    }
+
+    .inset-0 {
+      inset: 0;
+    }
+
+    .top-0 {
+      top: 0;
+    }
+
+    .z-50 {
+      z-index: 50;
+    }
+
+    .overflow-hidden {
+      overflow: hidden;
+    }
+
+    .overflow-x-auto {
+      overflow-x: auto;
+    }
+
+    .truncate {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .rounded {
+      border-radius: 0.25rem;
+    }
+
+    .rounded-md {
+      border-radius: 0.375rem;
+    }
+
+    .rounded-lg {
+      border-radius: 0.5rem;
+    }
+
+    .rounded-xl {
+      border-radius: 0.75rem;
+    }
+
+    .rounded-2xl {
+      border-radius: 1rem;
+    }
+
+    .rounded-full {
+      border-radius: 9999px;
+    }
+
+    .border {
+      border: 1px solid;
+    }
+
+    .border-t {
+      border-top: 1px solid;
+    }
+
+    .border-b {
+      border-bottom: 1px solid;
+    }
+
+    .text-left {
+      text-align: left;
+    }
+
+    .text-center {
+      text-align: center;
+    }
+
+    .text-right {
+      text-align: right;
+    }
+
+    .text-\[9px\] {
+      font-size: 9px;
+    }
+
+    .text-\[10px\] {
+      font-size: 10px;
+    }
+
+    .text-\[11px\] {
+      font-size: 11px;
+    }
+
+    .text-xs {
+      font-size: 0.75rem;
+    }
+
+    .text-sm {
+      font-size: 0.875rem;
+    }
+
+    .text-base {
+      font-size: 1rem;
+    }
+
+    .text-lg {
+      font-size: 1.125rem;
+    }
+
+    .text-xl {
+      font-size: 1.25rem;
+    }
+
+    .text-2xl {
+      font-size: 1.5rem;
+    }
+
+    .font-normal {
+      font-weight: 400;
+    }
+
+    .font-medium {
+      font-weight: 500;
+    }
+
+    .font-semibold {
+      font-weight: 600;
+    }
+
+    .font-bold {
+      font-weight: 700;
+    }
+
+    .font-extrabold {
+      font-weight: 800;
+    }
+
+    .font-black {
+      font-weight: 900;
+    }
+
+    .font-mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .uppercase {
+      text-transform: uppercase;
+    }
+
+    .tracking-wide {
+      letter-spacing: 0.025em;
+    }
+
+    .tracking-wider {
+      letter-spacing: 0.05em;
+    }
+
+    .cursor-pointer {
+      cursor: pointer;
+    }
+
+    .text-white {
+      color: #ffffff;
+    }
+
+    .text-emerald-400,
+    .dark .dark\:text-emerald-400,
+    .dark .dark\:text-emerald-300 {
+      color: #34d399;
+    }
+
+    .text-emerald-500,
+    .text-emerald-600,
+    .text-emerald-700 {
+      color: #10b981;
+    }
+
+    .text-amber-400,
+    .text-amber-500,
+    .text-amber-600,
+    .text-amber-700,
+    .dark .dark\:text-amber-300,
+    .dark .dark\:text-amber-400 {
+      color: #f59e0b;
+    }
+
+    .text-rose-400,
+    .text-rose-500,
+    .text-rose-600,
+    .text-rose-700,
+    .dark .dark\:text-rose-300,
+    .dark .dark\:text-rose-400 {
+      color: #f43f5e;
+    }
+
+    .text-blue-400,
+    .text-blue-500,
+    .text-blue-600,
+    .text-blue-700,
+    .dark .dark\:text-blue-300,
+    .dark .dark\:text-blue-400 {
+      color: #60a5fa;
+    }
+
+    .bg-emerald-600 {
+      background-color: #059669;
+    }
+
+    .bg-emerald-500 {
+      background-color: #10b981;
+    }
+
+    .bg-emerald-500\/10 {
+      background-color: rgba(16, 185, 129, 0.12);
+    }
+
+    .bg-emerald-500\/20 {
+      background-color: rgba(16, 185, 129, 0.22);
+    }
+
+    .bg-emerald-500\/5 {
+      background-color: rgba(16, 185, 129, 0.06);
+    }
+
+    .bg-amber-500 {
+      background-color: #f59e0b;
+    }
+
+    .bg-amber-500\/10 {
+      background-color: rgba(245, 158, 11, 0.12);
+    }
+
+    .bg-amber-500\/20 {
+      background-color: rgba(245, 158, 11, 0.22);
+    }
+
+    .bg-rose-500 {
+      background-color: #f43f5e;
+    }
+
+    .bg-rose-500\/10 {
+      background-color: rgba(244, 63, 94, 0.12);
+    }
+
+    .bg-rose-500\/20 {
+      background-color: rgba(244, 63, 94, 0.22);
+    }
+
+    .bg-blue-500\/10 {
+      background-color: rgba(59, 130, 246, 0.12);
+    }
+
+    .bg-blue-500\/20 {
+      background-color: rgba(59, 130, 246, 0.22);
+    }
+
+    .text-slate-300 {
+      color: #cbd5e1;
+    }
+
+    .text-slate-400 {
+      color: #94a3b8;
+    }
+
+    .text-slate-500 {
+      color: #64748b;
+    }
+
+    .text-slate-900 {
+      color: #0f172a;
+    }
+
+    .bg-slate-100 {
+      background-color: #f1f5f9;
+    }
+
+    .bg-slate-200 {
+      background-color: #e2e8f0;
+    }
+
+    .bg-slate-200\/50 {
+      background-color: rgba(226, 232, 240, 0.5);
+    }
+
+    .bg-slate-200\/60 {
+      background-color: rgba(226, 232, 240, 0.6);
+    }
+
+    .bg-slate-500\/10 {
+      background-color: rgba(100, 116, 139, 0.1);
+    }
+
+    .bg-slate-500\/20 {
+      background-color: rgba(100, 116, 139, 0.2);
+    }
+
+    .bg-slate-700 {
+      background-color: #334155;
+    }
+
+    .bg-slate-800 {
+      background-color: #1e293b;
+    }
+
+    .bg-slate-800\/30 {
+      background-color: rgba(30, 41, 59, 0.3);
+    }
+
+    .bg-slate-800\/40 {
+      background-color: rgba(30, 41, 59, 0.4);
+    }
+
+    .bg-slate-800\/80 {
+      background-color: rgba(30, 41, 59, 0.8);
+    }
+
+    .bg-slate-900 {
+      background-color: #0f172a;
+    }
+
+    .bg-slate-900\/20 {
+      background-color: rgba(15, 23, 42, 0.2);
+    }
+
+    .bg-slate-900\/60 {
+      background-color: rgba(15, 23, 42, 0.6);
+    }
+
+    .bg-slate-900\/80 {
+      background-color: rgba(15, 23, 42, 0.8);
+    }
+
+    .bg-slate-950\/70 {
+      background-color: rgba(2, 6, 23, 0.78);
+    }
+
+    .dark .dark\:bg-slate-800 {
+      background-color: #1e293b;
+    }
+
+    .dark .dark\:bg-slate-800\/40 {
+      background-color: rgba(30, 41, 59, 0.4);
+    }
+
+    .dark .dark\:bg-slate-800\/80 {
+      background-color: rgba(30, 41, 59, 0.8);
+    }
+
+    .dark .dark\:bg-slate-900 {
+      background-color: #0f172a;
+    }
+
+    .dark .dark\:bg-slate-900\/60 {
+      background-color: rgba(15, 23, 42, 0.6);
+    }
+
+    .dark .dark\:bg-slate-900\/80 {
+      background-color: rgba(15, 23, 42, 0.8);
+    }
+
+    .border-emerald-500\/20,
+    .border-emerald-500\/30,
+    .border-emerald-500\/40,
+    .border-emerald-500\/50 {
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .border-amber-500\/20,
+    .border-amber-500\/30,
+    .border-amber-500\/50 {
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+
+    .border-rose-500\/20,
+    .border-rose-500\/30,
+    .border-rose-500\/50 {
+      border-color: rgba(244, 63, 94, 0.35);
+    }
+
+    .border-blue-500\/20,
+    .border-blue-500\/30 {
+      border-color: rgba(59, 130, 246, 0.35);
+    }
+
+    button {
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    input,
+    select {
+      font-family: inherit;
+    }
+
+    input,
+    select,
+    textarea {
+      font-family: inherit;
+    }
+
+    div[role="tablist"] button {
+      background-color: transparent !important;
+      border: none !important;
+      border-bottom: 2px solid transparent !important;
+      border-radius: 0 !important;
+      outline: none !important;
+      box-shadow: none !important;
+      cursor: pointer;
+    }
+
+    div[role="tablist"] button:hover {
+      background-color: transparent !important;
+    }
+
+    div[role="tablist"] button.tab-active {
+      border-bottom: 2px solid #10b981 !important;
+      color: #10b981 !important;
+      font-weight: 700 !important;
+      background-color: transparent !important;
+    }
+
+    .dark .dark\:hidden {
+      display: none;
+    }
+
+    .dark .dark\:inline {
+      display: inline;
+    }
+
     /* Self-contained offline icons (zero external CDN CSS dependencies) */
-    .fa-solid { font-style: normal; font-weight: 700; display: inline-block; }
-    .fa-chevron-left::before { content: "◀"; }
-    .fa-chevron-right::before { content: "▶"; }
-    .fa-shield-halved::before, .fa-shield-virus::before, .fa-shield-check::before, .fa-shield-heart::before { content: "🛡"; }
-    .fa-sun::before { content: "☀"; }
-    .fa-moon::before { content: "🌙"; }
-    .fa-arrows-rotate::before { content: "↻"; }
-    .fa-key::before { content: "🔑"; }
-    .fa-circle-info::before { content: "ℹ"; }
-    .fa-fire::before { content: "🔥"; }
-    .fa-bolt::before { content: "⚡"; }
-    .fa-list-check::before { content: "☑"; }
-    .fa-chart-pie::before, .fa-chart-line::before { content: "📈"; }
-    .fa-briefcase::before { content: "💼"; }
-    .fa-ban::before, .fa-circle-xmark::before { content: "⛔"; }
-    .fa-wallet::before { content: "👛"; }
-    .fa-check::before, .fa-circle-check::before { content: "✔"; }
-    .fa-triangle-exclamation::before, .fa-circle-exclamation::before { content: "⚠"; }
-    .fa-bell::before { content: "🔔"; }
-    .fa-crown::before { content: "👑"; }
-    .fa-filter::before { content: "🔍"; }
-    .fa-gear::before { content: "⚙"; }
-    .fa-plus::before, .fa-plus-circle::before { content: "➕"; }
-    .fa-clock-rotate-left::before { content: "🕒"; }
-    .fa-book::before { content: "📘"; }
-    .fa-file-invoice::before { content: "📄"; }
-    .fa-compass::before { content: "🧭"; }
-    .fa-trash-can::before { content: "🗑"; }
-    .fa-door-open::before { content: "🚪"; }
-    .fa-arrow-up-right-dots::before, .fa-arrow-trend-up::before { content: "↗"; }
-    .fa-caret-up::before { content: "▲"; }
-    .fa-caret-down::before { content: "▼"; }
-    .fa-spinner::before { content: "⏳"; }
+    .fa-solid {
+      font-style: normal;
+      font-weight: 700;
+      display: inline-block;
+    }
+
+    .fa-chevron-left::before {
+      content: "◀";
+    }
+
+    .fa-chevron-right::before {
+      content: "▶";
+    }
+
+    .fa-shield-halved::before,
+    .fa-shield-virus::before,
+    .fa-shield-check::before,
+    .fa-shield-heart::before {
+      content: "🛡";
+    }
+
+    .fa-sun::before {
+      content: "☀";
+    }
+
+    .fa-moon::before {
+      content: "🌙";
+    }
+
+    .fa-arrows-rotate::before {
+      content: "↻";
+    }
+
+    .fa-key::before {
+      content: "🔑";
+    }
+
+    .fa-circle-info::before {
+      content: "ℹ";
+    }
+
+    .fa-fire::before {
+      content: "🔥";
+    }
+
+    .fa-bolt::before {
+      content: "⚡";
+    }
+
+    .fa-list-check::before {
+      content: "☑";
+    }
+
+    .fa-chart-pie::before,
+    .fa-chart-line::before {
+      content: "📈";
+    }
+
+    .fa-briefcase::before {
+      content: "💼";
+    }
+
+    .fa-ban::before,
+    .fa-circle-xmark::before {
+      content: "⛔";
+    }
+
+    .fa-wallet::before {
+      content: "👛";
+    }
+
+    .fa-check::before,
+    .fa-circle-check::before {
+      content: "✔";
+    }
+
+    .fa-triangle-exclamation::before,
+    .fa-circle-exclamation::before {
+      content: "⚠";
+    }
+
+    .fa-bell::before {
+      content: "🔔";
+    }
+
+    .fa-crown::before {
+      content: "👑";
+    }
+
+    .fa-filter::before {
+      content: "🔍";
+    }
+
+    .fa-gear::before {
+      content: "⚙";
+    }
+
+    .fa-plus::before,
+    .fa-plus-circle::before {
+      content: "➕";
+    }
+
+    .fa-clock-rotate-left::before {
+      content: "🕒";
+    }
+
+    .fa-book::before {
+      content: "📘";
+    }
+
+    .fa-file-invoice::before {
+      content: "📄";
+    }
+
+    .fa-compass::before {
+      content: "🧭";
+    }
+
+    .fa-trash-can::before {
+      content: "🗑";
+    }
+
+    .fa-door-open::before {
+      content: "🚪";
+    }
+
+    .fa-arrow-up-right-dots::before,
+    .fa-arrow-trend-up::before {
+      content: "↗";
+    }
+
+    .fa-caret-up::before {
+      content: "▲";
+    }
+
+    .fa-caret-down::before {
+      content: "▼";
+    }
+
+    .fa-spinner::before {
+      content: "⏳";
+    }
+
     /* Dark Theme Styles */
     html.dark body {
       background-color: #0b0f19;
       color: #f3f4f6;
+      color-scheme: dark;
     }
+
+    html.dark select,
+    html.dark input {
+      background-color: #0f172a;
+      color: #f9fafb;
+      border-color: rgba(55, 65, 81, 0.6);
+      color-scheme: dark;
+    }
+
+    html.dark select option {
+      background-color: #0f172a;
+      color: #f9fafb;
+    }
+
     html.dark .card-theme {
       background: rgba(17, 24, 39, 0.85);
       border-color: rgba(55, 65, 81, 0.6);
     }
+
     html.dark .header-theme {
       background: rgba(11, 15, 25, 0.95);
       border-color: #1f2937;
     }
+
     html.dark .sub-card-theme {
       background: rgba(15, 23, 42, 0.6);
       border-color: rgba(55, 65, 81, 0.4);
     }
-    html.dark .text-theme-primary { color: #f9fafb; }
-    html.dark .text-theme-secondary { color: #9ca3af; }
-    html.dark .border-theme { border-color: #1f2937; }
+
+    html.dark .text-theme-primary {
+      color: #f9fafb;
+    }
+
+    html.dark .text-theme-secondary {
+      color: #9ca3af;
+    }
+
+    html.dark .border-theme {
+      border-color: #1f2937;
+    }
 
     /* Light Theme Styles */
     html.light body {
       background-color: #f8fafc;
       color: #0f172a;
+      color-scheme: light;
     }
+
+    html.light select,
+    html.light input {
+      background-color: #ffffff;
+      color: #0f172a;
+      border-color: #cbd5e1;
+      color-scheme: light;
+    }
+
+    html.light select option {
+      background-color: #ffffff;
+      color: #0f172a;
+    }
+
     html.light .card-theme {
       background: #ffffff;
       border-color: #e2e8f0;
       box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
     }
+
     html.light .header-theme {
       background: #ffffff;
       border-color: #e2e8f0;
       box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
     }
+
     html.light .sub-card-theme {
       background: #f1f5f9;
       border-color: #cbd5e1;
     }
-    html.light .text-theme-primary { color: #0f172a; }
-    html.light .text-theme-secondary { color: #64748b; }
-    html.light .border-theme { border-color: #e2e8f0; }
+
+    html.light .text-theme-primary {
+      color: #0f172a;
+    }
+
+    html.light .text-theme-secondary {
+      color: #64748b;
+    }
+
+    html.light .border-theme {
+      border-color: #e2e8f0;
+    }
 
     .badge {
       font-size: 0.72rem;
@@ -272,20 +1136,28 @@
       align-items: center;
       gap: 0.35rem;
     }
+
     .tab-active {
       border-bottom: 2px solid #10b981;
       color: #10b981 !important;
       font-weight: 700;
     }
-    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+
+    button:focus-visible,
+    a:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    summary:focus-visible {
       outline: 2px solid #10b981;
       outline-offset: 2px;
     }
+
     .copy-wrap {
       display: inline-flex;
       align-items: center;
       gap: 0.45rem;
     }
+
     .copy-status-pill {
       font-size: 11px;
       padding: 0.15rem 0.5rem;
@@ -296,9 +1168,11 @@
       transition: opacity 0.15s ease;
       pointer-events: none;
     }
+
     .copy-status-pill.is-visible {
       opacity: 1;
     }
+
     dialog.setup-dialog {
       border: 1px solid rgba(55, 65, 81, 0.75);
       border-radius: 1rem;
@@ -309,20 +1183,24 @@
       color: #f9fafb;
       overscroll-behavior: contain;
     }
+
     dialog.setup-dialog:modal {
       overscroll-behavior: contain;
     }
+
     html.light dialog.setup-dialog {
       background: #ffffff;
       color: #0f172a;
       border-color: #cbd5e1;
     }
+
     dialog.setup-dialog::backdrop {
       background: rgba(2, 6, 23, 0.78);
       overflow: hidden;
       overscroll-behavior: contain;
     }
-    details.setup-details > summary {
+
+    details.setup-details>summary {
       cursor: pointer;
       list-style: none;
       display: flex;
@@ -331,40 +1209,50 @@
       padding: 0.6rem 0.85rem;
       border-radius: 0.5rem;
     }
-    details.setup-details > summary::-webkit-details-marker {
+
+    details.setup-details>summary::-webkit-details-marker {
       display: none;
     }
-    details.setup-details[open] > summary .details-chevron {
+
+    details.setup-details[open]>summary .details-chevron {
       transform: rotate(90deg);
     }
+
     .details-chevron {
       display: inline-block;
       transition: transform 0.15s ease;
     }
   </style>
 </head>
+
 <body class="min-h-screen transition-colors duration-200">
 
   <!-- PROMINENT LIVE MARKET INDICES BAR (Clean, Legible Cards) -->
   <div class="header-theme border-b border-theme py-2.5 px-4 transition-colors relative shadow-sm">
     <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
       <!-- Left scroll button -->
-      <button type="button" data-action="scroll-indices" data-amount="-240" class="h-8 w-8 rounded-lg sub-card-theme border border-theme text-theme-secondary hover:text-theme-primary flex items-center justify-center shrink-0 transition" title="Scroll Left">
+      <button type="button" data-action="scroll-indices" data-amount="-240"
+        class="h-8 w-8 rounded-lg sub-card-theme border border-theme text-theme-secondary hover:text-theme-primary flex items-center justify-center shrink-0 transition"
+        title="Scroll Left">
         <i class="fa-solid fa-chevron-left text-xs"></i>
       </button>
 
       <!-- Scrollable Index Cards Container -->
-      <div id="indicesScrollContainer" class="flex items-center gap-3 overflow-x-auto scroll-smooth scrollbar-none py-0.5 flex-1">
+      <div id="indicesScrollContainer"
+        class="flex items-center gap-3 overflow-x-auto scroll-smooth scrollbar-none py-0.5 flex-1">
         <!-- Rendered via JS -->
       </div>
 
       <!-- Right scroll button -->
-      <button type="button" data-action="scroll-indices" data-amount="240" class="h-8 w-8 rounded-lg sub-card-theme border border-theme text-theme-secondary hover:text-theme-primary flex items-center justify-center shrink-0 transition" title="Scroll Right">
+      <button type="button" data-action="scroll-indices" data-amount="240"
+        class="h-8 w-8 rounded-lg sub-card-theme border border-theme text-theme-secondary hover:text-theme-primary flex items-center justify-center shrink-0 transition"
+        title="Scroll Right">
         <i class="fa-solid fa-chevron-right text-xs"></i>
       </button>
 
       <!-- Feed Indicator Badge (Accurately reflects LIVE vs SIMULATED) -->
-      <div id="feedStatusBadge" class="shrink-0 hidden lg:flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400">
+      <div id="feedStatusBadge"
+        class="shrink-0 hidden lg:flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400">
         <span id="feedStatusDot" class="inline-block w-2.5 h-2.5 rounded-full bg-amber-500"></span>
         <span id="feedStatusText">Connecting Market Feed...</span>
       </div>
@@ -375,34 +1263,43 @@
   <header class="header-theme border-b border-theme sticky top-0 z-50 backdrop-blur transition-colors">
     <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-4">
       <div class="flex items-center gap-3">
-        <div class="h-10 w-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-dark-900 font-black text-xl shadow-lg shadow-emerald-500/20 text-slate-900">
+        <div
+          class="h-10 w-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-dark-900 font-black text-xl shadow-lg shadow-emerald-500/20 text-slate-900">
           TL
         </div>
         <div>
           <h1 class="text-lg font-bold text-theme-primary flex items-center gap-2">
             TradeLens AI
-            <span class="badge bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">Assistant Active</span>
+            <span
+              class="badge bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">Assistant
+              Active</span>
           </h1>
-          <p class="text-xs text-theme-secondary">Indian Market Research & Decision Support · F&O Options · Empirical Probabilities</p>
+          <p class="text-xs text-theme-secondary">Indian Market Research & Decision Support · F&O Options · Empirical
+            Probabilities</p>
         </div>
       </div>
 
       <div class="flex items-center gap-3">
         <!-- Office Remote Session Auth Trigger -->
-        <button type="button" data-action="open-remote-auth" id="remoteAuthBtn" class="sub-card-theme border border-theme text-theme-primary hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-2 transition" title="Authenticate temporary remote session (in-memory only)">
+        <button type="button" data-action="open-remote-auth" id="remoteAuthBtn"
+          class="sub-card-theme border border-theme text-theme-primary hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-2 transition"
+          title="Authenticate temporary remote session (in-memory only)">
           <i class="fa-solid fa-shield-halved text-emerald-500"></i>
           <span id="remoteAuthBtnText">Session Auth</span>
         </button>
 
         <!-- Theme Toggle Button -->
-        <button type="button" data-action="toggle-theme" id="themeBtn" class="sub-card-theme border border-theme text-theme-primary hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-2 transition" title="Toggle Dark/Light Mode">
+        <button type="button" data-action="toggle-theme" id="themeBtn"
+          class="sub-card-theme border border-theme text-theme-primary hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-2 transition"
+          title="Toggle Dark/Light Mode">
           <i class="fa-solid fa-sun text-amber-500 dark:hidden"></i>
           <i class="fa-solid fa-moon text-blue-400 hidden dark:inline"></i>
           <span id="themeText">Light Mode</span>
         </button>
 
         <!-- Rescan Universe Button -->
-        <button type="button" id="refreshBtn" data-action="refresh-scan" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-2 transition shadow-md shadow-emerald-600/20">
+        <button type="button" id="refreshBtn" data-action="refresh-scan"
+          class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-2 transition shadow-md shadow-emerald-600/20">
           <i class="fa-solid fa-arrows-rotate" id="refreshIcon"></i> Rescan Universe
         </button>
       </div>
@@ -410,30 +1307,58 @@
   </header>
 
   <!-- REMOTE SESSION AUTH MODAL (Cryptographic challenge-response; in-memory token ONLY) -->
-  <div id="remoteAuthModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="remoteAuthModal"
+    class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="card-theme border border-theme rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-bold text-theme-primary flex items-center gap-2">
           <i class="fa-solid fa-key text-emerald-500"></i> Home Mac Cryptographic Session Auth
         </h3>
-        <button type="button" data-action="close-remote-auth" class="text-theme-secondary hover:text-theme-primary text-sm">&times;</button>
+        <button type="button" data-action="close-remote-auth"
+          class="text-theme-secondary hover:text-theme-primary text-sm">&times;</button>
       </div>
-      <p class="text-xs text-theme-secondary">Short-lived session token is kept strictly in page memory (no Home Mac owner secret needed), and remote access is read-only (order execution is permanently disabled). Choose one explicit auth path (do not reuse the same Device ID across both paths):<br/><strong>Path A (Persistent Keychain CLI):</strong> Safari/Chrome cannot read macOS Keychain directly — click <em>1. Request Challenge</em>, run <code>sign-challenge</code> in Office Mac Terminal, and paste the Base64 signature.<br/><strong>Path B (Ephemeral Browser RAM Key):</strong> Click <em>Use Browser RAM Key (HTTPS)</em>, register the displayed PEM on Home Mac (e.g. as <code>office-mac-web-1</code>), then click <em>1. Request Challenge</em> (lost on reload; requires fresh approval).</p>
+      <p class="text-xs text-theme-secondary">Short-lived session token is kept strictly in page memory (no Home Mac
+        owner secret needed), and remote access is read-only (order execution is permanently disabled). Choose one
+        explicit auth path (do not reuse the same Device ID across both paths):<br /><strong>Path A (Persistent Keychain
+          CLI):</strong> Safari/Chrome cannot read macOS Keychain directly — click <em>1. Request Challenge</em>, run
+        <code>sign-challenge</code> in Office Mac Terminal, and paste the Base64 signature.<br /><strong>Path B
+          (Ephemeral Browser RAM Key):</strong> Click <em>Use Browser RAM Key (HTTPS)</em>, register the displayed PEM
+        on Home Mac (e.g. as <code>office-mac-web-1</code>), then click <em>1. Request Challenge</em> (lost on reload;
+        requires fresh approval).
+      </p>
       <div class="space-y-2.5 text-xs">
-        <input id="remoteDeviceId" type="text" placeholder="Trusted Device ID (e.g. office-mac-1)" class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary" autocomplete="off" />
+        <input id="remoteDeviceId" type="text" placeholder="Trusted Device ID (e.g. office-mac-1)"
+          class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary"
+          autocomplete="off" />
         <div class="flex items-center gap-2">
-          <button type="button" data-action="request-remote-challenge" class="px-3 py-1.5 rounded-lg border border-theme sub-card-theme text-theme-primary font-semibold">1. Request Challenge</button>
-          <button type="button" data-action="generate-webcrypto-key" class="px-3 py-1.5 rounded-lg border border-theme sub-card-theme text-emerald-500 font-semibold">Use Browser RAM Key (HTTPS)</button>
+          <button type="button" data-action="request-remote-challenge"
+            class="px-3 py-1.5 rounded-lg border border-theme sub-card-theme text-theme-primary font-semibold">1.
+            Request Challenge</button>
+          <button type="button" data-action="generate-webcrypto-key"
+            class="px-3 py-1.5 rounded-lg border border-theme sub-card-theme text-emerald-500 font-semibold">Use Browser
+            RAM Key (HTTPS)</button>
         </div>
-        <input id="remoteChallengeRaw" type="text" readonly placeholder="Raw Challenge String (copy exact value for CLI sign-challenge)" class="hidden w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary font-mono text-[10px]" />
-        <div id="remoteChallengeBox" class="hidden p-2 rounded-lg sub-card-theme border border-theme font-mono text-[10px] text-theme-secondary break-all"></div>
-        <input id="remoteChallengeId" type="text" placeholder="Challenge ID (from Step 1)" class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary font-mono" autocomplete="off" />
-        <input id="remoteChallengeSignature" type="text" placeholder="Base64 ECDSA Signature (paste from Keychain CLI or auto-filled by RAM key)" class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary font-mono" autocomplete="off" />
+        <input id="remoteChallengeRaw" type="text" readonly
+          placeholder="Raw Challenge String (copy exact value for CLI sign-challenge)"
+          class="hidden w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary font-mono text-[10px]" />
+        <div id="remoteChallengeBox"
+          class="hidden p-2 rounded-lg sub-card-theme border border-theme font-mono text-[10px] text-theme-secondary break-all">
+        </div>
+        <input id="remoteChallengeId" type="text" placeholder="Challenge ID (from Step 1)"
+          class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary font-mono"
+          autocomplete="off" />
+        <input id="remoteChallengeSignature" type="text"
+          placeholder="Base64 ECDSA Signature (paste from Keychain CLI or auto-filled by RAM key)"
+          class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary font-mono"
+          autocomplete="off" />
       </div>
       <div id="remoteAuthFeedback" class="text-xs text-rose-500 hidden"></div>
       <div class="flex items-center justify-end gap-2">
-        <button type="button" data-action="logout-remote-session" class="px-3 py-1.5 rounded-lg border border-theme text-xs text-theme-secondary hover:text-theme-primary">Revoke Session</button>
-        <button type="button" data-action="submit-remote-auth" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Authenticate</button>
+        <button type="button" data-action="logout-remote-session"
+          class="px-3 py-1.5 rounded-lg border border-theme text-xs text-theme-secondary hover:text-theme-primary">Revoke
+          Session</button>
+        <button type="button" data-action="submit-remote-auth"
+          class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Authenticate</button>
       </div>
     </div>
   </div>
@@ -441,12 +1366,15 @@
   <!-- MAIN LAYOUT -->
   <main class="max-w-7xl mx-auto px-4 py-6">
     <!-- ENGINE HEALTH & FAILURE DIAGNOSTIC BANNER -->
-    <div id="engineStatusBanner" class="mb-4 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300 text-xs flex flex-wrap items-center justify-between gap-2">
+    <div id="engineStatusBanner"
+      class="mb-4 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300 text-xs flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2">
         <i class="fa-solid fa-circle-info"></i>
-        <span id="engineStatusBannerText">Checking Home Mac engine status, broker auth, and market data freshness...</span>
+        <span id="engineStatusBannerText">Checking Home Mac engine status, broker auth, and market data
+          freshness...</span>
       </div>
-      <span id="engineStatusCode" class="font-mono text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-slate-900/20">INITIALIZING</span>
+      <span id="engineStatusCode"
+        class="font-mono text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-slate-900/20">INITIALIZING</span>
     </div>
 
     <!-- Top Metric Overview Cards -->
@@ -454,8 +1382,10 @@
       <div class="card-theme border rounded-xl p-4 flex items-center justify-between transition-colors">
         <div>
           <div class="text-xs text-theme-secondary font-medium">Universe Monitored</div>
-          <div class="text-2xl font-bold text-theme-primary mt-1">1,500+ <span class="text-xs text-theme-secondary font-normal">/ 180 F&O</span></div>
-          <div class="text-xs text-emerald-600 dark:text-emerald-400 mt-1"><i class="fa-solid fa-check"></i> NSE Cash & Derivatives</div>
+          <div class="text-2xl font-bold text-theme-primary mt-1">1,500+ <span
+              class="text-xs text-theme-secondary font-normal">/ 180 F&O</span></div>
+          <div class="text-xs text-emerald-600 dark:text-emerald-400 mt-1"><i class="fa-solid fa-check"></i> NSE Cash &
+            Derivatives</div>
         </div>
         <div class="h-10 w-10 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center text-lg">
           <i class="fa-solid fa-database"></i>
@@ -468,7 +1398,8 @@
           <div class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1" id="shortlistCount">3 Setups</div>
           <div class="text-xs text-theme-secondary mt-1">Target-First Win Expectancy &gt; 60%</div>
         </div>
-        <div class="h-10 w-10 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-lg">
+        <div
+          class="h-10 w-10 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-lg">
           <i class="fa-solid fa-crosshairs"></i>
         </div>
       </div>
@@ -488,7 +1419,8 @@
         <div>
           <div class="text-xs text-theme-secondary font-medium">Active Position Alerts</div>
           <div class="text-2xl font-bold text-amber-500 mt-1" id="alertCount">2 Directives</div>
-          <div class="text-xs text-emerald-600 dark:text-emerald-400 mt-1"><i class="fa-solid fa-arrow-trend-up"></i> 1 Target Hit · 1 Risk Alert</div>
+          <div class="text-xs text-emerald-600 dark:text-emerald-400 mt-1"><i class="fa-solid fa-arrow-trend-up"></i> 1
+            Target Hit · 1 Risk Alert</div>
         </div>
         <div class="h-10 w-10 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center text-lg">
           <i class="fa-solid fa-bell"></i>
@@ -497,40 +1429,317 @@
     </div>
 
     <!-- Navigation Tabs -->
-    <div role="tablist" aria-label="Dashboard Sections" class="border-b border-theme mb-6 flex gap-6 text-sm font-medium overflow-x-auto scrollbar-none transition-colors">
-      <button type="button" role="tab" aria-selected="true" aria-controls="panel-shortlist" data-action="switch-tab" data-tab="shortlist" id="tab-shortlist" class="pb-3 text-emerald-600 dark:text-emerald-400 tab-active flex items-center gap-2 shrink-0">
+    <div role="tablist" aria-label="Dashboard Sections"
+      class="border-b border-theme mb-6 flex gap-6 text-sm font-medium overflow-x-auto scrollbar-none transition-colors">
+      <button type="button" role="tab" aria-selected="true" aria-controls="panel-research" data-action="switch-tab"
+        data-tab="research" id="tab-research"
+        class="pb-3 text-emerald-600 dark:text-emerald-400 tab-active flex items-center gap-2 shrink-0">
+        <i class="fa-solid fa-chart-line"></i> NIFTY Historical Research
+      </button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="panel-shortlist" data-action="switch-tab"
+        data-tab="shortlist" id="tab-shortlist"
+        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
         <i class="fa-solid fa-fire"></i> Top Shortlisted Trades
       </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-options" data-action="switch-tab" data-tab="options" id="tab-options" class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
+      <button type="button" role="tab" aria-selected="false" aria-controls="panel-options" data-action="switch-tab"
+        data-tab="options" id="tab-options"
+        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
         <i class="fa-solid fa-bolt"></i> F&O Option Strike Selector
       </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-watchlist" data-action="switch-tab" data-tab="watchlist" id="tab-watchlist" class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
+      <button type="button" role="tab" aria-selected="false" aria-controls="panel-watchlist" data-action="switch-tab"
+        data-tab="watchlist" id="tab-watchlist"
+        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
         <i class="fa-solid fa-list-check"></i> Watchlist Quick Scanner
       </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-fundamentals" data-action="switch-tab" data-tab="fundamentals" id="tab-fundamentals" class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
+      <button type="button" role="tab" aria-selected="false" aria-controls="panel-fundamentals" data-action="switch-tab"
+        data-tab="fundamentals" id="tab-fundamentals"
+        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
         <i class="fa-solid fa-chart-pie"></i> Fundamental Health & DCF
       </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-positions" data-action="switch-tab" data-tab="positions" id="tab-positions" class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
+      <button type="button" role="tab" aria-selected="false" aria-controls="panel-positions" data-action="switch-tab"
+        data-tab="positions" id="tab-positions"
+        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
         <i class="fa-solid fa-briefcase"></i> Position Exit & Trailing Monitor
       </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-vetoed" data-action="switch-tab" data-tab="vetoed" id="tab-vetoed" class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
+      <button type="button" role="tab" aria-selected="false" aria-controls="panel-vetoed" data-action="switch-tab"
+        data-tab="vetoed" id="tab-vetoed"
+        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
         <i class="fa-solid fa-ban"></i> 'Why NOT to Trade' Gatekeeper
       </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-verifier" data-action="switch-tab" data-tab="verifier" id="tab-verifier" class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
+      <button type="button" role="tab" aria-selected="false" aria-controls="panel-verifier" data-action="switch-tab"
+        data-tab="verifier" id="tab-verifier"
+        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
         <i class="fa-solid fa-shield-virus"></i> Tip Sanity Verifier
       </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-ledger" data-action="switch-tab" data-tab="ledger" id="tab-ledger" class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
+      <button type="button" role="tab" aria-selected="false" aria-controls="panel-ledger" data-action="switch-tab"
+        data-tab="ledger" id="tab-ledger"
+        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
         <i class="fa-solid fa-wallet"></i> Capital & P&L Ledger
       </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-setup" data-action="switch-tab" data-tab="setup" id="tab-setup" class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
+      <button type="button" role="tab" aria-selected="false" aria-controls="panel-setup" data-action="switch-tab"
+        data-tab="setup" id="tab-setup"
+        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
         <i class="fa-solid fa-gear"></i> Setup & Remote Access
       </button>
     </div>
 
+    <!-- TAB 0: NIFTY Historical Research Workbench -->
+    <section id="panel-research" class="space-y-6">
+      <!-- Session Selection & Control Header -->
+      <div class="card-theme border rounded-xl p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base font-bold text-theme-primary flex items-center gap-2">
+                <i class="fa-solid fa-brain text-emerald-500"></i> NIFTY Historical Research & Strategy Workbench
+              </h2>
+              <span
+                class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                100% Closed Bars · Zero Lookahead
+              </span>
+            </div>
+            <p class="text-xs text-theme-secondary mt-1">
+              Select any verified historical market session to execute chronological replay, inspect market structure,
+              evaluate canonical 8-gate setups, and track trade outcomes.
+            </p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span class="text-theme-secondary">Spot Volume:</span>
+            <span
+              class="font-mono text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 text-[11px]">NOT_APPLICABLE</span>
+            <span class="text-theme-secondary ml-1">Options:</span>
+            <span
+              class="font-mono text-slate-400 bg-slate-500/10 px-2 py-0.5 rounded border border-slate-500/20 text-[11px]">UNAVAILABLE</span>
+          </div>
+        </div>
+
+        <!-- Controls Bar -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-2 border-t border-theme">
+          <!-- Col 1: Historical Session Date -->
+          <div class="space-y-1">
+            <label for="researchDateSelect" class="text-xs font-semibold text-theme-secondary">Historical Session Date</label>
+            <select id="researchDateSelect"
+              class="w-full text-xs sub-card-theme border border-theme rounded-lg px-3 py-2 text-theme-primary font-medium focus:outline-none focus:border-emerald-500">
+              <option value="2026-11-05">2026-11-05 (Thursday) · 361 Bars</option>
+              <option value="2026-11-06">2026-11-06 (Friday) · 361 Bars</option>
+              <option value="2026-11-04">2026-11-04 (Wednesday) · 361 Bars</option>
+              <option value="2026-11-03">2026-11-03 (Tuesday) · 361 Bars</option>
+              <option value="2026-11-02">2026-11-02 (Monday) · 361 Bars</option>
+            </select>
+          </div>
+
+          <!-- Col 2: Evaluation Timeframe -->
+          <div class="space-y-1">
+            <label for="researchTfSelect" class="text-xs font-semibold text-theme-secondary">Evaluation Timeframe</label>
+            <select id="researchTfSelect"
+              class="w-full text-xs sub-card-theme border border-theme rounded-lg px-3 py-2 text-theme-primary font-medium focus:outline-none focus:border-emerald-500">
+              <option value="5m">5m — Canonical 8-Gate Timeframe</option>
+              <option value="15m">15m — Macro Anchor Timeframe</option>
+              <option value="1m">1m — Raw Source Candle Stream</option>
+            </select>
+          </div>
+
+          <!-- Col 3: Attribution Policy (P1 Requirement) -->
+          <div class="space-y-1">
+            <label for="researchPolicySelect" class="text-xs font-semibold text-theme-secondary">Attribution Policy</label>
+            <select id="researchPolicySelect"
+              class="w-full text-xs sub-card-theme border border-theme rounded-lg px-3 py-2 text-theme-primary font-medium focus:outline-none focus:border-emerald-500">
+              <option value="SINGLE_ACTIVE_SEQUENCE">Single Active Sequence (Conservative Default)</option>
+              <option value="INDEPENDENT_SIGNAL_EVENTS">Independent Signal Events (Diagnostic)</option>
+            </select>
+          </div>
+
+          <!-- Col 4: Dataset Checkpoint & Replay Action Button -->
+          <div class="space-y-1 flex flex-col justify-end">
+            <div class="flex items-center justify-between text-[11px] text-theme-secondary mb-1">
+              <span>Checkpoint:</span>
+              <span class="font-mono text-emerald-500 font-bold">NIFTY_2026-11</span>
+            </div>
+            <button type="button" data-action="run-research-replay" id="runReplayBtn"
+              class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-4 py-2 rounded-lg shadow transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-play"></i> <span>Run Replay & Analysis</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Historical Session Coverage Warning (Dynamic) -->
+        <div id="researchCoverageWarning" class="hidden"></div>
+
+        <!-- Session Overview Metric Ribbon -->
+        <div id="researchOverviewRibbon" class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <!-- Rendered via JS -->
+        </div>
+
+        <!-- Price Action & Structure Candlestick Chart -->
+        <div class="card-theme border rounded-xl p-5 shadow-sm space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-theme-primary flex items-center gap-2">
+                <i class="fa-solid fa-chart-candlestick text-emerald-500"></i> NIFTY Intraday Price Action & Setup
+                Trigger Map
+              </h3>
+              <p class="text-[11px] text-theme-secondary">Lookahead-free resampled candles with structural levels and
+                setup trigger markers.</p>
+            </div>
+            <div class="flex items-center gap-3 text-xs">
+              <span class="flex items-center gap-1.5"><span
+                  class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> Bullish Setup</span>
+              <span class="flex items-center gap-1.5"><span
+                  class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Bearish Setup</span>
+              <span class="flex items-center gap-1.5"><span class="w-2 h-0.5 bg-amber-500 inline-block"></span> PDH /
+                PDL</span>
+            </div>
+          </div>
+          <div id="researchChartContainer"
+            class="w-full overflow-x-auto border border-theme rounded-lg p-3 bg-slate-900/80 min-h-[220px] flex items-center justify-center">
+            <!-- Rendered via SVG in JS -->
+          </div>
+        </div>
+
+        <!-- Setup Opportunities: Qualified vs Vetoed Split -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Left: Qualified Setups (Passed all 8 gates) -->
+          <div class="card-theme border rounded-xl p-5 shadow-sm space-y-4">
+            <div class="flex justify-between items-center">
+              <div>
+                <h3 class="text-sm font-bold text-theme-primary flex items-center gap-2">
+                  <i class="fa-solid fa-circle-check text-emerald-500"></i> Qualified Trading Opportunities
+                </h3>
+                <p class="text-xs text-theme-secondary">Setups satisfying all 8 canonical tradability gates.</p>
+              </div>
+              <span id="qualifiedBadgeCount"
+                class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                0 Setups
+              </span>
+            </div>
+            <div id="qualifiedSetupsList" class="space-y-3">
+              <!-- Rendered via JS -->
+            </div>
+          </div>
+
+          <!-- Right: Vetoed Setups ('Why NOT to Trade' Gatekeeper) -->
+          <div class="card-theme border rounded-xl p-5 shadow-sm space-y-4">
+            <div class="flex justify-between items-center">
+              <div>
+                <h3 class="text-sm font-bold text-theme-primary flex items-center gap-2">
+                  <i class="fa-solid fa-ban text-amber-500"></i> Why Candidates Failed Gatekeeper
+                </h3>
+                <p class="text-xs text-theme-secondary">Transparent audit of rejected setups with exact failing gates.
+                </p>
+              </div>
+              <span id="vetoedBadgeCount"
+                class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                0 Vetoed
+              </span>
+            </div>
+            <div id="vetoedSetupsList" class="space-y-2.5 max-h-[480px] overflow-y-auto scrollbar-thin">
+              <!-- Rendered via JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Strategy Performance & Trade Outcome Attribution -->
+        <div class="card-theme border rounded-xl p-5 shadow-sm space-y-4">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-theme-primary flex items-center gap-2">
+                <i class="fa-solid fa-trophy text-emerald-500"></i> Strategy Performance & Trade Outcome Attribution
+              </h3>
+              <p class="text-xs text-theme-secondary">Lookahead-free outcome tracking from signal bar to target, stop-loss, or EOD square-off.</p>
+            </div>
+            <div class="flex items-center gap-2 text-xs font-mono">
+              <span id="researchAttributionPolicyPill" class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-blue-500/10 text-blue-400 border border-blue-500/30">SINGLE_ACTIVE_SEQUENCE</span>
+              <span class="text-theme-secondary">Tracker:</span>
+              <span class="text-theme-primary font-bold">SpotOutcomeTracker (NEXT_BAR_OPEN)</span>
+            </div>
+          </div>
+
+          <!-- Financial Disclosure & Friction Disclaimer Banner (P3) -->
+          <div class="sub-card-theme border border-slate-700/60 rounded-xl p-3 space-y-1 bg-slate-900/40 text-xs">
+            <div class="font-bold text-theme-primary flex items-center gap-1.5">
+              <i class="fa-solid fa-circle-info text-blue-400"></i>
+              <span>Gross Underlying NIFTY Index Points — Zero Friction — Historical Paper Simulation — Non-Tradable Cash Spot</span>
+            </div>
+            <div class="text-[11px] text-theme-secondary space-y-0.5 leading-relaxed">
+              <div>• <strong>Cash Spot Non-Tradable:</strong> Results measure underlying index cash points; actual execution on derivatives (futures/options) is subject to contract sizing, basis, spread, and time decay.</div>
+              <div>• <strong>Zero Friction Model:</strong> Brokerage: ₹0.00 | STT & Turnover Taxes: ₹0.00 | Slippage: 0.0 pts. Fills executed at next candle open.</div>
+            </div>
+          </div>
+
+          <div id="researchAttributionCards" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+            <!-- Rendered via JS -->
+          </div>
+
+          <!-- Outcomes Table (9 Columns) -->
+          <div class="border border-theme rounded-lg overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead
+                  class="sub-card-theme border-b border-theme text-theme-secondary uppercase text-[10px] tracking-wider font-semibold">
+                  <tr>
+                    <th class="py-2.5 px-3">Signal Time</th>
+                    <th class="py-2.5 px-3">Direction</th>
+                    <th class="py-2.5 px-3">Entry Fill</th>
+                    <th class="py-2.5 px-3">Exit Price</th>
+                    <th class="py-2.5 px-3">Outcome</th>
+                    <th class="py-2.5 px-3">Exit Reason</th>
+                    <th class="py-2.5 px-3">Net Points</th>
+                    <th class="py-2.5 px-3">Duration</th>
+                    <th class="py-2.5 px-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="researchOutcomesTableBody" class="divide-y divide-theme">
+                  <!-- Rendered via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+    </section>
+
+    <!-- Setup 8-Gate Inspection Modal -->
+    <div id="setupGatesModal"
+      class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="card-theme border rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <div class="flex justify-between items-start border-b border-theme pb-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="modalSetupDirBadge" class="px-2 py-0.5 rounded text-xs font-bold uppercase">BULLISH</span>
+              <h3 class="text-sm font-bold text-theme-primary" id="modalSetupTitle">Setup Tradability Gate Audit</h3>
+            </div>
+            <p class="text-xs text-theme-secondary mt-1" id="modalSetupSubtitle">Signal evaluated at 11:05:00 IST</p>
+          </div>
+          <button type="button" data-action="close-setup-gates"
+            class="text-theme-secondary hover:text-theme-primary p-1.5 rounded-lg text-sm">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <!-- Levels banner -->
+        <div id="modalSetupLevelsBanner"
+          class="sub-card-theme border border-theme rounded-xl p-3 grid grid-cols-4 gap-2 text-center text-xs">
+          <!-- Rendered via JS -->
+        </div>
+
+        <!-- 8-Gates List -->
+        <div class="space-y-2.5" id="modalSetupGatesList">
+          <!-- Rendered via JS -->
+        </div>
+
+        <div class="pt-3 border-t border-theme flex justify-end">
+          <button type="button" data-action="close-setup-gates"
+            class="bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-theme-primary px-4 py-2 rounded-lg text-xs font-semibold">
+            Close Audit
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- TAB 1: Shortlisted Setups -->
-    <section id="panel-shortlist" class="space-y-5">
+    <section id="panel-shortlist" class="hidden space-y-5">
       <!-- Live F&O Momentum Ticker -->
-      <div id="liveMoversBanner" class="sub-card-theme border border-theme rounded-xl px-4 py-2.5 flex items-center gap-3 overflow-x-auto scrollbar-none text-xs">
+      <div id="liveMoversBanner"
+        class="sub-card-theme border border-theme rounded-xl px-4 py-2.5 flex items-center gap-3 overflow-x-auto scrollbar-none text-xs">
         <span class="font-bold text-amber-500 flex items-center gap-1.5 shrink-0 uppercase tracking-wide text-[11px]">
           <i class="fa-solid fa-fire text-amber-500 animate-pulse"></i> F&O Surge Leaders:
         </span>
@@ -541,26 +1750,34 @@
 
       <div class="flex flex-wrap justify-between items-center gap-3">
         <div>
-          <h2 class="text-base font-semibold text-theme-primary">Daily High-Conviction Shortlist & Live Opportunities</h2>
-          <p class="text-xs text-theme-secondary">Multi-factor quantitative setups filtered by PCR ratio, RVOL volume surges, RSI momentum, and Black-Scholes Greeks.</p>
+          <h2 class="text-base font-semibold text-theme-primary">Daily High-Conviction Shortlist & Live Opportunities
+          </h2>
+          <p class="text-xs text-theme-secondary">Multi-factor quantitative setups filtered by PCR ratio, RVOL volume
+            surges, RSI momentum, and Black-Scholes Greeks.</p>
         </div>
-        
+
         <div class="flex flex-wrap items-center gap-3">
           <div class="text-xs text-theme-secondary">
-            Showing <span class="text-emerald-600 dark:text-emerald-400 font-bold" id="shortlistBadgeCount">5</span> Opportunities
+            Showing <span class="text-emerald-600 dark:text-emerald-400 font-bold" id="shortlistBadgeCount">5</span>
+            Opportunities
           </div>
           <!-- Timeframe / Strategy Filter Pills -->
-          <div class="flex items-center gap-1.5 bg-slate-200/60 dark:bg-slate-800/80 p-1 rounded-lg border border-theme text-xs font-semibold">
-            <button type="button" data-action="set-filter" data-filter="ALL" id="filterBtn-ALL" class="px-3 py-1 rounded-md bg-emerald-600 text-white shadow-sm transition">
+          <div
+            class="flex items-center gap-1.5 bg-slate-200/60 dark:bg-slate-800/80 p-1 rounded-lg border border-theme text-xs font-semibold">
+            <button type="button" data-action="set-filter" data-filter="ALL" id="filterBtn-ALL"
+              class="px-3 py-1 rounded-md bg-emerald-600 text-white shadow-sm transition">
               All Setups (<span id="filterCount-ALL">5</span>)
             </button>
-            <button type="button" data-action="set-filter" data-filter="INTRADAY" id="filterBtn-INTRADAY" class="px-3 py-1 rounded-md text-theme-secondary hover:text-theme-primary transition">
+            <button type="button" data-action="set-filter" data-filter="INTRADAY" id="filterBtn-INTRADAY"
+              class="px-3 py-1 rounded-md text-theme-secondary hover:text-theme-primary transition">
               ⚡ Intraday 15m (<span id="filterCount-INTRADAY">3</span>)
             </button>
-            <button type="button" data-action="set-filter" data-filter="SWING" id="filterBtn-SWING" class="px-3 py-1 rounded-md text-theme-secondary hover:text-theme-primary transition">
+            <button type="button" data-action="set-filter" data-filter="SWING" id="filterBtn-SWING"
+              class="px-3 py-1 rounded-md text-theme-secondary hover:text-theme-primary transition">
               📈 Swing 1D (<span id="filterCount-SWING">4</span>)
             </button>
-            <button type="button" data-action="set-filter" data-filter="OPTIONS" id="filterBtn-OPTIONS" class="px-3 py-1 rounded-md text-theme-secondary hover:text-theme-primary transition">
+            <button type="button" data-action="set-filter" data-filter="OPTIONS" id="filterBtn-OPTIONS"
+              class="px-3 py-1 rounded-md text-theme-secondary hover:text-theme-primary transition">
               🎯 Options Scalp (<span id="filterCount-OPTIONS">3</span>)
             </button>
           </div>
@@ -576,7 +1793,8 @@
     <section id="panel-options" class="hidden space-y-6">
       <div>
         <h2 class="text-base font-semibold text-theme-primary">Derivatives & Strike Selection Engine</h2>
-        <p class="text-xs text-theme-secondary">Compares strictly distinct ITM, ATM, and OTM strikes with real Black-Scholes Greeks, OI buildup, and capital requirements.</p>
+        <p class="text-xs text-theme-secondary">Compares strictly distinct ITM, ATM, and OTM strikes with real
+          Black-Scholes Greeks, OI buildup, and capital requirements.</p>
       </div>
 
       <div id="optionsContainer" class="space-y-6">
@@ -588,13 +1806,15 @@
     <section id="panel-watchlist" class="hidden space-y-6">
       <div>
         <h2 class="text-base font-semibold text-theme-primary">Your Watchlist Overview</h2>
-        <p class="text-xs text-theme-secondary">Directly mirroring your broker watchlist tickers (Nestle, HCL Tech, National Aluminium, Bank of Baroda, DLF, etc.).</p>
+        <p class="text-xs text-theme-secondary">Directly mirroring your broker watchlist tickers (Nestle, HCL Tech,
+          National Aluminium, Bank of Baroda, DLF, etc.).</p>
       </div>
 
       <div class="card-theme border rounded-xl overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs">
-            <thead class="sub-card-theme border-b border-theme text-theme-secondary uppercase text-[10px] tracking-wider font-semibold">
+            <thead
+              class="sub-card-theme border-b border-theme text-theme-secondary uppercase text-[10px] tracking-wider font-semibold">
               <tr>
                 <th class="py-3 px-4">Symbol / Name</th>
                 <th class="py-3 px-4">Category</th>
@@ -617,7 +1837,8 @@
     <section id="panel-fundamentals" class="hidden space-y-6">
       <div>
         <h2 class="text-base font-semibold text-theme-primary">Fundamental Analysis & Intrinsic Value Multiples</h2>
-        <p class="text-xs text-theme-secondary">2-Stage DCF, Graham Number, Debt Repayment, Solvency, Quality of Earnings, and Banking-specific metrics.</p>
+        <p class="text-xs text-theme-secondary">2-Stage DCF, Graham Number, Debt Repayment, Solvency, Quality of
+          Earnings, and Banking-specific metrics.</p>
       </div>
 
       <div id="fundamentalsContainer" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -629,7 +1850,8 @@
     <section id="panel-positions" class="hidden space-y-6">
       <div>
         <h2 class="text-base font-semibold text-theme-primary">Active Position Exit & Trailing Stop Assistant</h2>
-        <p class="text-xs text-theme-secondary">Continuously monitors open holdings for profit booking, trailing stop triggers, or adverse trend breakdown.</p>
+        <p class="text-xs text-theme-secondary">Continuously monitors open holdings for profit booking, trailing stop
+          triggers, or adverse trend breakdown.</p>
       </div>
 
       <div id="positionsContainer" class="space-y-4">
@@ -641,7 +1863,8 @@
     <section id="panel-vetoed" class="hidden space-y-6">
       <div>
         <h2 class="text-base font-semibold text-theme-primary">'Why NOT to Trade' Invalidation Gatekeeper</h2>
-        <p class="text-xs text-theme-secondary">The capital protection engine: blocks chasing near tops, approaching earnings risk, or volume exhaustion.</p>
+        <p class="text-xs text-theme-secondary">The capital protection engine: blocks chasing near tops, approaching
+          earnings risk, or volume exhaustion.</p>
       </div>
 
       <div id="vetoedContainer" class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -653,7 +1876,8 @@
     <section id="panel-verifier" class="hidden space-y-6">
       <div>
         <h2 class="text-base font-semibold text-theme-primary">Tip Sanity Verifier & Anti-Trap Shield</h2>
-        <p class="text-xs text-theme-secondary">Test any broker tip or WhatsApp call against live Angel One SmartAPI data before placing manual orders. Prevents chased entries, unviable stop-losses, and theta burn traps.</p>
+        <p class="text-xs text-theme-secondary">Test any broker tip or WhatsApp call against live Angel One SmartAPI
+          data before placing manual orders. Prevents chased entries, unviable stop-losses, and theta burn traps.</p>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -670,10 +1894,22 @@
           <div>
             <label class="text-[11px] text-theme-secondary font-medium">Quick Test with Broker History:</label>
             <div class="flex flex-wrap gap-1.5 mt-1">
-              <button type="button" data-action="load-tip-preset" data-sym="MOTILALOFS" data-inst="CE" data-entry="26.5" data-sl="23" data-t1="30" data-t2="37" data-lots="1" class="px-2 py-1 text-[10px] rounded sub-card-theme border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 font-bold hover:bg-emerald-500/10 transition">🔥 Motilal 1080 CE (Tipster Call)</button>
-              <button type="button" data-action="load-tip-preset" data-sym="NESTLEIND" data-inst="CE" data-entry="28" data-sl="22" data-t1="33" data-t2="36" data-lots="1" class="px-2 py-1 text-[10px] rounded sub-card-theme border border-theme hover:border-emerald-500 text-theme-primary transition">Nestle 28 CE (Nov 4 Trap)</button>
-              <button type="button" data-action="load-tip-preset" data-sym="RELIANCE" data-inst="CE" data-entry="22" data-sl="18" data-t1="26" data-t2="30" data-lots="2" class="px-2 py-1 text-[10px] rounded sub-card-theme border border-theme hover:border-emerald-500 text-theme-primary transition">Reliance 22 CE (2 Lots)</button>
-              <button type="button" data-action="load-tip-preset" data-sym="TCS" data-inst="CE" data-entry="38" data-sl="32" data-t1="50" data-t2="60" data-lots="1" class="px-2 py-1 text-[10px] rounded sub-card-theme border border-theme hover:border-emerald-500 text-theme-primary transition">TCS 38 CE (1 Lot)</button>
+              <button type="button" data-action="load-tip-preset" data-sym="MOTILALOFS" data-inst="CE" data-entry="26.5"
+                data-sl="23" data-t1="30" data-t2="37" data-lots="1"
+                class="px-2 py-1 text-[10px] rounded sub-card-theme border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 font-bold hover:bg-emerald-500/10 transition">🔥
+                Motilal 1080 CE (Tipster Call)</button>
+              <button type="button" data-action="load-tip-preset" data-sym="NESTLEIND" data-inst="CE" data-entry="28"
+                data-sl="22" data-t1="33" data-t2="36" data-lots="1"
+                class="px-2 py-1 text-[10px] rounded sub-card-theme border border-theme hover:border-emerald-500 text-theme-primary transition">Nestle
+                28 CE (Nov 4 Trap)</button>
+              <button type="button" data-action="load-tip-preset" data-sym="RELIANCE" data-inst="CE" data-entry="22"
+                data-sl="18" data-t1="26" data-t2="30" data-lots="2"
+                class="px-2 py-1 text-[10px] rounded sub-card-theme border border-theme hover:border-emerald-500 text-theme-primary transition">Reliance
+                22 CE (2 Lots)</button>
+              <button type="button" data-action="load-tip-preset" data-sym="TCS" data-inst="CE" data-entry="38"
+                data-sl="32" data-t1="50" data-t2="60" data-lots="1"
+                class="px-2 py-1 text-[10px] rounded sub-card-theme border border-theme hover:border-emerald-500 text-theme-primary transition">TCS
+                38 CE (1 Lot)</button>
             </div>
           </div>
 
@@ -681,11 +1917,13 @@
             <div class="grid grid-cols-2 gap-3">
               <div>
                 <label class="block text-theme-secondary font-medium mb-1">Stock / Index Symbol</label>
-                <input type="text" id="tipSymbol" required placeholder="e.g. NESTLEIND, NIFTY" class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary uppercase focus:outline-none focus:border-emerald-500 font-bold">
+                <input type="text" id="tipSymbol" required placeholder="e.g. NESTLEIND, NIFTY"
+                  class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary uppercase focus:outline-none focus:border-emerald-500 font-bold">
               </div>
               <div>
                 <label class="block text-theme-secondary font-medium mb-1">Instrument Type</label>
-                <select id="tipInstrument" class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500 font-medium">
+                <select id="tipInstrument"
+                  class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500 font-medium">
                   <option value="CE">Call Option (CE)</option>
                   <option value="PE">Put Option (PE)</option>
                   <option value="EQUITY">Cash Equity</option>
@@ -696,39 +1934,47 @@
             <div class="grid grid-cols-3 gap-2">
               <div>
                 <label class="block text-theme-secondary font-medium mb-1">Tip Entry (₹)</label>
-                <input type="number" step="0.05" id="tipEntry" required placeholder="28.00" class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500">
+                <input type="number" step="0.05" id="tipEntry" required placeholder="28.00"
+                  class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500">
               </div>
               <div>
                 <label class="block text-theme-secondary font-medium mb-1">Tip SL (₹)</label>
-                <input type="number" step="0.05" id="tipSL" required placeholder="22.00" class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500 text-rose-500 font-bold">
+                <input type="number" step="0.05" id="tipSL" required placeholder="22.00"
+                  class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500 text-rose-500 font-bold">
               </div>
               <div>
                 <label class="block text-theme-secondary font-medium mb-1">Target 1 (₹)</label>
-                <input type="number" step="0.05" id="tipTarget1" required placeholder="33.00" class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500 text-emerald-500 font-bold">
+                <input type="number" step="0.05" id="tipTarget1" required placeholder="33.00"
+                  class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500 text-emerald-500 font-bold">
               </div>
             </div>
 
             <div class="grid grid-cols-3 gap-2">
               <div>
                 <label class="block text-theme-secondary font-medium mb-1">Target 2 (₹)</label>
-                <input type="number" step="0.05" id="tipTarget2" placeholder="36.00" class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500">
+                <input type="number" step="0.05" id="tipTarget2" placeholder="36.00"
+                  class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500">
               </div>
               <div>
                 <label class="block text-theme-secondary font-medium mb-1">Lots to Trade</label>
-                <input type="number" id="tipLots" value="1" min="1" max="20" class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500 font-bold">
+                <input type="number" id="tipLots" value="1" min="1" max="20"
+                  class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500 font-bold">
               </div>
               <div>
                 <label class="block text-theme-secondary font-medium mb-1">Max Risk %</label>
-                <input type="number" step="0.5" id="tipRiskPct" value="3.0" min="1" max="10" class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500">
+                <input type="number" step="0.5" id="tipRiskPct" value="3.0" min="1" max="10"
+                  class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500">
               </div>
             </div>
 
             <div>
               <label class="block text-theme-secondary font-medium mb-1">Total Account Capital (₹)</label>
-              <input type="number" id="tipCapital" value="50000" class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500">
+              <input type="number" id="tipCapital" value="50000"
+                class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500">
             </div>
 
-            <button type="submit" id="btnVerifyTip" class="w-full py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 mt-2">
+            <button type="submit" id="btnVerifyTip"
+              class="w-full py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 mt-2">
               <i class="fa-solid fa-shield-halved"></i> Verify Tip with SmartAPI
             </button>
           </form>
@@ -736,12 +1982,16 @@
 
         <!-- Verification Results Output -->
         <div class="lg:col-span-7" id="tipResultContainer">
-          <div class="card-theme border rounded-xl p-8 text-center flex flex-col items-center justify-center h-full min-h-[350px]">
-            <div class="h-16 w-16 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center text-2xl mb-4">
+          <div
+            class="card-theme border rounded-xl p-8 text-center flex flex-col items-center justify-center h-full min-h-[350px]">
+            <div
+              class="h-16 w-16 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center text-2xl mb-4">
               <i class="fa-solid fa-radar"></i>
             </div>
             <h4 class="text-base font-bold text-theme-primary mb-1">Awaiting Tip Input</h4>
-            <p class="text-xs text-theme-secondary max-w-md">Enter any tip received from WhatsApp or your broker on the left. The engine will evaluate chase slippage, true ₹ rupee risk per lot, and underlying technical alignment.</p>
+            <p class="text-xs text-theme-secondary max-w-md">Enter any tip received from WhatsApp or your broker on the
+              left. The engine will evaluate chase slippage, true ₹ rupee risk per lot, and underlying technical
+              alignment.</p>
           </div>
         </div>
       </div>
@@ -752,9 +2002,11 @@
       <div class="flex flex-wrap justify-between items-center gap-4">
         <div>
           <h2 class="text-base font-semibold text-theme-primary">Capital & Daily P&L Ledger</h2>
-          <p class="text-xs text-theme-secondary">Tracks net performance starting from your initial capital. Enforces a daily drawdown circuit breaker to prevent emotional over-trading.</p>
+          <p class="text-xs text-theme-secondary">Tracks net performance starting from your initial capital. Enforces a
+            daily drawdown circuit breaker to prevent emotional over-trading.</p>
         </div>
-        <button type="button" data-action="open-ledger-settings" class="sub-card-theme border border-theme text-theme-primary hover:border-emerald-500 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-2 transition">
+        <button type="button" data-action="open-ledger-settings"
+          class="sub-card-theme border border-theme text-theme-primary hover:border-emerald-500 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-2 transition">
           <i class="fa-solid fa-gear"></i> Set Capital & Risk Limits
         </button>
       </div>
@@ -787,11 +2039,13 @@
       </div>
 
       <!-- Circuit Breaker Alert Banner -->
-      <div id="circuitBreakerBanner" class="hidden p-4 rounded-xl border border-rose-500/50 bg-rose-500/10 text-rose-500 flex items-start gap-3">
+      <div id="circuitBreakerBanner"
+        class="hidden p-4 rounded-xl border border-rose-500/50 bg-rose-500/10 text-rose-500 flex items-start gap-3">
         <i class="fa-solid fa-triangle-exclamation text-xl shrink-0 mt-0.5"></i>
         <div>
           <div class="font-bold text-sm">🛑 DAILY CIRCUIT BREAKER ACTIVATED: MAXIMUM LOSS LIMIT REACHED</div>
-          <p class="text-xs mt-1 text-rose-400">You have hit your daily loss threshold. System advises closing Angel One for today. Revenge trading after emotional drawdowns accounts for 85% of catastrophic retail losses.</p>
+          <p class="text-xs mt-1 text-rose-400">You have hit your daily loss threshold. System advises closing Angel One
+            for today. Revenge trading after emotional drawdowns accounts for 85% of catastrophic retail losses.</p>
         </div>
       </div>
 
@@ -805,37 +2059,44 @@
           <form id="recordTradeForm" data-form-action="record-trade" class="space-y-3 text-xs">
             <div>
               <label class="block text-theme-secondary font-medium mb-1">Symbol & Strike</label>
-              <input type="text" id="recSymbol" required placeholder="e.g. NIFTY 23800 CE" class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary uppercase font-bold focus:outline-none focus:border-emerald-500">
+              <input type="text" id="recSymbol" required placeholder="e.g. NIFTY 23800 CE"
+                class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary uppercase font-bold focus:outline-none focus:border-emerald-500">
             </div>
 
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="block text-theme-secondary font-medium mb-1">Lots</label>
-                <input type="number" id="recLots" value="1" min="1" required class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500">
+                <input type="number" id="recLots" value="1" min="1" required
+                  class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500">
               </div>
               <div>
                 <label class="block text-theme-secondary font-medium mb-1">Lot Size</label>
-                <input type="number" id="recLotSize" value="65" required class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500">
+                <input type="number" id="recLotSize" value="65" required
+                  class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500">
               </div>
             </div>
 
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="block text-theme-secondary font-medium mb-1">Buy Price (₹)</label>
-                <input type="number" step="0.05" id="recEntry" required placeholder="142.00" class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500">
+                <input type="number" step="0.05" id="recEntry" required placeholder="142.00"
+                  class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500">
               </div>
               <div>
                 <label class="block text-theme-secondary font-medium mb-1">Sell Price (₹)</label>
-                <input type="number" step="0.05" id="recExit" required placeholder="165.00" class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500 font-bold">
+                <input type="number" step="0.05" id="recExit" required placeholder="165.00"
+                  class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500 font-bold">
               </div>
             </div>
 
             <div>
               <label class="block text-theme-secondary font-medium mb-1">Trade Notes / Execution Reflection</label>
-              <input type="text" id="recNotes" placeholder="e.g. Scalped Target 1, respected SL." class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500">
+              <input type="text" id="recNotes" placeholder="e.g. Scalped Target 1, respected SL."
+                class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary focus:outline-none focus:border-emerald-500">
             </div>
 
-            <button type="submit" class="w-full py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20">
+            <button type="submit"
+              class="w-full py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20">
               <i class="fa-solid fa-floppy-disk"></i> Save to Ledger
             </button>
           </form>
@@ -848,13 +2109,18 @@
               <h3 class="text-sm font-bold text-theme-primary flex items-center gap-2">
                 <i class="fa-solid fa-book text-emerald-500"></i> Trade History & Performance Journal
               </h3>
-              <span class="badge bg-emerald-500/10 text-emerald-500 text-[10px]" id="ledgerTotalTradesCount">0 Trades</span>
+              <span class="badge bg-emerald-500/10 text-emerald-500 text-[10px]" id="ledgerTotalTradesCount">0
+                Trades</span>
             </div>
             <div class="flex items-center gap-2">
-              <button type="button" data-action="import-chat-history" class="px-2.5 py-1 text-[11px] rounded-lg sub-card-theme border border-theme hover:border-emerald-500 text-theme-primary transition flex items-center gap-1.5" title="Reconstruct all 19 verified trades from WhatsApp chat">
+              <button type="button" data-action="import-chat-history"
+                class="px-2.5 py-1 text-[11px] rounded-lg sub-card-theme border border-theme hover:border-emerald-500 text-theme-primary transition flex items-center gap-1.5"
+                title="Reconstruct all 19 verified trades from WhatsApp chat">
                 <i class="fa-solid fa-clock-rotate-left text-emerald-500"></i> Load Chat Trades (19)
               </button>
-              <button type="button" data-action="clear-ledger-history" class="px-2.5 py-1 text-[11px] rounded-lg sub-card-theme border border-theme hover:text-rose-500 text-theme-secondary transition" title="Clear journal history">
+              <button type="button" data-action="clear-ledger-history"
+                class="px-2.5 py-1 text-[11px] rounded-lg sub-card-theme border border-theme hover:text-rose-500 text-theme-secondary transition"
+                title="Clear journal history">
                 Clear
               </button>
             </div>
@@ -862,7 +2128,8 @@
 
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xs">
-              <thead class="sub-card-theme border-b border-theme text-theme-secondary uppercase text-[10px] tracking-wider font-semibold">
+              <thead
+                class="sub-card-theme border-b border-theme text-theme-secondary uppercase text-[10px] tracking-wider font-semibold">
                 <tr>
                   <th class="py-2.5 px-3">Date/Time</th>
                   <th class="py-2.5 px-3">Symbol</th>
@@ -890,20 +2157,25 @@
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div class="space-y-1.5">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="badge bg-blue-500/10 text-blue-400 border border-blue-500/30">Phase 3E.5.2.6.1 · Stage B Provisioning</span>
-              <span id="setupOverallVerdictBadge" class="badge bg-amber-500/10 text-amber-400 border border-amber-500/30">⏳ LOADING...</span>
+              <span class="badge bg-blue-500/10 text-blue-400 border border-blue-500/30">Phase 3E.5.2.6.1 · Stage B
+                Provisioning</span>
+              <span id="setupOverallVerdictBadge"
+                class="badge bg-amber-500/10 text-amber-400 border border-amber-500/30">⏳ LOADING...</span>
               <span id="setupFreshnessBadge" class="badge hidden" hidden></span>
             </div>
             <h2 class="text-xl font-bold text-theme-primary">Setup &amp; Remote Access Control Center</h2>
             <p class="text-xs text-theme-secondary">
-              Home Mac remains the permanent Angel One engine · Order execution permanently disabled · Broker auth &amp; Phase 3F excluded · Reference: <span class="font-mono">docs/operations/STAGE_B_SETUP.md</span>
+              Home Mac remains the permanent Angel One engine · Order execution permanently disabled · Broker auth &amp;
+              Phase 3F excluded · Reference: <span class="font-mono">docs/operations/STAGE_B_SETUP.md</span>
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <button type="button" id="setupRefreshBtn" data-action="refresh-setup-state" class="px-3 py-2 rounded-lg text-xs font-semibold sub-card-theme border border-theme text-theme-primary hover:border-emerald-500/40">
+            <button type="button" id="setupRefreshBtn" data-action="refresh-setup-state"
+              class="px-3 py-2 rounded-lg text-xs font-semibold sub-card-theme border border-theme text-theme-primary hover:border-emerald-500/40">
               <i class="fa-solid fa-arrows-rotate"></i> Refresh Live Checks
             </button>
-            <button type="button" id="setupPreflightBtn" data-action="run-setup-preflight" class="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white">
+            <button type="button" id="setupPreflightBtn" data-action="run-setup-preflight"
+              class="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white">
               <i class="fa-solid fa-shield-check"></i> Run Safe Preflight &amp; Save Progress
             </button>
           </div>
@@ -915,7 +2187,8 @@
       <div class="card-theme rounded-2xl p-5 border space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="text-lg font-bold text-theme-primary">A. Setup Overview &amp; Live Component Status</h3>
-          <span class="text-xs text-theme-secondary font-mono" id="setupProgressFileLabel">.ops_state/stage_b_progress.json</span>
+          <span class="text-xs text-theme-secondary font-mono"
+            id="setupProgressFileLabel">.ops_state/stage_b_progress.json</span>
         </div>
         <div id="setupOverviewGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <!-- Rendered cleanly by JS via escapeHtml -->
@@ -931,7 +2204,8 @@
           <div>
             <h3 class="text-lg font-bold text-theme-primary">B. Guided Sequential Stage B Setup Wizard (Steps 1–10)</h3>
             <p class="text-xs text-theme-secondary">
-              Each step follows strict prerequisites. Copying a command or clicking confirmation never bypasses automated verification; Step 10 remains locked until Steps 2–9 are VERIFIED.
+              Each step follows strict prerequisites. Copying a command or clicking confirmation never bypasses
+              automated verification; Step 10 remains locked until Steps 2–9 are VERIFIED.
             </p>
           </div>
         </div>
@@ -945,7 +2219,8 @@
         <div>
           <h3 class="text-lg font-bold text-theme-primary">C. Operational Recovery Center</h3>
           <p class="text-xs text-theme-secondary">
-            Step-by-step recovery guidance for restarts, sleep/network drops, Tailscale disconnections, IP changes, TLS expiration, revocation, and LaunchAgent failures.
+            Step-by-step recovery guidance for restarts, sleep/network drops, Tailscale disconnections, IP changes, TLS
+            expiration, revocation, and LaunchAgent failures.
           </p>
         </div>
         <div id="setupRecoveryList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -956,27 +2231,37 @@
 
   </main>
 
-  <dialog id="setupConfirmDialog" class="setup-dialog" closedby="closerequest" aria-labelledby="setupConfirmDialogTitle">
+  <dialog id="setupConfirmDialog" class="setup-dialog" closedby="closerequest"
+    aria-labelledby="setupConfirmDialogTitle">
     <form method="dialog" id="setupConfirmForm" class="space-y-4" novalidate>
       <div class="space-y-1">
-        <span id="setupConfirmTierBadge" class="badge bg-amber-500/10 text-amber-400 border border-amber-500/30">Owner Confirmation Required</span>
-        <h3 id="setupConfirmDialogTitle" class="text-lg font-bold text-theme-primary">Confirm Local Home Mac Setup Action</h3>
+        <span id="setupConfirmTierBadge" class="badge bg-amber-500/10 text-amber-400 border border-amber-500/30">Owner
+          Confirmation Required</span>
+        <h3 id="setupConfirmDialogTitle" class="text-lg font-bold text-theme-primary">Confirm Local Home Mac Setup
+          Action</h3>
         <p id="setupConfirmDialogSummary" class="text-xs text-theme-secondary"></p>
       </div>
       <div class="sub-card-theme border border-theme rounded-lg p-3 space-y-1">
-        <div class="text-[11px] font-semibold uppercase tracking-wide text-theme-secondary">Exact Operation / Command Preview</div>
-        <pre id="setupConfirmDialogCmd" class="text-xs font-mono overflow-x-auto text-emerald-400" style="margin:0; white-space:pre-wrap;"></pre>
+        <div class="text-[11px] font-semibold uppercase tracking-wide text-theme-secondary">Exact Operation / Command
+          Preview</div>
+        <pre id="setupConfirmDialogCmd" class="text-xs font-mono overflow-x-auto text-emerald-400"
+          style="margin:0; white-space:pre-wrap;"></pre>
       </div>
       <div class="space-y-1">
-        <label for="setupConfirmNoteInput" class="block text-xs font-semibold text-theme-primary">Owner Audit Note (stored cleanly without secrets in .ops_state/stage_b_progress.json)</label>
-        <input id="setupConfirmNoteInput" type="text" placeholder="e.g., Verified Office Mac tailnet sign-in & least-privilege ACL on Home Mac" class="w-full px-3 py-2 rounded-lg text-xs sub-card-theme border border-theme text-theme-primary" />
+        <label for="setupConfirmNoteInput" class="block text-xs font-semibold text-theme-primary">Owner Audit Note
+          (stored cleanly without secrets in .ops_state/stage_b_progress.json)</label>
+        <input id="setupConfirmNoteInput" type="text"
+          placeholder="e.g., Verified Office Mac tailnet sign-in & least-privilege ACL on Home Mac"
+          class="w-full px-3 py-2 rounded-lg text-xs sub-card-theme border border-theme text-theme-primary" />
         <p id="setupConfirmError" class="text-xs text-rose-400 hidden"></p>
       </div>
       <div class="flex flex-wrap justify-end gap-2 pt-2">
-        <button type="submit" value="cancel" autofocus class="px-4 py-2 rounded-lg text-xs font-semibold sub-card-theme border border-theme text-theme-primary">
+        <button type="submit" value="cancel" autofocus
+          class="px-4 py-2 rounded-lg text-xs font-semibold sub-card-theme border border-theme text-theme-primary">
           Cancel
         </button>
-        <button type="submit" value="confirm" id="setupConfirmSubmitBtn" class="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white">
+        <button type="submit" value="confirm" id="setupConfirmSubmitBtn"
+          class="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white">
           Confirm &amp; Execute
         </button>
       </div>
@@ -1838,7 +3123,7 @@
       if (remoteSessionToken) {
         try {
           await apiFetch('/api/remote/logout', { method: 'POST', body: '{}' });
-        } catch (e) {}
+        } catch (e) { }
       }
       remoteSessionToken = null;
       remoteSessionExpiresAt = null;
@@ -1887,9 +3172,610 @@
       if (el) el.scrollBy({ left: amount, behavior: 'smooth' });
     }
 
+    // --- NIFTY Historical Research & Strategy Workbench Controller ---
+    let currentReplayData = null;
+
+    function renderCoverageWarning(cov) {
+      const el = document.getElementById('researchCoverageWarning');
+      if (!el) return;
+      if (!cov || !cov.coverage_warning) {
+        el.className = 'hidden';
+        el.innerHTML = '';
+        return;
+      }
+      el.className = 'block';
+      el.innerHTML = `
+        <div class="sub-card-theme border border-amber-500/40 rounded-xl p-3.5 space-y-2 bg-amber-500/5">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-amber-500 text-xs font-bold">
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-triangle-exclamation"></i>
+              <span>Historical Session Feed Integrity Warning</span>
+            </div>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30">UNVERIFIED SETTLEMENT</span>
+          </div>
+          <p class="text-xs text-amber-200/90 leading-relaxed font-sans">${escapeHtml(cov.coverage_warning)}</p>
+          <div class="flex flex-wrap gap-4 text-[11px] font-mono text-theme-secondary pt-1 border-t border-amber-500/20">
+            <span>Continuous: <strong class="text-theme-primary">${escapeHtml(cov.continuous_coverage_start || '09:15')} – ${escapeHtml(cov.continuous_coverage_end || '15:14')} IST</strong></span>
+            <span>Observed 1m: <strong class="text-theme-primary">${safeNum(cov.observed_1m_candles)} / ${safeNum(cov.expected_1m_candles, 375)}</strong></span>
+            <span>Missing Intervals: <strong class="text-rose-400">${safeNum(cov.missing_intervals_count)}</strong></span>
+            <span>Isolated Post-Gap: <strong class="text-amber-400">${safeNum(cov.isolated_post_gap_count)}</strong></span>
+          </div>
+        </div>
+      `;
+    }
+
+    async function loadHistoricalSessions() {
+      const select = document.getElementById('researchDateSelect');
+      if (!select) return;
+
+      try {
+        const res = await apiFetch('/api/research/sessions?symbol=NIFTY');
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.sessions && data.sessions.length > 0) {
+            select.innerHTML = data.sessions.map(s => `
+              <option value="${escapeHtml(s.date)}" ${s.date === '2026-11-05' ? 'selected' : ''}>
+                ${escapeHtml(s.date)} (${escapeHtml(s.weekday)}) · ${s.candle_count} Bars · Range ${s.range_points} pts
+              </option>
+            `).join('');
+          }
+        }
+      } catch (err) {
+        console.warn('Could not fetch historical sessions list, using defaults:', err);
+      }
+
+      // Automatically execute analysis for selected date
+      await runSessionAnalysis();
+    }
+
+    async function runSessionAnalysis(targetDate, targetTf, targetPolicy) {
+      const dateSelect = document.getElementById('researchDateSelect');
+      const tfSelect = document.getElementById('researchTfSelect');
+      const policySelect = document.getElementById('researchPolicySelect');
+      const runBtn = document.getElementById('runReplayBtn');
+
+      const dateVal = targetDate || (dateSelect ? dateSelect.value : '2026-11-05');
+      const tfVal = targetTf || (tfSelect ? tfSelect.value : '5m');
+      const policyVal = targetPolicy || (policySelect ? policySelect.value : 'SINGLE_ACTIVE_SEQUENCE');
+
+      if (runBtn) {
+        runBtn.disabled = true;
+        runBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Replaying Session...</span>';
+      }
+
+      try {
+        const res = await apiFetch('/api/research/replay', {
+          method: 'POST',
+          body: JSON.stringify({ symbol: 'NIFTY', date: dateVal, timeframe: tfVal, overlapping_policy: policyVal })
+        });
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || `Server returned ${res.status}`);
+        }
+
+        const data = await res.json();
+        currentReplayData = data;
+
+        renderCoverageWarning(data.session_coverage);
+        renderResearchOverview(data.market_overview);
+        renderResearchChart(data.chart_candles, data.qualified_setups, data.vetoed_setups_sample, data.market_overview);
+        renderQualifiedSetups(data.qualified_setups);
+        renderVetoedSetups(data.vetoed_setups_sample, data.qualified_setups_count);
+        renderResearchAttribution(data.strategy_attribution);
+      } catch (err) {
+        console.error('Session analysis failed:', err);
+        const overviewEl = document.getElementById('researchOverviewRibbon');
+        if (overviewEl) {
+          overviewEl.innerHTML = `
+            <div class="col-span-full sub-card-theme border border-rose-500/30 rounded-xl p-4 text-xs text-rose-400">
+              <i class="fa-solid fa-triangle-exclamation mr-1"></i> Analysis failed: ${escapeHtml(err.message)}
+            </div>
+          `;
+        }
+      } finally {
+        if (runBtn) {
+          runBtn.disabled = false;
+          runBtn.innerHTML = '<i class="fa-solid fa-play"></i> <span>Run Replay & Analysis</span>';
+        }
+      }
+    }
+
+    function renderResearchOverview(ov) {
+      const ribbon = document.getElementById('researchOverviewRibbon');
+      if (!ribbon || !ov) return;
+
+      const isPos = ov.change_points >= 0;
+      const chgColor = isPos ? 'text-emerald-500' : 'text-rose-500';
+      const chgBg = isPos ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-rose-500/10 border-rose-500/20';
+      const priors = ov.prior_day_levels || {};
+
+      ribbon.innerHTML = `
+        <!-- Card 1: Session Price Action -->
+        <div class="sub-card-theme border border-theme rounded-xl p-4 space-y-2">
+          <div class="text-[11px] uppercase font-bold tracking-wider text-theme-secondary flex items-center justify-between">
+            <span>NIFTY Session Close</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded border ${chgBg} ${chgColor} font-mono">
+              ${isPos ? '+' : ''}${ov.change_pct}%
+            </span>
+          </div>
+          <div class="text-2xl font-black text-theme-primary tracking-tight">₹${safeNum(ov.day_close, 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</div>
+          <div class="text-xs text-theme-secondary flex items-center justify-between border-t border-theme pt-2 font-mono text-[11px]">
+            <span>Open: <strong>₹${safeNum(ov.day_open, 0).toFixed(1)}</strong></span>
+            <span>Range: <strong>${safeNum(ov.day_range, 0).toFixed(1)} pts</strong></span>
+          </div>
+        </div>
+
+        <!-- Card 2: Intraday Extremes -->
+        <div class="sub-card-theme border border-theme rounded-xl p-4 space-y-2">
+          <div class="text-[11px] uppercase font-bold tracking-wider text-theme-secondary">Day Extremes</div>
+          <div class="space-y-1 pt-0.5">
+            <div class="text-xs flex items-center justify-between">
+              <span class="text-theme-secondary">High:</span>
+              <span class="font-bold text-emerald-500 font-mono">₹${safeNum(ov.day_high, 0).toFixed(2)}</span>
+            </div>
+            <div class="text-xs flex items-center justify-between">
+              <span class="text-theme-secondary">Low:</span>
+              <span class="font-bold text-rose-500 font-mono">₹${safeNum(ov.day_low, 0).toFixed(2)}</span>
+            </div>
+          </div>
+          <div class="text-[10px] text-theme-secondary border-t border-theme pt-1.5">
+            Total 1m candles: <strong>${ov.total_1m_bars || 360}</strong>
+          </div>
+        </div>
+
+        <!-- Card 3: Prior Day Benchmarks -->
+        <div class="sub-card-theme border border-theme rounded-xl p-4 space-y-2">
+          <div class="text-[11px] uppercase font-bold tracking-wider text-theme-secondary flex items-center justify-between">
+            <span>Prior Day Levels</span>
+            <span class="text-[10px] text-theme-secondary font-mono">${escapeHtml(priors.prior_date || 'N/A')}</span>
+          </div>
+          <div class="space-y-1 text-xs font-mono">
+            <div class="flex items-center justify-between">
+              <span class="text-theme-secondary">PDH:</span>
+              <span class="font-bold text-amber-500">${priors.pdh ? '₹' + priors.pdh.toFixed(2) : 'N/A'}</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-theme-secondary">PDL:</span>
+              <span class="font-bold text-indigo-400">${priors.pdl ? '₹' + priors.pdl.toFixed(2) : 'N/A'}</span>
+            </div>
+          </div>
+          <div class="text-[10px] text-theme-secondary border-t border-theme pt-1.5">
+            PDC: <strong>${priors.pdc ? '₹' + priors.pdc.toFixed(2) : 'N/A'}</strong>
+          </div>
+        </div>
+
+        <!-- Card 4: Market Regimes -->
+        <div class="sub-card-theme border border-theme rounded-xl p-4 space-y-2">
+          <div class="text-[11px] uppercase font-bold tracking-wider text-theme-secondary">Structure Regimes</div>
+          <div class="space-y-1.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-theme-secondary">5m Regime:</span>
+              <span class="font-bold font-mono px-1.5 py-0.5 rounded bg-slate-800 text-emerald-400 text-[10px]">
+                ${escapeHtml(ov.regime_5m || 'UNKNOWN')}
+              </span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-theme-secondary">15m Macro:</span>
+              <span class="font-bold font-mono px-1.5 py-0.5 rounded bg-slate-800 text-blue-400 text-[10px]">
+                ${escapeHtml(ov.regime_15m || 'UNKNOWN')}
+              </span>
+            </div>
+          </div>
+          <div class="text-[10px] text-theme-secondary border-t border-theme pt-1.5 flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
+            <span>Non-repainting pivot confirmation</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderResearchChart(candles, qualified, vetoed, ov) {
+      const container = document.getElementById('researchChartContainer');
+      if (!container) return;
+
+      if (!candles || candles.length === 0) {
+        container.innerHTML = '<div class="text-xs text-theme-secondary">No candles available to chart.</div>';
+        return;
+      }
+
+      // Calculate SVG dimensions
+      const width = Math.max(760, candles.length * 16);
+      const height = 240;
+      const padTop = 25;
+      const padBottom = 25;
+      const padLeft = 10;
+      const padRight = 55;
+
+      const prices = candles.map(c => [c.high, c.low]).flat();
+      if (ov.day_high) prices.push(ov.day_high);
+      if (ov.day_low) prices.push(ov.day_low);
+      const priors = ov.prior_day_levels || {};
+      if (priors.pdh) prices.push(priors.pdh);
+      if (priors.pdl) prices.push(priors.pdl);
+
+      const minPrice = Math.min(...prices);
+      const maxPrice = Math.max(...prices);
+      const priceRange = (maxPrice - minPrice) || 1;
+
+      const scaleY = (p) => height - padBottom - ((p - minPrice) / priceRange) * (height - padTop - padBottom);
+      const candleWidth = Math.max(5, Math.floor((width - padLeft - padRight) / candles.length) - 3);
+
+      // Map qualified setups by time for fast marker lookup
+      const qualifiedMap = {};
+      (qualified || []).forEach(q => {
+        qualifiedMap[q.timestamp] = q;
+      });
+
+      let svgElements = [];
+
+      // Grid horizontal lines (3 levels)
+      [0.25, 0.5, 0.75].forEach(pct => {
+        const p = minPrice + priceRange * pct;
+        const y = scaleY(p);
+        svgElements.push(`
+          <line x1="${padLeft}" y1="${y}" x2="${width - padRight}" y2="${y}" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3,3" />
+          <text x="${width - padRight + 5}" y="${y + 3}" fill="#64748b" font-size="9" font-family="monospace">₹${p.toFixed(0)}</text>
+        `);
+      });
+
+      // Reference lines: PDH / PDL if within range
+      if (priors.pdh && priors.pdh <= maxPrice && priors.pdh >= minPrice) {
+        const y = scaleY(priors.pdh);
+        svgElements.push(`
+          <line x1="${padLeft}" y1="${y}" x2="${width - padRight}" y2="${y}" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,4" />
+          <text x="${width - padRight + 5}" y="${y + 3}" fill="#f59e0b" font-size="9" font-weight="bold" font-family="monospace">PDH</text>
+        `);
+      }
+      if (priors.pdl && priors.pdl <= maxPrice && priors.pdl >= minPrice) {
+        const y = scaleY(priors.pdl);
+        svgElements.push(`
+          <line x1="${padLeft}" y1="${y}" x2="${width - padRight}" y2="${y}" stroke="#818cf8" stroke-width="1.2" stroke-dasharray="4,4" />
+          <text x="${width - padRight + 5}" y="${y + 3}" fill="#818cf8" font-size="9" font-weight="bold" font-family="monospace">PDL</text>
+        `);
+      }
+
+      // Render Candles
+      candles.forEach((c, idx) => {
+        const x = padLeft + idx * (candleWidth + 3) + candleWidth / 2;
+        const yOpen = scaleY(c.open);
+        const yClose = scaleY(c.close);
+        const yHigh = scaleY(c.high);
+        const yLow = scaleY(c.low);
+
+        const isGreen = c.close >= c.open;
+        const color = isGreen ? '#10b981' : '#f43f5e';
+        const bodyTop = Math.min(yOpen, yClose);
+        const bodyHeight = Math.max(2, Math.abs(yClose - yOpen));
+
+        // Wick
+        svgElements.push(`<line x1="${x}" y1="${yHigh}" x2="${x}" y2="${yLow}" stroke="${color}" stroke-width="1" />`);
+        // Body
+        svgElements.push(`
+          <rect x="${x - candleWidth / 2}" y="${bodyTop}" width="${candleWidth}" height="${bodyHeight}" fill="${color}" rx="1">
+            <title>${escapeHtml(c.time.split('T')[1].substring(0, 5))} | O: ${c.open} H: ${c.high} L: ${c.low} C: ${c.close}</title>
+          </rect>
+        `);
+
+        // If qualified setup on this candle, draw marker pin
+        const qSetup = qualifiedMap[c.end_time] || qualifiedMap[c.time];
+        if (qSetup) {
+          const isBull = qSetup.direction === 'BULLISH';
+          const pinY = isBull ? (yLow + 12) : (yHigh - 12);
+          const pinColor = isBull ? '#10b981' : '#f43f5e';
+          const symbol = isBull ? '▲' : '▼';
+          svgElements.push(`
+            <g class="cursor-pointer" data-action="inspect-setup-gates" data-event-id="${escapeHtml(qSetup.event_id)}">
+              <circle cx="${x}" cy="${pinY}" r="7" fill="${pinColor}" />
+              <text x="${x}" y="${pinY + 3.5}" fill="#ffffff" font-size="8" font-weight="bold" text-anchor="middle">${symbol}</text>
+              <title>QUALIFIED SETUP (${qSetup.direction}) at ${escapeHtml(qSetup.timestamp.split('T')[1].substring(0, 5))} - Click to inspect 8 gates</title>
+            </g>
+          `);
+        }
+
+        // Time label every 12 bars (~1 hour on 5m)
+        if (idx % 12 === 0) {
+          const tStr = c.time.split('T')[1].substring(0, 5);
+          svgElements.push(`<text x="${x}" y="${height - 6}" fill="#64748b" font-size="8" font-family="monospace" text-anchor="middle">${tStr}</text>`);
+        }
+      });
+
+      container.innerHTML = `
+        <svg viewBox="0 0 ${width} ${height}" class="w-full h-[220px]" style="min-width: ${width}px;">
+          ${svgElements.join('')}
+        </svg>
+      `;
+    }
+
+    function renderQualifiedSetups(qualified) {
+      const container = document.getElementById('qualifiedSetupsList');
+      const badge = document.getElementById('qualifiedBadgeCount');
+      if (!container) return;
+
+      const count = qualified ? qualified.length : 0;
+      if (badge) badge.textContent = `${count} Setup${count === 1 ? '' : 's'}`;
+
+      if (count === 0) {
+        container.innerHTML = `
+          <div class="sub-card-theme border border-amber-500/20 rounded-xl p-5 text-center space-y-2">
+            <div class="w-10 h-10 rounded-full bg-amber-500/10 text-amber-500 flex items-center justify-center mx-auto text-base">
+              <i class="fa-solid fa-shield-halved"></i>
+            </div>
+            <h4 class="text-xs font-bold text-theme-primary">No Setups Qualified Canonical 8 Gates</h4>
+            <p class="text-[11px] text-theme-secondary max-w-sm mx-auto">
+              TradeLens AI operates on a strictly fail-closed basis. Market conditions during this session did not simultaneously satisfy momentum confluence, multi-timeframe alignment, and favorable structural risk-reward (≥ 1.5).
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = qualified.map(q => {
+        const isBull = q.direction === 'BULLISH';
+        const dirBg = isBull ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30' : 'bg-rose-500/10 text-rose-500 border-rose-500/30';
+        const timeStr = q.timestamp.split('T')[1].substring(0, 8);
+
+        return `
+          <div class="sub-card-theme border border-emerald-500/30 rounded-xl p-4 space-y-3 hover:border-emerald-500/60 transition">
+            <div class="flex justify-between items-start">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-black px-2 py-0.5 rounded border ${dirBg}">
+                  ${q.direction}
+                </span>
+                <span class="text-xs font-bold text-theme-primary font-mono">${escapeHtml(timeStr)} IST</span>
+              </div>
+              <div class="flex items-center gap-1.5 text-xs">
+                <span class="text-emerald-500 font-bold text-[11px] bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                  <i class="fa-solid fa-check"></i> 8/8 Gates Passed
+                </span>
+              </div>
+            </div>
+
+            <!-- Trade Geometry -->
+            <div class="grid grid-cols-4 gap-2 bg-slate-900/60 p-2.5 rounded-lg border border-theme text-xs font-mono text-center">
+              <div>
+                <div class="text-[10px] text-theme-secondary uppercase">Entry</div>
+                <div class="font-bold text-theme-primary">₹${safeNum(q.structural_entry, 0).toFixed(2)}</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-theme-secondary uppercase">Stop Loss</div>
+                <div class="font-bold text-rose-400">₹${safeNum(q.structural_stop_loss, 0).toFixed(2)}</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-theme-secondary uppercase">Target</div>
+                <div class="font-bold text-emerald-400">₹${safeNum(q.structural_target, 0).toFixed(2)}</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-theme-secondary uppercase">R:R Ratio</div>
+                <div class="font-bold text-amber-400 font-mono">1 : ${safeNum(q.risk_reward_ratio, 0).toFixed(2)}</div>
+              </div>
+            </div>
+
+            <div class="flex justify-between items-center pt-1">
+              <span class="text-[11px] text-theme-secondary font-mono">
+                Trigger CMP: <strong>₹${safeNum(q.cmp, 0).toFixed(2)}</strong>
+              </span>
+              <button type="button" data-action="inspect-setup-gates" data-event-id="${escapeHtml(q.event_id)}" class="bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-600 dark:text-emerald-400 border border-emerald-600/30 text-xs font-semibold px-2.5 py-1 rounded-md transition flex items-center gap-1.5">
+                <i class="fa-solid fa-magnifying-glass"></i> Inspect 8-Gate Breakdown
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderVetoedSetups(vetoed, qualifiedCount) {
+      const container = document.getElementById('vetoedSetupsList');
+      const badge = document.getElementById('vetoedBadgeCount');
+      if (!container) return;
+
+      const count = vetoed ? vetoed.length : 0;
+      if (badge) badge.textContent = `${count} Vetoed`;
+
+      if (count === 0) {
+        container.innerHTML = '<div class="text-xs text-theme-secondary p-4 text-center">No vetoed evaluations recorded.</div>';
+        return;
+      }
+
+      container.innerHTML = vetoed.map(v => {
+        const timeStr = v.timestamp.split('T')[1].substring(0, 5);
+        const failedGatesStr = v.failed_gates.map(g => {
+          let label = g.replace('GATE_', '').replace(/_/g, ' ');
+          return `<span class="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-400 border border-rose-500/20 text-[10px] font-mono">${escapeHtml(label)}</span>`;
+        }).join(' ');
+
+        return `
+          <div class="sub-card-theme border border-theme rounded-lg p-2.5 space-y-1.5 text-xs hover:border-theme-primary/30 transition">
+            <div class="flex justify-between items-center">
+              <div class="flex items-center gap-2">
+                <span class="font-mono font-bold text-theme-primary">${escapeHtml(timeStr)}</span>
+                <span class="text-[10px] px-1.5 py-0.2 rounded font-mono ${v.direction === 'BULLISH' ? 'bg-emerald-500/10 text-emerald-400' : (v.direction === 'BEARISH' ? 'bg-rose-500/10 text-rose-400' : 'bg-slate-800 text-slate-400')}">
+                  ${v.direction}
+                </span>
+                <span class="text-theme-secondary text-[11px]">CMP ₹${safeNum(v.cmp, 0).toFixed(1)}</span>
+              </div>
+              <button type="button" data-action="inspect-setup-gates" data-event-id="${escapeHtml(v.event_id)}" class="text-theme-secondary hover:text-theme-primary text-[11px] underline">
+                Why Vetoed?
+              </button>
+            </div>
+            <div class="flex flex-wrap gap-1 items-center">
+              ${failedGatesStr}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderResearchAttribution(attr) {
+      const cards = document.getElementById('researchAttributionCards');
+      const tbody = document.getElementById('researchOutcomesTableBody');
+      const pill = document.getElementById('researchAttributionPolicyPill');
+      if (!cards || !tbody || !attr) return;
+
+      if (pill) {
+        pill.textContent = attr.attribution_policy || 'SINGLE_ACTIVE_SEQUENCE';
+      }
+
+      const winRate = safeNum(attr.win_rate_pct != null ? attr.win_rate_pct : attr.target_rate_pct, 0);
+      const winColor = winRate >= 50 ? 'text-emerald-500' : 'text-amber-500';
+      const executed = safeNum(attr.executed_positions_count != null ? attr.executed_positions_count : attr.eligible_observations, 0);
+      const wins = safeNum(attr.target_reached_count, 0);
+      const losses = safeNum(attr.stop_loss_hit_count, 0);
+      const skipped = safeNum(attr.skipped_overlapping_count, 0);
+      const qualifying = safeNum(attr.total_qualifying_signals != null ? attr.total_qualifying_signals : (executed + skipped), 0);
+      const pnl = safeNum(attr.total_points_pnl, 0);
+
+      cards.innerHTML = `
+        <div class="sub-card-theme border border-theme rounded-xl p-3 text-center">
+          <div class="text-[10px] text-theme-secondary uppercase font-bold">Qualifying Signals</div>
+          <div class="text-lg font-black text-theme-primary mt-0.5">${qualifying}</div>
+        </div>
+        <div class="sub-card-theme border border-theme rounded-xl p-3 text-center">
+          <div class="text-[10px] text-theme-secondary uppercase font-bold">Executed Positions</div>
+          <div class="text-lg font-black text-blue-400 mt-0.5">${executed}</div>
+        </div>
+        <div class="sub-card-theme border border-theme rounded-xl p-3 text-center">
+          <div class="text-[10px] text-theme-secondary uppercase font-bold">Skipped Overlapping</div>
+          <div class="text-lg font-black text-slate-400 mt-0.5">${skipped}</div>
+        </div>
+        <div class="sub-card-theme border border-theme rounded-xl p-3 text-center">
+          <div class="text-[10px] text-theme-secondary uppercase font-bold">Win Rate</div>
+          <div class="text-lg font-black ${winColor} mt-0.5">${wins}/${executed} (${winRate.toFixed(1)}%)</div>
+        </div>
+        <div class="sub-card-theme border border-theme rounded-xl p-3 text-center">
+          <div class="text-[10px] text-theme-secondary uppercase font-bold">Net Points P&L</div>
+          <div class="text-lg font-black ${pnl >= 0 ? 'text-emerald-500' : 'text-rose-500'} mt-0.5">
+            ${pnl >= 0 ? '+' : ''}${pnl.toFixed(1)} pts
+          </div>
+        </div>
+        <div class="sub-card-theme border border-theme rounded-xl p-3 text-center">
+          <div class="text-[10px] text-theme-secondary uppercase font-bold">Avg Win / Loss</div>
+          <div class="text-xs font-bold text-theme-primary mt-1.5 font-mono">
+            <span class="text-emerald-400">+${safeNum(attr.avg_win_points, 0).toFixed(1)}</span> / <span class="text-rose-400">-${safeNum(attr.avg_loss_points, 0).toFixed(1)}</span>
+          </div>
+        </div>
+      `;
+
+      const outcomes = attr.outcomes || [];
+      if (outcomes.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-theme-secondary">No trades triggered during this session.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = outcomes.map(o => {
+        const isSkipped = o.execution_status === 'SKIPPED_ACTIVE_POSITION';
+        const isWin = o.outcome === 'TARGET_REACHED';
+        const isLoss = o.outcome === 'STOP_LOSS_HIT';
+        
+        let statusBadge = '<span class="px-2 py-0.5 rounded border text-[10px] font-bold bg-blue-500/10 text-blue-400 border-blue-500/20">EXECUTED</span>';
+        if (isSkipped) {
+          statusBadge = '<span class="px-2 py-0.5 rounded border text-[10px] font-bold bg-slate-500/10 text-slate-400 border-slate-500/20">SKIPPED</span>';
+        }
+
+        let outcomeBadge = '<span class="px-2 py-0.5 rounded border text-[10px] font-bold bg-slate-500/10 text-slate-400 border-slate-500/20">SKIPPED</span>';
+        if (!isSkipped) {
+          if (isWin) outcomeBadge = '<span class="px-2 py-0.5 rounded border text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border-emerald-500/20">TARGET_REACHED</span>';
+          else if (isLoss) outcomeBadge = '<span class="px-2 py-0.5 rounded border text-[10px] font-bold bg-rose-500/10 text-rose-400 border-rose-500/20">STOP_LOSS_HIT</span>';
+          else outcomeBadge = `<span class="px-2 py-0.5 rounded border text-[10px] font-bold bg-amber-500/10 text-amber-400 border-amber-500/20">${escapeHtml(o.outcome)}</span>`;
+        }
+
+        const timeStr = o.signal_timestamp ? o.signal_timestamp.split('T')[1].substring(0, 5) : 'N/A';
+        const pnlPts = safeNum(o.points_pnl, 0);
+        const pnlCls = isSkipped ? 'text-slate-400' : (pnlPts >= 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold');
+
+        return `
+          <tr class="hover:bg-slate-800/30 transition text-xs font-mono ${isSkipped ? 'opacity-60' : ''}">
+            <td class="py-2 px-3 font-semibold text-theme-primary">${escapeHtml(timeStr)}</td>
+            <td class="py-2 px-3">${escapeHtml(o.direction)}</td>
+            <td class="py-2 px-3 text-theme-primary">${o.entry_price ? '₹' + safeNum(o.entry_price, 0).toFixed(2) : '—'}</td>
+            <td class="py-2 px-3 text-theme-primary">${o.exit_price ? '₹' + safeNum(o.exit_price, 0).toFixed(2) : '—'}</td>
+            <td class="py-2 px-3">${outcomeBadge}</td>
+            <td class="py-2 px-3 text-theme-secondary text-[11px]">${escapeHtml(o.exit_reason || 'N/A')}</td>
+            <td class="py-2 px-3 ${pnlCls}">${isSkipped ? '—' : (pnlPts >= 0 ? '+' : '') + pnlPts.toFixed(1) + ' pts'}</td>
+            <td class="py-2 px-3 text-theme-secondary">${isSkipped ? '—' : o.bars_held + 'm'}</td>
+            <td class="py-2 px-3">${statusBadge}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function openSetupGatesModal(eventId) {
+      if (!currentReplayData || !currentReplayData.all_setups) return;
+      const setup = currentReplayData.all_setups.find(s => s.event_id === eventId);
+      if (!setup) return;
+
+      const modal = document.getElementById('setupGatesModal');
+      const dirBadge = document.getElementById('modalSetupDirBadge');
+      const title = document.getElementById('modalSetupTitle');
+      const subtitle = document.getElementById('modalSetupSubtitle');
+      const levelsBanner = document.getElementById('modalSetupLevelsBanner');
+      const gatesList = document.getElementById('modalSetupGatesList');
+
+      if (!modal) return;
+
+      const isBull = setup.direction === 'BULLISH';
+      dirBadge.className = `px-2 py-0.5 rounded text-xs font-bold uppercase ${isBull ? 'bg-emerald-500/20 text-emerald-400' : (setup.direction === 'BEARISH' ? 'bg-rose-500/20 text-rose-400' : 'bg-slate-800 text-slate-300')}`;
+      dirBadge.textContent = setup.direction;
+
+      title.textContent = `Setup Tradability Audit — ${setup.status_label}`;
+      const timeStr = setup.timestamp ? setup.timestamp.split('T')[1].substring(0, 8) : '';
+      subtitle.textContent = `Evaluated at ${timeStr} IST · Step #${setup.step_index} · CMP ₹${safeNum(setup.cmp, 0).toFixed(2)}`;
+
+      if (levelsBanner) {
+        levelsBanner.innerHTML = `
+          <div>
+            <div class="text-[10px] text-theme-secondary uppercase">Entry</div>
+            <div class="font-bold text-theme-primary font-mono">${setup.structural_entry ? '₹' + setup.structural_entry.toFixed(2) : 'N/A'}</div>
+          </div>
+          <div>
+            <div class="text-[10px] text-theme-secondary uppercase">Stop Loss</div>
+            <div class="font-bold text-rose-400 font-mono">${setup.structural_stop_loss ? '₹' + setup.structural_stop_loss.toFixed(2) : 'N/A'}</div>
+          </div>
+          <div>
+            <div class="text-[10px] text-theme-secondary uppercase">Target</div>
+            <div class="font-bold text-emerald-400 font-mono">${setup.structural_target ? '₹' + setup.structural_target.toFixed(2) : 'N/A'}</div>
+          </div>
+          <div>
+            <div class="text-[10px] text-theme-secondary uppercase">Calculated R:R</div>
+            <div class="font-bold text-amber-400 font-mono">${setup.risk_reward_ratio ? '1 : ' + setup.risk_reward_ratio.toFixed(2) : 'N/A'}</div>
+          </div>
+        `;
+      }
+
+      if (gatesList) {
+        gatesList.innerHTML = setup.gate_breakdown.map(g => {
+          const passed = g.passed;
+          const iconCls = passed ? 'fa-solid fa-circle-check text-emerald-500' : 'fa-solid fa-circle-xmark text-rose-500';
+          const borderCls = passed ? 'border-emerald-500/20 bg-emerald-500/5' : 'border-rose-500/20 bg-rose-500/5';
+          const statusText = passed ? 'PASSED' : 'VETOED';
+          const statusColor = passed ? 'text-emerald-400 bg-emerald-500/10' : 'text-rose-400 bg-rose-500/10';
+
+          return `
+            <div class="border ${borderCls} rounded-xl p-3 flex items-start gap-3">
+              <i class="${iconCls} text-sm mt-0.5"></i>
+              <div class="flex-1 space-y-0.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-theme-primary">${escapeHtml(g.gate_name)}</span>
+                  <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${statusColor}">${statusText}</span>
+                </div>
+                <p class="text-[11px] text-theme-secondary">${escapeHtml(g.description)}</p>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      modal.classList.remove('hidden');
+    }
+
+    function closeSetupGatesModal() {
+      const modal = document.getElementById('setupGatesModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
     // Switch Tabs
     function switchTab(tabId) {
-      ['shortlist', 'options', 'watchlist', 'fundamentals', 'positions', 'vetoed', 'verifier', 'ledger', 'setup'].forEach(t => {
+      ['research', 'shortlist', 'options', 'watchlist', 'fundamentals', 'positions', 'vetoed', 'verifier', 'ledger', 'setup'].forEach(t => {
         const btn = document.getElementById(`tab-${t}`);
         const panel = document.getElementById(`panel-${t}`);
         if (!btn || !panel) return;
@@ -1906,7 +3792,9 @@
           panel.classList.add('hidden');
         }
       });
-      if (tabId === 'ledger') {
+      if (tabId === 'research') {
+        loadHistoricalSessions();
+      } else if (tabId === 'ledger') {
         loadLedger();
       } else if (tabId === 'setup') {
         loadSetupState();
@@ -2054,7 +3942,7 @@
 
         const card = document.createElement('div');
         card.className = "card-theme border rounded-xl p-5 hover:border-emerald-500/50 transition shadow-lg relative overflow-hidden flex flex-col justify-between";
-        
+
         card.innerHTML = `
           <div>
             <!-- Header: Timeframe, Strategy & Score -->
@@ -2109,15 +3997,15 @@
               </div>
               <div>
                 <span class="text-theme-secondary">Entry Zone:</span>
-                <span class="font-bold text-emerald-600 dark:text-emerald-400">₹${ts.entry_range ? escapeHtml(ts.entry_range[0]) + ' - ' + escapeHtml(ts.entry_range[1]) : (cmpVal ? (cmpVal*0.998).toFixed(1) + ' - ' + (cmpVal*1.004).toFixed(1) : '')}</span>
+                <span class="font-bold text-emerald-600 dark:text-emerald-400">₹${ts.entry_range ? escapeHtml(ts.entry_range[0]) + ' - ' + escapeHtml(ts.entry_range[1]) : (cmpVal ? (cmpVal * 0.998).toFixed(1) + ' - ' + (cmpVal * 1.004).toFixed(1) : '')}</span>
               </div>
               <div>
                 <span class="text-theme-secondary">Stop-Loss:</span>
-                <span class="font-bold text-rose-600 dark:text-rose-400">₹${ts.stop_loss ? escapeHtml(ts.stop_loss) : (cmpVal ? (cmpVal*0.98).toFixed(1) : '')}</span>
+                <span class="font-bold text-rose-600 dark:text-rose-400">₹${ts.stop_loss ? escapeHtml(ts.stop_loss) : (cmpVal ? (cmpVal * 0.98).toFixed(1) : '')}</span>
               </div>
               <div>
                 <span class="text-theme-secondary">Target 1:</span>
-                <span class="font-bold text-emerald-600 dark:text-emerald-400">₹${ts.target_1 ? escapeHtml(ts.target_1) : (cmpVal ? (cmpVal*1.03).toFixed(1) : '')}</span>
+                <span class="font-bold text-emerald-600 dark:text-emerald-400">₹${ts.target_1 ? escapeHtml(ts.target_1) : (cmpVal ? (cmpVal * 1.03).toFixed(1) : '')}</span>
               </div>
             </div>
 
@@ -2176,13 +4064,13 @@
     function renderOptions(data) {
       const container = document.getElementById('optionsContainer');
       container.innerHTML = '';
-      
+
       const options = data.top_options_setups || [];
       options.forEach(o => {
         const opt = o.options;
         const card = document.createElement('div');
         card.className = "card-theme border rounded-xl p-5";
-        
+
         let strikeRows = (opt.strike_matrix || []).map(m => {
           const isRec = m.strike === opt.recommended_strike;
           return `
@@ -2472,12 +4360,12 @@
     function renderPositions() {
       const container = document.getElementById('positionsContainer');
       if (!container) return;
-      
-      const livePositions = (scanData && scanData.live_portfolio && scanData.live_portfolio.positions) 
-        ? scanData.live_portfolio.positions 
+
+      const livePositions = (scanData && scanData.live_portfolio && scanData.live_portfolio.positions)
+        ? scanData.live_portfolio.positions
         : [];
       const userPositions = getUserPositions();
-      
+
       // Update top overview badge
       const alertCountEl = document.getElementById('alertCount');
       if (alertCountEl) {
@@ -2512,13 +4400,13 @@
         const pnl = scanData.live_portfolio.realised_pnl;
         const todayPnLEl = document.getElementById('ledgerTodayPnL');
         if (todayPnLEl) {
-          todayPnLEl.textContent = `${pnl >= 0 ? '+' : ''}₹${pnl.toLocaleString('en-IN', {minimumFractionDigits: 2})}`;
+          todayPnLEl.textContent = `${pnl >= 0 ? '+' : ''}₹${pnl.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
           todayPnLEl.className = `text-xl font-bold mt-1 ${pnl >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}`;
         }
         const balEl = document.getElementById('ledgerCurrentBalance');
         if (balEl) {
           const newBal = 50000.0 + pnl;
-          balEl.textContent = `₹${newBal.toLocaleString('en-IN', {minimumFractionDigits: 2})}`;
+          balEl.textContent = `₹${newBal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
         }
         const overallEl = document.getElementById('ledgerOverallPnL');
         if (overallEl) {
@@ -2543,7 +4431,7 @@
                 Angel One Live Executed Positions (Today)
               </span>
               <span class="badge bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold">
-                Today's P&L: +₹${scanData.live_portfolio.realised_pnl.toLocaleString('en-IN', {minimumFractionDigits: 2})}
+                Today's P&L: +₹${scanData.live_portfolio.realised_pnl.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
             </div>
             <div class="space-y-3">
@@ -2572,7 +4460,7 @@
 
               <div class="text-right">
                 <div class="text-lg font-black ${isProfit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}">
-                  ${isProfit ? '+' : ''}₹${escapeHtml(safeNum(p.realised, 0).toLocaleString('en-IN', {minimumFractionDigits: 2}))}
+                  ${isProfit ? '+' : ''}₹${escapeHtml(safeNum(p.realised, 0).toLocaleString('en-IN', { minimumFractionDigits: 2 }))}
                 </div>
                 <div class="text-[11px] text-theme-secondary mt-0.5 font-medium flex items-center justify-end gap-1">
                   <i class="fa-solid fa-circle-check text-emerald-500"></i> ${escapeHtml(p.advice)}
@@ -2670,7 +4558,7 @@
     function renderVetoed(data) {
       const container = document.getElementById('vetoedContainer');
       container.innerHTML = '';
-      
+
       const vetoed = data.avoid_or_vetoed || [];
       const vetoCountEl = document.getElementById('vetoCount');
       if (vetoCountEl) vetoCountEl.textContent = `${vetoed.length} Blocked`;
@@ -2711,7 +4599,7 @@
 
     async function handleVerifyTip(event) {
       if (event && event.preventDefault) event.preventDefault();
-      
+
       const btn = document.getElementById('btnVerifyTip');
       const originalText = btn.innerHTML;
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying with SmartAPI...';
@@ -2917,7 +4805,7 @@
       if (!summary) return;
       document.getElementById('ledgerInitialCapital').textContent = `₹${summary.initial_capital.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
       document.getElementById('ledgerCurrentBalance').textContent = `₹${summary.current_balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
-      
+
       const overallEl = document.getElementById('ledgerOverallPnL');
       const isOverallPos = summary.overall_pnl >= 0;
       overallEl.className = `text-[11px] font-semibold mt-1 ${isOverallPos ? 'text-emerald-500' : 'text-rose-500'}`;
@@ -3032,7 +4920,7 @@
 
     async function handleRecordTrade(event) {
       if (event && event.preventDefault) event.preventDefault();
-      
+
       const payload = {
         symbol: document.getElementById('recSymbol').value.trim().toUpperCase(),
         type: 'CE',
@@ -3066,7 +4954,7 @@
     async function openLedgerSettingsModal() {
       const currentCap = ledgerSummary ? ledgerSummary.initial_capital : 50000;
       const currentLimit = ledgerSummary ? ledgerSummary.max_daily_loss_pct : 5.0;
-      
+
       const newCap = prompt("Enter your Total Starting Capital (₹):", currentCap);
       if (!newCap || isNaN(newCap)) return;
 
@@ -3226,6 +5114,9 @@
       else if (action === 'copy-setup-cmd') copySetupCommand(target);
       else if (action === 'run-setup-task') handleRunSetupTaskClick(target);
       else if (action === 'confirm-manual-step') handleConfirmManualStepClick(target);
+      else if (action === 'run-research-replay') runSessionAnalysis();
+      else if (action === 'inspect-setup-gates') openSetupGatesModal(target.getAttribute('data-event-id'));
+      else if (action === 'close-setup-gates') closeSetupGatesModal();
     });
 
     // --- Stage B Setup & Remote Access Dashboard Controller ---
@@ -3540,27 +5431,27 @@
       const stageStep = ov.current_stage_and_step || {};
       const cards = isRemote
         ? [
-            { label: 'Home Mac Runtime', status: ov.home_runtime_status, detail: state.probes?.supervisor?.supervisor_running ? 'Home Mac supervisor active' : 'Stopped / Foreground mode pending' },
-            { label: 'Your Workstation Status', status: (state.self_device?.status || '').toUpperCase() === 'ACTIVE' || (state.self_device?.status || '').toUpperCase() === 'APPROVED' ? 'VERIFIED' : (state.self_device?.status || 'NOT_STARTED'), detail: state.self_device ? `Device: ${state.self_device.device_id}` : 'Session metadata verified' },
-            { label: 'Tailscale Tunnel', status: ov.tailscale_status, detail: state.probes?.tailscale?.running ? `BackendState: ${state.probes.tailscale.backend_state || 'Running'}` : 'Tailscale tunnel unavailable' },
-            { label: 'TLS Transport', status: ov.tls_certificate_status, detail: state.probes?.tls?.valid ? 'Valid SAN HTTPS active' : 'TLS not verified' },
-            { label: 'Session Auth State', status: ov.remote_auth_status, detail: state.self_device ? `Active sessions: ${safeNum(state.self_device.active_session_count)}` : 'Challenge-response active' },
-            { label: 'State Freshness', status: state.is_stale ? 'REQUIRES_OWNER_ACTION' : 'VERIFIED', detail: state.is_stale ? (state.stale_reasons?.[0] || state.state_freshness) : 'Current Home Mac boot state' },
-            { label: 'LaunchAgent Readiness', status: ov.launchagent_status, detail: launchdCardDetail(state.probes?.launchd) },
-            { label: 'Last Verified Timestamp', status: ov.last_verified_timestamp ? 'VERIFIED' : 'NOT_STARTED', detail: ov.last_verified_timestamp || 'No persisted preflight saved yet' },
-            { label: 'Current Stage & Step', status: state.stage_verdict, detail: `Verified ${safeNum(stageStep.verified_step_count)} / ${safeNum(stageStep.total_steps || 10)}` }
-          ]
+          { label: 'Home Mac Runtime', status: ov.home_runtime_status, detail: state.probes?.supervisor?.supervisor_running ? 'Home Mac supervisor active' : 'Stopped / Foreground mode pending' },
+          { label: 'Your Workstation Status', status: (state.self_device?.status || '').toUpperCase() === 'ACTIVE' || (state.self_device?.status || '').toUpperCase() === 'APPROVED' ? 'VERIFIED' : (state.self_device?.status || 'NOT_STARTED'), detail: state.self_device ? `Device: ${state.self_device.device_id}` : 'Session metadata verified' },
+          { label: 'Tailscale Tunnel', status: ov.tailscale_status, detail: state.probes?.tailscale?.running ? `BackendState: ${state.probes.tailscale.backend_state || 'Running'}` : 'Tailscale tunnel unavailable' },
+          { label: 'TLS Transport', status: ov.tls_certificate_status, detail: state.probes?.tls?.valid ? 'Valid SAN HTTPS active' : 'TLS not verified' },
+          { label: 'Session Auth State', status: ov.remote_auth_status, detail: state.self_device ? `Active sessions: ${safeNum(state.self_device.active_session_count)}` : 'Challenge-response active' },
+          { label: 'State Freshness', status: state.is_stale ? 'REQUIRES_OWNER_ACTION' : 'VERIFIED', detail: state.is_stale ? (state.stale_reasons?.[0] || state.state_freshness) : 'Current Home Mac boot state' },
+          { label: 'LaunchAgent Readiness', status: ov.launchagent_status, detail: launchdCardDetail(state.probes?.launchd) },
+          { label: 'Last Verified Timestamp', status: ov.last_verified_timestamp ? 'VERIFIED' : 'NOT_STARTED', detail: ov.last_verified_timestamp || 'No persisted preflight saved yet' },
+          { label: 'Current Stage & Step', status: state.stage_verdict, detail: `Verified ${safeNum(stageStep.verified_step_count)} / ${safeNum(stageStep.total_steps || 10)}` }
+        ]
         : [
-            { label: 'Home Mac Runtime', status: ov.home_runtime_status, detail: state.probes?.supervisor?.supervisor_running ? `Running PID ${state.probes.supervisor.supervisor_pid}` : 'Stopped / Foreground mode pending' },
-            { label: 'Office Device Registration', status: ov.office_device_registration_status, detail: `Registered: ${safeNum(state.probes?.remote_auth?.device_counts?.total)} device(s)` },
-            { label: 'Tailscale Connectivity', status: ov.tailscale_status, detail: state.probes?.tailscale?.detail || '' },
-            { label: 'TLS Certificate (SAN)', status: ov.tls_certificate_status, detail: state.probes?.tls?.detail || '' },
-            { label: 'Remote Authentication', status: ov.remote_auth_status, detail: state.probes?.remote_auth?.owner_initialized ? 'Owner PBKDF2 secret initialized' : 'Owner secret not initialized' },
-            { label: 'Device Approval & IP Pin', status: ov.device_approval_status, detail: `Approved: ${safeNum(state.probes?.remote_auth?.device_counts?.approved)} · Active: ${safeNum(state.probes?.remote_auth?.device_counts?.active)} · Revoked: ${safeNum(state.probes?.remote_auth?.device_counts?.revoked)}` },
-            { label: 'LaunchAgent Status', status: ov.launchagent_status, detail: launchdCardDetail(state.probes?.launchd) },
-            { label: 'Last Verified Timestamp', status: ov.last_verified_timestamp ? 'VERIFIED' : 'NOT_STARTED', detail: ov.last_verified_timestamp || 'No persisted preflight run saved yet' },
-            { label: 'Current Stage & Step', status: state.stage_verdict, detail: `Verified ${safeNum(stageStep.verified_step_count)} / ${safeNum(stageStep.total_steps || 10)} · Next: ${stageStep.current_step_id || ''}` }
-          ];
+          { label: 'Home Mac Runtime', status: ov.home_runtime_status, detail: state.probes?.supervisor?.supervisor_running ? `Running PID ${state.probes.supervisor.supervisor_pid}` : 'Stopped / Foreground mode pending' },
+          { label: 'Office Device Registration', status: ov.office_device_registration_status, detail: `Registered: ${safeNum(state.probes?.remote_auth?.device_counts?.total)} device(s)` },
+          { label: 'Tailscale Connectivity', status: ov.tailscale_status, detail: state.probes?.tailscale?.detail || '' },
+          { label: 'TLS Certificate (SAN)', status: ov.tls_certificate_status, detail: state.probes?.tls?.detail || '' },
+          { label: 'Remote Authentication', status: ov.remote_auth_status, detail: state.probes?.remote_auth?.owner_initialized ? 'Owner PBKDF2 secret initialized' : 'Owner secret not initialized' },
+          { label: 'Device Approval & IP Pin', status: ov.device_approval_status, detail: `Approved: ${safeNum(state.probes?.remote_auth?.device_counts?.approved)} · Active: ${safeNum(state.probes?.remote_auth?.device_counts?.active)} · Revoked: ${safeNum(state.probes?.remote_auth?.device_counts?.revoked)}` },
+          { label: 'LaunchAgent Status', status: ov.launchagent_status, detail: launchdCardDetail(state.probes?.launchd) },
+          { label: 'Last Verified Timestamp', status: ov.last_verified_timestamp ? 'VERIFIED' : 'NOT_STARTED', detail: ov.last_verified_timestamp || 'No persisted preflight run saved yet' },
+          { label: 'Current Stage & Step', status: state.stage_verdict, detail: `Verified ${safeNum(stageStep.verified_step_count)} / ${safeNum(stageStep.total_steps || 10)} · Next: ${stageStep.current_step_id || ''}` }
+        ];
 
       const gridEl = document.getElementById('setupOverviewGrid');
       if (gridEl) {
@@ -3613,9 +5504,9 @@
           const devs = state.probes?.remote_auth?.devices || [];
           const devRows = devs.length
             ? devs.map(d => {
-                const dm = statusVisualMeta((d.status || '').toUpperCase() === 'APPROVED' || (d.status || '').toUpperCase() === 'ACTIVE' ? 'VERIFIED' : (d.status || '').toUpperCase());
-                return `<tr class="border-t border-theme"><td class="py-1.5 pr-2 font-mono">${escapeHtml(d.device_id)}</td><td class="py-1.5 pr-2"><span class="badge border ${dm.cls}">${escapeHtml(d.status)}</span></td><td class="py-1.5 pr-2 font-mono">${escapeHtml((d.allowed_ips || []).join(', ') || 'unpinned')}</td><td class="py-1.5 font-mono truncate">${escapeHtml(d.public_key_fingerprint || '')}</td></tr>`;
-              }).join('')
+              const dm = statusVisualMeta((d.status || '').toUpperCase() === 'APPROVED' || (d.status || '').toUpperCase() === 'ACTIVE' ? 'VERIFIED' : (d.status || '').toUpperCase());
+              return `<tr class="border-t border-theme"><td class="py-1.5 pr-2 font-mono">${escapeHtml(d.device_id)}</td><td class="py-1.5 pr-2"><span class="badge border ${dm.cls}">${escapeHtml(d.status)}</span></td><td class="py-1.5 pr-2 font-mono">${escapeHtml((d.allowed_ips || []).join(', ') || 'unpinned')}</td><td class="py-1.5 font-mono truncate">${escapeHtml(d.public_key_fingerprint || '')}</td></tr>`;
+            }).join('')
             : `<tr><td colspan="4" class="py-2 text-theme-secondary">No remote workstations registered on Home Mac yet.</td></tr>`;
 
           summaryEl.innerHTML = `
@@ -3818,9 +5709,19 @@
       else if (action === 'record-trade') handleRecordTrade(evt);
     });
 
+    document.addEventListener('change', (evt) => {
+      const target = evt.target;
+      if (!target) return;
+      if (target.id === 'researchDateSelect' || target.id === 'researchTfSelect' || target.id === 'researchPolicySelect') {
+        runSessionAnalysis();
+      }
+    });
+
     // Initialize and auto-refresh every 5 seconds
     refreshScan();
+    loadHistoricalSessions();
     setInterval(refreshScan, 5000);
   </script>
 </body>
+
 </html>

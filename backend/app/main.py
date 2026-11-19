@@ -118,6 +118,7 @@ from backend.app.runtime.security import (
 )
 from backend.app.runtime.stage_b_setup import StageBSetupCoordinator
 from backend.app.runtime.supervisor import TradeLensSupervisor
+from backend.app.core.historical_research_service import HistoricalResearchService
 
 
 class ThreadingTradeLensServer(ThreadingHTTPServer):
@@ -230,6 +231,7 @@ class TradeLensAppRuntime:
             remote_access=self.remote_access,
             environ=self.environ,
         )
+        self.research_service = HistoricalResearchService()
         self.httpd: Optional[ThreadingTradeLensServer] = None
         self.logger = self._setup_logger()
         if self.remote_access.remote_mode_enabled and not self.remote_access.allowed_peer_ips:
@@ -713,6 +715,32 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                 self._send_json(200, setup_state, allowed_origin=dec.allowed_origin)
                 return
 
+            if path == "/api/research/sessions":
+                symbol = query.get("symbol", ["NIFTY"])[0]
+                self._send_json(
+                    200,
+                    runtime.research_service.list_available_sessions(symbol=symbol),
+                    allowed_origin=dec.allowed_origin,
+                )
+                return
+
+            if path == "/api/research/session":
+                symbol = query.get("symbol", ["NIFTY"])[0]
+                sess_date = query.get("date", ["2026-11-02"])[0]
+                tf = query.get("timeframe", ["5m"])[0]
+                policy = query.get("overlapping_policy", ["SINGLE_ACTIVE_SEQUENCE"])[0]
+                self._send_json(
+                    200,
+                    runtime.research_service.run_session_analysis(
+                        symbol=symbol,
+                        session_date=sess_date,
+                        timeframe=tf,
+                        overlapping_policy=policy,
+                    ),
+                    allowed_origin=dec.allowed_origin,
+                )
+                return
+
             if path == "/api/universe":
                 stocks, snap = runtime._active_stock_universe()
                 summary = [
@@ -1091,6 +1119,27 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                         live_quote=live_quote,
                     )
                     result["data_status"] = snap["data_status"]
+                    self._send_json(200, result, allowed_origin=decision.allowed_origin)
+                except Exception as exc:
+                    self._send_json(
+                        400,
+                        {"error": redact_runtime_text(str(exc), environ=runtime.environ)},
+                        allowed_origin=decision.allowed_origin,
+                    )
+                return
+
+            if path == "/api/research/replay":
+                try:
+                    symbol = str(payload.get("symbol") or "NIFTY")
+                    sess_date = str(payload.get("date") or "2026-11-02")
+                    tf = str(payload.get("timeframe") or "5m")
+                    policy = str(payload.get("overlapping_policy") or "SINGLE_ACTIVE_SEQUENCE")
+                    result = runtime.research_service.run_session_analysis(
+                        symbol=symbol,
+                        session_date=sess_date,
+                        timeframe=tf,
+                        overlapping_policy=policy,
+                    )
                     self._send_json(200, result, allowed_origin=decision.allowed_origin)
                 except Exception as exc:
                     self._send_json(
