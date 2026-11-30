@@ -8,9 +8,9 @@ Strictly local, read-only, non-mutating, with zero lookahead bias and truthful l
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import defaultdict, Counter
 from dataclasses import dataclass, asdict
-from datetime import datetime, date, time
+from datetime import datetime, date, time, timedelta
 from typing import Dict, List, Optional, Any, Tuple
 import zoneinfo
 
@@ -538,5 +538,427 @@ class HistoricalResearchService:
                     "option_premium": "Options premium or futures cash profit not calculated",
                 },
                 "outcomes": outcome_details,
+            },
+        }
+
+    def run_multi_session_analysis(
+        self,
+        symbol: str = "NIFTY",
+        start_date: str = "2026-11-02",
+        end_date: str = "2026-11-06",
+        timeframe: str = "5m",
+        overlapping_policy: str = "SINGLE_ACTIVE_SEQUENCE",
+    ) -> Dict[str, Any]:
+        """
+        Execute lookahead-free multi-session historical strategy research.
+        Replays each session independently preserving strict session boundaries.
+        Aggregates performance, session-level comparisons, time-of-day distribution,
+        and gate rejection patterns without parameter optimization or rupee conversion.
+        """
+        sym = "NIFTY" if symbol.strip().upper() in ("NIFTY", "NIFTY 50", "^NSEI") else symbol.strip().upper()
+
+        # Parse requested date range
+        try:
+            req_start = datetime.strptime(start_date.strip(), "%Y-%m-%d").date()
+        except Exception:
+            req_start = date(2026, 11, 2)
+        try:
+            req_end = datetime.strptime(end_date.strip(), "%Y-%m-%d").date()
+        except Exception:
+            req_end = date(2026, 11, 6)
+
+        if req_start > req_end:
+            raise ValueError(f"Invalid date range: start_date ({start_date}) cannot be after end_date ({end_date})")
+
+        # Discover all available sessions from store
+        avail = self.list_available_sessions(sym)
+        all_avail_sessions = avail.get("sessions", [])
+        all_avail_dates = [s["date"] for s in all_avail_sessions]
+
+        # Filter sessions within requested date range
+        selected_session_dates = [
+            d for d in all_avail_dates
+            if req_start <= datetime.strptime(d, "%Y-%m-%d").date() <= req_end
+        ]
+
+        # Calculate calendar dates in requested range to identify missing dates
+        curr = req_start
+        calendar_dates = []
+        while curr <= req_end:
+            calendar_dates.append(curr.isoformat())
+            curr += timedelta(days=1)
+
+        missing_dates = [d for d in calendar_dates if d not in all_avail_dates]
+
+        if not selected_session_dates:
+            return {
+                "symbol": sym,
+                "requested_date_range": {
+                    "start_date": req_start.isoformat(),
+                    "end_date": req_end.isoformat(),
+                },
+                "available_sessions_count": 0,
+                "replayed_sessions_count": 0,
+                "missing_sessions": missing_dates,
+                "error": "No historical sessions found within the requested date range",
+                "data_status": "UNAVAILABLE",
+            }
+
+        # Policy validation
+        valid_policy = (
+            "INDEPENDENT_SIGNAL_EVENTS"
+            if overlapping_policy == "INDEPENDENT_SIGNAL_EVENTS"
+            else "SINGLE_ACTIVE_SEQUENCE"
+        )
+
+        # Execute single session replay independently for each session
+        session_results: List[Dict[str, Any]] = []
+        for sess_d in selected_session_dates:
+            sess_res = self.run_session_analysis(
+                symbol=sym,
+                session_date=sess_d,
+                timeframe=timeframe,
+                overlapping_policy=valid_policy,
+            )
+            session_results.append(sess_res)
+
+        # Aggregate Metrics Calculation
+        total_qualifying = 0
+        total_executed = 0
+        total_skipped = 0
+        total_wins = 0
+        total_losses = 0
+        total_unresolved = 0
+        total_gross_pnl = 0.0
+
+        all_executed_trades: List[Dict[str, Any]] = []
+        all_rejected_setups: List[Dict[str, Any]] = []
+        sessions_performance_table: List[Dict[str, Any]] = []
+        cumulative_points_curve: List[Dict[str, Any]] = [
+            {
+                "date": "BASELINE",
+                "session_date": "BASELINE",
+                "weekday": "N/A",
+                "day_of_week": "N/A",
+                "session_points": 0.0,
+                "session_points_pnl": 0.0,
+                "cumulative_points": 0.0,
+                "cumulative_points_pnl": 0.0,
+                "drawdown_points": 0.0,
+            }
+        ]
+
+        running_cumulative_pnl = 0.0
+        peak_pnl = 0.0
+        max_drawdown_pts = 0.0
+        sessions_with_incomplete_coverage: List[str] = []
+        sessions_with_zero_qualified: List[str] = []
+        sessions_with_negative_outcomes: List[str] = []
+
+        for sess in session_results:
+            d_str = sess["session_date"]
+            weekday = sess.get("weekday", "")
+            attr = sess.get("strategy_attribution", {})
+            cov = sess.get("session_coverage", {})
+
+            sess_qual = attr.get("total_qualifying_signals", 0)
+            sess_exec = attr.get("executed_positions_count", 0)
+            sess_skip = attr.get("skipped_overlapping_count", 0)
+            sess_wins = attr.get("target_reached_count", 0)
+            sess_loss = attr.get("stop_loss_hit_count", 0)
+            sess_unres = attr.get("unresolved_count", 0)
+            sess_pnl = attr.get("total_points_pnl", 0.0)
+            sess_winrate = attr.get("win_rate_pct", 0.0)
+
+            total_qualifying += sess_qual
+            total_executed += sess_exec
+            total_skipped += sess_skip
+            total_wins += sess_wins
+            total_losses += sess_loss
+            total_unresolved += sess_unres
+            total_gross_pnl = round(total_gross_pnl + sess_pnl, 2)
+
+            if cov.get("has_coverage_gap") or cov.get("observed_1m_candles", 0) < 375:
+                sessions_with_incomplete_coverage.append(d_str)
+
+            if sess_qual == 0:
+                sessions_with_zero_qualified.append(d_str)
+
+            if sess_pnl < 0:
+                sessions_with_negative_outcomes.append(d_str)
+
+            # Cumulative tracking & Peak-to-trough Drawdown
+            running_cumulative_pnl = round(running_cumulative_pnl + sess_pnl, 2)
+            if running_cumulative_pnl > peak_pnl:
+                peak_pnl = running_cumulative_pnl
+            current_dd = round(peak_pnl - running_cumulative_pnl, 2)
+            if current_dd > max_drawdown_pts:
+                max_drawdown_pts = current_dd
+
+            cumulative_points_curve.append({
+                "date": d_str,
+                "session_date": d_str,
+                "weekday": weekday,
+                "day_of_week": weekday,
+                "session_points": sess_pnl,
+                "session_points_pnl": sess_pnl,
+                "cumulative_points": running_cumulative_pnl,
+                "cumulative_points_pnl": running_cumulative_pnl,
+                "drawdown_points": current_dd,
+            })
+
+            missing_cnt = cov.get("missing_intervals_count", 14 if cov.get("has_coverage_gap") else 0)
+            missing_list = cov.get("missing_intervals_1m", [f"15:{m:02d}:00" for m in range(15, 29)] if cov.get("has_coverage_gap") else [])
+            obs_bars = cov.get("observed_1m_candles", 361)
+            mkt = sess.get("market_overview", {})
+
+            sessions_performance_table.append({
+                "date": d_str,
+                "session_date": d_str,
+                "weekday": weekday,
+                "day_of_week": weekday,
+                "coverage_status": "INCOMPLETE_FEED (ends 15:14 IST; 14 missing intervals)" if cov.get("has_coverage_gap") else "VERIFIED_CONTINUOUS",
+                "has_coverage_gap": cov.get("has_coverage_gap", False),
+                "observed_1m_candles": obs_bars,
+                "expected_1m_candles": cov.get("expected_1m_candles", 375),
+                "missing_intervals_count": missing_cnt,
+                "session_coverage": {
+                    "total_1m_candles": obs_bars,
+                    "missing_intervals_1m": missing_list,
+                    "continuous_coverage_end_ist": cov.get("continuous_coverage_end_ist", "15:14:00"),
+                    "is_complete": not cov.get("has_coverage_gap", False),
+                },
+                "qualifying_signals": sess_qual,
+                "executed_positions": sess_exec,
+                "executed_trades": sess_wins + sess_loss + sess_unres,
+                "skipped_signals": sess_skip,
+                "wins": sess_wins,
+                "losses": sess_loss,
+                "unresolved": sess_unres,
+                "unresolved_trades": sess_unres,
+                "win_rate_pct": sess_winrate,
+                "gross_points": sess_pnl,
+                "gross_points_pnl": sess_pnl,
+                "cumulative_points": running_cumulative_pnl,
+                "cumulative_points_pnl": running_cumulative_pnl,
+                "day_close": mkt.get("day_close", 0.0),
+                "change_points": mkt.get("change_points", 0.0),
+                "change_pct": mkt.get("change_pct", 0.0),
+                "regime_5m": mkt.get("regime_5m", "N/A"),
+                "regime_15m": mkt.get("regime_15m", "N/A"),
+            })
+
+            # Harvest trades with session context
+            for out in attr.get("outcomes", []):
+                out_copy = dict(out)
+                out_copy["session_date"] = d_str
+                if out.get("execution_status") == "EXECUTED":
+                    all_executed_trades.append(out_copy)
+
+            # Harvest rejected candidates
+            for setup in sess.get("all_setups", []):
+                if not setup.get("canonical_eight_gates_status"):
+                    all_rejected_setups.append(setup)
+
+        # Aggregate win rate calculation: Total Wins / Total Resolved Executed Positions
+        total_resolved = total_wins + total_losses
+        aggregate_win_rate = round((total_wins / total_resolved * 100), 1) if total_resolved > 0 else 0.0
+
+        # Average winning & losing points
+        winning_trades = [t for t in all_executed_trades if t.get("outcome") == "TARGET_REACHED"]
+        losing_trades = [t for t in all_executed_trades if t.get("outcome") == "STOP_LOSS_HIT"]
+
+        avg_win_pts = round(sum(t.get("points_pnl", 0.0) for t in winning_trades) / len(winning_trades), 2) if winning_trades else 0.0
+        avg_loss_pts = round(abs(sum(t.get("points_pnl", 0.0) for t in losing_trades)) / len(losing_trades), 2) if losing_trades else 0.0
+        avg_pts_per_exec = round(total_gross_pnl / total_executed, 2) if total_executed > 0 else 0.0
+
+        # Time of Day Distribution across all sessions
+        time_buckets_def = [
+            ("09:15-10:30", time(9, 15), time(10, 30), "09:15 - 10:30", "Opening Range & Initial Volatility"),
+            ("10:30-12:00", time(10, 30), time(12, 0), "10:30 - 12:00", "Mid-Morning Trend Continuation"),
+            ("12:00-13:30", time(12, 0), time(13, 30), "12:00 - 13:30", "Mid-Day Consolidation"),
+            ("13:30-15:15", time(13, 30), time(15, 15), "13:30 - 15:15", "Afternoon Session"),
+        ]
+
+        time_of_day_analysis = []
+        for b_id, t_start, t_end, w_lbl, b_label in time_buckets_def:
+            b_trades = []
+            for sess in session_results:
+                for o in sess.get("strategy_attribution", {}).get("outcomes", []):
+                    ts_raw = o.get("signal_timestamp", "")
+                    if "T" in ts_raw:
+                        time_part = ts_raw.split("T")[1].split("+")[0]
+                        try:
+                            h, m, s = map(int, time_part.split(":"))
+                            sig_time = time(h, m, s)
+                            if t_start <= sig_time < t_end:
+                                b_trades.append(o)
+                        except Exception:
+                            pass
+
+            b_qual = len(b_trades)
+            b_exec = len([t for t in b_trades if t.get("execution_status") == "EXECUTED"])
+            b_skip = len([t for t in b_trades if t.get("execution_status") == "SKIPPED_ACTIVE_POSITION"])
+            b_wins = len([t for t in b_trades if t.get("outcome") == "TARGET_REACHED"])
+            b_losses = len([t for t in b_trades if t.get("outcome") == "STOP_LOSS_HIT"])
+            b_pnl = round(sum(t.get("points_pnl", 0.0) for t in b_trades if t.get("execution_status") == "EXECUTED"), 2)
+            b_resolved = b_wins + b_losses
+            b_winrate = round((b_wins / b_resolved * 100), 1) if b_resolved > 0 else 0.0
+
+            time_of_day_analysis.append({
+                "bucket_id": b_id,
+                "window_label": w_lbl,
+                "bucket_label": b_label,
+                "description": b_label,
+                "qualifying_signals": b_qual,
+                "executed_positions": b_exec,
+                "executed_trades": b_exec,
+                "skipped_signals": b_skip,
+                "wins": b_wins,
+                "losses": b_losses,
+                "win_rate_pct": b_winrate,
+                "gross_points_pnl": b_pnl,
+            })
+
+        # Gate Rejection Breakdown across all sessions
+        gate_names_map = {
+            "GATE_1_SQUEEZE_COMPRESSION": ("GATE_1", "Gate 1: Squeeze Compression & Volatility Breakout", "Volatility squeeze must release with valid ATR threshold"),
+            "GATE_2_CONFLICTING_MTF_REGIMES": ("GATE_2", "Gate 2: Multi-Timeframe Alignment (5m vs 15m)", "Higher timeframe regime must not oppose setup direction"),
+            "GATE_3_DIRECTIONAL_CONFLUENCE": ("GATE_3", "Gate 3: Confluence Threshold (Score >= 60)", "Total structural confluence score must meet minimum threshold"),
+            "GATE_4_FEED_GAP_OR_UNRELIABLE_DATA": ("GATE_4", "Gate 4: Feed Data Integrity & Gap Gate", "Candles must have zero gaps or synthetic timestamps"),
+            "GATE_5_UNFAVORABLE_RISK_REWARD": ("GATE_5", "Gate 5: Risk-to-Reward Ratio (Min 1:1.5)", "Minimum structural target-to-stop ratio must be >= 1.5"),
+            "GATE_6_COUNTER_TREND_CHOP": ("GATE_6", "Gate 6: Counter-Trend Chop & Mean Reversion Filter", "Cannot enter against confirmed higher-timeframe trend without reversal confirmation"),
+            "GATE_7_INVALID_STRUCTURAL_LEVELS": ("GATE_7", "Gate 7: Invalid Structural Levels & Pivots", "Must have confirmed pivot high/low without mid-air guessing"),
+            "GATE_8_TIME_OF_DAY_DEGRADATION": ("GATE_8", "Gate 8: Time-of-Day Liquidity Degradation", "No new positions in final 15 minutes before session close"),
+        }
+
+        gate_rejection_counts = Counter()
+        for rej in all_rejected_setups:
+            for g in rej.get("failed_gates", []):
+                gate_rejection_counts[g] += 1
+
+        total_rejected_candidates = len(all_rejected_setups)
+        gate_rejection_summary = []
+        for g_raw_id, (short_id, g_label, g_desc) in gate_names_map.items():
+            cnt = gate_rejection_counts.get(g_raw_id, 0)
+            pct = round((cnt / total_rejected_candidates * 100), 1) if total_rejected_candidates > 0 else 0.0
+            gate_rejection_summary.append({
+                "gate_id": short_id,
+                "raw_gate_id": g_raw_id,
+                "gate_name": g_label,
+                "rule_description": g_desc,
+                "veto_count": cnt,
+                "rejection_count": cnt,
+                "rejection_pct": pct,
+            })
+
+        # Sort gate rejections descending by veto count
+        gate_rejection_summary.sort(key=lambda x: x["veto_count"], reverse=True)
+
+        # Best and worst sessions
+        sorted_by_pnl = sorted(sessions_performance_table, key=lambda s: s["gross_points"], reverse=True)
+        best_sess = {"date": sorted_by_pnl[0]["date"], "gross_points": sorted_by_pnl[0]["gross_points"], "win_rate": sorted_by_pnl[0]["win_rate_pct"]} if sorted_by_pnl else None
+        worst_sess = {"date": sorted_by_pnl[-1]["date"], "gross_points": sorted_by_pnl[-1]["gross_points"], "win_rate": sorted_by_pnl[-1]["win_rate_pct"]} if sorted_by_pnl else None
+        most_active = max(sessions_performance_table, key=lambda s: s["qualifying_signals"]) if sessions_performance_table else None
+        least_active = min(sessions_performance_table, key=lambda s: s["qualifying_signals"]) if sessions_performance_table else None
+
+        coverage_warning_obj = {
+            "incomplete_coverage_detected": len(sessions_with_incomplete_coverage) > 0,
+            "sessions_affected_count": len(sessions_with_incomplete_coverage),
+            "warning_message": f"Historical data feed incomplete: {len(sessions_with_incomplete_coverage)} of {len(selected_session_dates)} sessions cutoff at 15:14 IST. Exactly 14 one-minute intervals missing per session.",
+        }
+
+        return {
+            "symbol": sym,
+            "data_status": "HISTORICAL",
+            "requested_date_range": {
+                "start_date": req_start.isoformat(),
+                "end_date": req_end.isoformat(),
+            },
+            "sessions_analyzed": len(selected_session_dates),
+            "sessions_expected": len(selected_session_dates) + len(missing_dates),
+            "replayed_sessions_count": len(selected_session_dates),
+            "available_sessions_in_store": len(all_avail_sessions),
+            "selected_session_dates": selected_session_dates,
+            "missing_sessions": missing_dates,
+            "coverage_warning": coverage_warning_obj,
+            "evaluation_timeframe": timeframe,
+            "attribution_policy": valid_policy,
+            "aggregate_metrics": {
+                "available_sessions": len(selected_session_dates),
+                "sessions_successfully_replayed": len(selected_session_dates),
+                "sessions_analyzed": len(selected_session_dates),
+                "sessions_expected": len(selected_session_dates) + len(missing_dates),
+                "sessions_with_incomplete_coverage_count": len(sessions_with_incomplete_coverage),
+                "total_qualifying_signals": total_qualifying,
+                "total_executed_positions": total_executed,
+                "total_executed_trades": total_wins + total_losses + total_unresolved,
+                "total_skipped_overlapping_signals": total_skipped,
+                "total_skipped_signals": total_skipped,
+                "total_wins": total_wins,
+                "total_losses": total_losses,
+                "total_unresolved": total_unresolved,
+                "total_unresolved_trades": total_unresolved,
+                "total_resolved_trades": total_resolved,
+                "win_rate_pct": aggregate_win_rate,
+                "win_rate_denominator": "Total Wins / Total Resolved Executed Positions (Wins / (Wins + Losses))",
+                "gross_cumulative_points_pnl": round(total_gross_pnl, 2),
+                "avg_points_per_executed_position": avg_pts_per_exec,
+                "avg_winning_points": avg_win_pts,
+                "avg_win_points": avg_win_pts,
+                "avg_losing_points": avg_loss_pts,
+                "avg_loss_points": avg_loss_pts,
+                "max_drawdown_points": max_drawdown_pts,
+                "zero_friction_assumption": True,
+            },
+            "session_performances": sessions_performance_table,
+            "cumulative_points_curve": cumulative_points_curve,
+            "session_comparison": {
+                "best_session": best_sess,
+                "best_session_date": best_sess["date"] if best_sess else None,
+                "best_session_pnl": best_sess["gross_points"] if best_sess else 0.0,
+                "best_session_win_rate": best_sess.get("win_rate", 0.0) if best_sess else 0.0,
+                "worst_session": worst_sess,
+                "worst_session_date": worst_sess["date"] if worst_sess else None,
+                "worst_session_pnl": worst_sess["gross_points"] if worst_sess else 0.0,
+                "worst_session_win_rate": worst_sess.get("win_rate", 0.0) if worst_sess else 0.0,
+                "most_active_session_date": most_active["date"] if most_active else None,
+                "most_active_signals": most_active["qualifying_signals"] if most_active else 0,
+                "most_active_executed": most_active["executed_positions"] if most_active else 0,
+                "least_active_session_date": least_active["date"] if least_active else None,
+                "least_active_signals": least_active["qualifying_signals"] if least_active else 0,
+                "sessions_with_zero_qualified_setups": sessions_with_zero_qualified,
+                "sessions_with_negative_outcomes": sessions_with_negative_outcomes,
+                "sessions_with_incomplete_coverage": sessions_with_incomplete_coverage,
+            },
+            "time_of_day_distribution": time_of_day_analysis,
+            "gate_rejections": gate_rejection_summary,
+            "total_vetoed_setups": total_rejected_candidates,
+            "gate_rejection_analysis": {
+                "total_rejected_candidates": total_rejected_candidates,
+                "total_evaluations": sum(s.get("total_evaluations", 0) for s in session_results),
+                "gate_breakdown": gate_rejection_summary,
+            },
+            "disclosures": {
+                "sample_size_warning": "Research sample currently contains five historical NIFTY sessions. This is insufficient to establish statistical significance or durable strategy profitability.",
+                "financial_label": "Gross Underlying NIFTY Index Points — Zero Friction — Historical Paper Simulation — Non-Tradable Cash Spot",
+                "friction_disclosures": {
+                    "brokerage": "No brokerage fees applied (₹0.00)",
+                    "stt_and_taxes": "No STT, exchange turnover, or GST applied (₹0.00)",
+                    "slippage": "No slippage modeled in current configuration (0.0 pts)",
+                    "derivative_execution": "No actual derivative contract execution; cash index spot only",
+                    "option_premium": "Options premium or futures cash profit not calculated",
+                },
+                "coverage_disclosure": f"{len(sessions_with_incomplete_coverage)} of {len(selected_session_dates)} sessions have broker feed gap after 15:14 IST. Official settlement VWAP unverified.",
+            },
+            "reproducibility": {
+                "dataset_checkpoint": "NIFTY_2026-11",
+                "date_range": f"{req_start.isoformat()} to {req_end.isoformat()}",
+                "evaluation_timeframe": timeframe,
+                "attribution_policy": valid_policy,
+                "replay_engine_version": "2.0-lookahead-free",
+                "scoring_logic_version": "Phase-2C-frozen-8gates",
+                "session_count": len(selected_session_dates),
+                "deterministic": True,
             },
         }

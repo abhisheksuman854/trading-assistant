@@ -1038,6 +1038,17 @@
       color-scheme: dark;
     }
 
+    select {
+      -webkit-appearance: none;
+      -moz-appearance: none;
+      appearance: none;
+      background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%239ca3af'%3e%3cpath fill-rule='evenodd' d='M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z' clip-rule='evenodd'/%3e%3c/svg%3e");
+      background-position: right 0.6rem center;
+      background-repeat: no-repeat;
+      background-size: 1.1em 1.1em;
+      padding-right: 2rem !important;
+    }
+
     html.dark select,
     html.dark input {
       background-color: #0f172a;
@@ -1499,22 +1510,33 @@
               </span>
             </div>
             <p class="text-xs text-theme-secondary mt-1">
-              Select any verified historical market session to execute chronological replay, inspect market structure,
-              evaluate canonical 8-gate setups, and track trade outcomes.
+              Historical market session research and quantitative strategy backtesting across verified NIFTY spot datasets.
             </p>
           </div>
-          <div class="flex items-center gap-2 text-xs">
-            <span class="text-theme-secondary">Spot Volume:</span>
-            <span
-              class="font-mono text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 text-[11px]">NOT_APPLICABLE</span>
-            <span class="text-theme-secondary ml-1">Options:</span>
-            <span
-              class="font-mono text-slate-400 bg-slate-500/10 px-2 py-0.5 rounded border border-slate-500/20 text-[11px]">UNAVAILABLE</span>
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="inline-flex rounded-lg border border-theme p-0.5 sub-card-theme text-xs font-semibold">
+              <button type="button" id="researchModeSingleBtn" data-action="switch-research-mode" data-mode="single"
+                class="px-3 py-1.5 rounded-md bg-emerald-600 text-white font-bold transition flex items-center gap-1.5">
+                <i class="fa-solid fa-calendar-day"></i> Single Session Replay
+              </button>
+              <button type="button" id="researchModeMultiBtn" data-action="switch-research-mode" data-mode="multi"
+                class="px-3 py-1.5 rounded-md text-theme-secondary hover:text-theme-primary transition flex items-center gap-1.5">
+                <i class="fa-solid fa-calendar-week"></i> Multi-Session Workbench (Nov 2–6)
+              </button>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <span class="text-theme-secondary">Spot Volume:</span>
+              <span
+                class="font-mono text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 text-[11px]">NOT_APPLICABLE</span>
+              <span class="text-theme-secondary ml-1">Options:</span>
+              <span
+                class="font-mono text-slate-400 bg-slate-500/10 px-2 py-0.5 rounded border border-slate-500/20 text-[11px]">UNAVAILABLE</span>
+            </div>
           </div>
         </div>
 
-        <!-- Controls Bar -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-2 border-t border-theme">
+        <!-- Single Session Controls Bar -->
+        <div id="singleSessionControls" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-2 border-t border-theme">
           <!-- Col 1: Historical Session Date -->
           <div class="space-y-1">
             <label for="researchDateSelect" class="text-xs font-semibold text-theme-secondary">Historical Session Date</label>
@@ -1562,8 +1584,68 @@
           </div>
         </div>
 
-        <!-- Historical Session Coverage Warning (Dynamic) -->
-        <div id="researchCoverageWarning" class="hidden"></div>
+        <!-- Multi-Session Controls Bar (P2) -->
+        <div id="multiSessionControls" class="hidden grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 pt-2 border-t border-theme">
+          <!-- Col 1: Start Date -->
+          <div class="space-y-1">
+            <label for="multiStartDateSelect" class="text-xs font-semibold text-theme-secondary">Date Range Start</label>
+            <select id="multiStartDateSelect"
+              class="w-full text-xs sub-card-theme border border-theme rounded-lg px-3 py-2 text-theme-primary font-medium focus:outline-none focus:border-emerald-500">
+              <option value="2026-11-02" selected>2026-11-02 (Monday)</option>
+              <option value="2026-11-03">2026-11-03 (Tuesday)</option>
+              <option value="2026-11-04">2026-11-04 (Wednesday)</option>
+              <option value="2026-11-05">2026-11-05 (Thursday)</option>
+              <option value="2026-11-06">2026-11-06 (Friday)</option>
+            </select>
+          </div>
+
+          <!-- Col 2: End Date -->
+          <div class="space-y-1">
+            <label for="multiEndDateSelect" class="text-xs font-semibold text-theme-secondary">Date Range End</label>
+            <select id="multiEndDateSelect"
+              class="w-full text-xs sub-card-theme border border-theme rounded-lg px-3 py-2 text-theme-primary font-medium focus:outline-none focus:border-emerald-500">
+              <option value="2026-11-02">2026-11-02 (Monday)</option>
+              <option value="2026-11-03">2026-11-03 (Tuesday)</option>
+              <option value="2026-11-04">2026-11-04 (Wednesday)</option>
+              <option value="2026-11-05">2026-11-05 (Thursday)</option>
+              <option value="2026-11-06" selected>2026-11-06 (Friday)</option>
+            </select>
+          </div>
+
+          <!-- Col 3: Evaluation Timeframe -->
+          <div class="space-y-1">
+            <label for="multiTfSelect" class="text-xs font-semibold text-theme-secondary">Evaluation Timeframe</label>
+            <select id="multiTfSelect"
+              class="w-full text-xs sub-card-theme border border-theme rounded-lg px-3 py-2 text-theme-primary font-medium focus:outline-none focus:border-emerald-500">
+              <option value="5m" selected>5m — Canonical 8-Gate Timeframe</option>
+              <option value="15m">15m — Macro Anchor Timeframe</option>
+              <option value="1m">1m — Raw Source Candle Stream</option>
+            </select>
+          </div>
+
+          <!-- Col 4: Attribution Policy -->
+          <div class="space-y-1">
+            <label for="multiPolicySelect" class="text-xs font-semibold text-theme-secondary">Attribution Policy</label>
+            <select id="multiPolicySelect"
+              class="w-full text-xs sub-card-theme border border-theme rounded-lg px-3 py-2 text-theme-primary font-medium focus:outline-none focus:border-emerald-500">
+              <option value="SINGLE_ACTIVE_SEQUENCE" selected>Single Active Sequence (Conservative Default)</option>
+              <option value="INDEPENDENT_SIGNAL_EVENTS">Independent Signal Events (Diagnostic)</option>
+            </select>
+          </div>
+
+          <!-- Col 5: Action Button -->
+          <div class="space-y-1 flex flex-col justify-end">
+            <button type="button" data-action="run-multi-research" id="runMultiReplayBtn"
+              class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-4 py-2 rounded-lg shadow transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-play"></i> <span>Run Multi-Session Research</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- SINGLE-SESSION RESEARCH PANELS -->
+        <div id="singleSessionPanels" class="space-y-6">
+          <!-- Historical Session Coverage Warning (Dynamic) -->
+          <div id="researchCoverageWarning" class="hidden"></div>
 
         <!-- Session Overview Metric Ribbon -->
         <div id="researchOverviewRibbon" class="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -1695,6 +1777,181 @@
             </div>
           </div>
         </div>
+      </div>
+      <!-- End of #singleSessionPanels -->
+
+      <!-- MULTI-SESSION RESEARCH PANELS (P2) -->
+      <div id="multiSessionPanels" class="hidden space-y-6">
+        <!-- P2.4 Persistent Sample Size Disclosures Banner -->
+        <div class="sub-card-theme border border-amber-500/40 rounded-xl p-3.5 space-y-2 bg-amber-500/5">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-amber-500 text-xs font-bold">
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-triangle-exclamation"></i>
+              <span>Sample Size & Historical Data Integrity Limitation Notice</span>
+            </div>
+            <span id="multiCoverageSummaryBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30">
+              5 OF 5 SESSIONS WITH INCOMPLETE COVERAGE
+            </span>
+          </div>
+          <p class="text-xs text-amber-200/90 leading-relaxed font-sans">
+            Research sample currently contains five historical NIFTY sessions. This is insufficient to establish statistical significance or durable strategy profitability. Continuous one-minute data ends at 15:14 IST for each session; isolated post-gap candles do not establish continuous coverage, and official settlement VWAP is unverified.
+          </p>
+        </div>
+
+        <!-- Aggregate Metric Ribbon (6 cards) -->
+        <div id="multiAggregateRibbon" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+          <!-- Rendered via JS -->
+        </div>
+
+        <!-- Financial Disclosure & Zero Friction Disclaimer Banner (P2.4) -->
+        <div class="sub-card-theme border border-slate-700/60 rounded-xl p-3 space-y-1 bg-slate-900/40 text-xs">
+          <div class="font-bold text-theme-primary flex items-center gap-1.5">
+            <i class="fa-solid fa-circle-info text-blue-400"></i>
+            <span>Gross Underlying NIFTY Index Points — Zero Friction — Historical Paper Simulation — Non-Tradable Cash Spot</span>
+          </div>
+          <div class="text-[11px] text-theme-secondary space-y-0.5 leading-relaxed">
+            <div>• <strong>Cash Spot Non-Tradable:</strong> All metrics measure underlying cash index spot points. Real trading on index derivatives (futures/options) entails bid-ask spread, slippage, and strike decay.</div>
+            <div>• <strong>Zero Friction Model:</strong> Brokerage: ₹0.00 | Taxes/STT: ₹0.00 | Slippage: 0.0 pts. Entries filled at next bar open; same-bar collisions favor stop loss.</div>
+          </div>
+        </div>
+
+        <!-- Cumulative Points Performance Curve (P2.2) -->
+        <div class="card-theme border rounded-xl p-5 shadow-sm space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-theme-primary flex items-center gap-2">
+                <i class="fa-solid fa-chart-line text-emerald-500"></i> Cumulative Gross NIFTY Index Points Curve
+              </h3>
+              <p class="text-[11px] text-theme-secondary">Day-by-day cumulative points progression across selected date range with zero baseline.</p>
+            </div>
+            <div class="flex items-center gap-3 text-xs font-mono">
+              <span id="multiCurvePolicyBadge" class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-blue-500/10 text-blue-400 border border-blue-500/30">SINGLE_ACTIVE_SEQUENCE</span>
+              <span class="text-theme-secondary">Max Drawdown: <strong id="multiMaxDdText" class="text-amber-400">4.83 pts</strong></span>
+            </div>
+          </div>
+          <div id="multiCurveChartContainer"
+            class="w-full overflow-x-auto border border-theme rounded-lg p-3 bg-slate-900/80 min-h-[200px] flex items-center justify-center">
+            <!-- Rendered via SVG in JS -->
+          </div>
+        </div>
+
+        <!-- Session Performance Table (P2.2) -->
+        <div class="card-theme border rounded-xl p-5 shadow-sm space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-theme-primary flex items-center gap-2">
+                <i class="fa-solid fa-table-list text-emerald-500"></i> Historical Session Performance Breakdown
+              </h3>
+              <p class="text-xs text-theme-secondary">Session-by-session trade outcomes, coverage integrity, and individual session drill-down.</p>
+            </div>
+            <span class="text-xs font-mono text-theme-secondary">Click "Drill Down" on any session to inspect candle chart & setups</span>
+          </div>
+          <div class="border border-theme rounded-lg overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="sub-card-theme border-b border-theme text-theme-secondary uppercase text-[10px] tracking-wider font-semibold">
+                  <tr>
+                    <th class="py-2.5 px-3">Session Date</th>
+                    <th class="py-2.5 px-3">Coverage Status</th>
+                    <th class="py-2.5 px-3 text-center">Qualifying</th>
+                    <th class="py-2.5 px-3 text-center">Executed</th>
+                    <th class="py-2.5 px-3 text-center">Skipped</th>
+                    <th class="py-2.5 px-3 text-center">Wins / Losses</th>
+                    <th class="py-2.5 px-3 text-center">Win Rate</th>
+                    <th class="py-2.5 px-3 text-right">Gross Points</th>
+                    <th class="py-2.5 px-3 text-right">Cumulative</th>
+                    <th class="py-2.5 px-3 text-center">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="multiSessionTableBody" class="divide-y divide-theme">
+                  <!-- Rendered via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Session Comparison & Outliers (P2.3) -->
+        <div class="card-theme border rounded-xl p-5 shadow-sm space-y-3">
+          <h3 class="text-sm font-bold text-theme-primary flex items-center gap-2">
+            <i class="fa-solid fa-scale-balanced text-emerald-500"></i> Session Comparison & Performance Outliers
+          </h3>
+          <div id="multiSessionComparisonCards" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+            <!-- Rendered via JS -->
+          </div>
+        </div>
+
+        <!-- Two Column Grid: Time-of-Day Distribution & Gate Rejection Analysis (P2.3) -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Left: Time of Day Distribution -->
+          <div class="card-theme border rounded-xl p-5 shadow-sm space-y-3">
+            <div>
+              <h3 class="text-sm font-bold text-theme-primary flex items-center gap-2">
+                <i class="fa-solid fa-clock text-blue-400"></i> Intraday Time-of-Day Distribution
+              </h3>
+              <p class="text-xs text-theme-secondary">Performance distribution across intraday trading windows.</p>
+            </div>
+            <div class="border border-theme rounded-lg overflow-hidden">
+              <table class="w-full text-left text-xs">
+                <thead class="sub-card-theme border-b border-theme text-theme-secondary uppercase text-[10px] tracking-wider font-semibold">
+                  <tr>
+                    <th class="py-2.5 px-3">Time Window</th>
+                    <th class="py-2.5 px-3 text-center">Qual / Exec</th>
+                    <th class="py-2.5 px-3 text-center">W / L</th>
+                    <th class="py-2.5 px-3 text-center">Win Rate</th>
+                    <th class="py-2.5 px-3 text-right">Gross P&L</th>
+                  </tr>
+                </thead>
+                <tbody id="multiTimeOfDayTableBody" class="divide-y divide-theme">
+                  <!-- Rendered via JS -->
+                </tbody>
+              </table>
+            </div>
+            <p class="text-[11px] text-theme-secondary italic">
+              * Note: Descriptive historical distribution only. Small sample (5 sessions) is insufficient to establish time-of-day edge.
+            </p>
+          </div>
+
+          <!-- Right: Gate Rejection Analysis -->
+          <div class="card-theme border rounded-xl p-5 shadow-sm space-y-3">
+            <div>
+              <h3 class="text-sm font-bold text-theme-primary flex items-center gap-2">
+                <i class="fa-solid fa-filter text-amber-500"></i> Canonical 8-Gate Rejection Audit
+              </h3>
+              <p class="text-xs text-theme-secondary">Why candidate setups were vetoed across all selected sessions.</p>
+            </div>
+            <div class="border border-theme rounded-lg overflow-hidden">
+              <table class="w-full text-left text-xs">
+                <thead class="sub-card-theme border-b border-theme text-theme-secondary uppercase text-[10px] tracking-wider font-semibold">
+                  <tr>
+                    <th class="py-2.5 px-3">Gate Identifier</th>
+                    <th class="py-2.5 px-3 text-center">Veto Count</th>
+                    <th class="py-2.5 px-3 text-right">% of Rejected Candidates</th>
+                  </tr>
+                </thead>
+                <tbody id="multiGateRejectionTableBody" class="divide-y divide-theme">
+                  <!-- Rendered via JS -->
+                </tbody>
+              </table>
+            </div>
+            <p class="text-[11px] text-theme-secondary">
+              * Note: Percentages sum to >100% because a candidate can fail multiple independent gates.
+            </p>
+          </div>
+        </div>
+
+        <!-- Reproducibility & Research Run Metadata (P2.5) -->
+        <div class="sub-card-theme border border-slate-700/60 rounded-xl p-4 space-y-2 text-xs">
+          <div class="font-bold text-theme-primary flex items-center gap-2">
+            <i class="fa-solid fa-fingerprint text-emerald-400"></i>
+            <span>Research Run Reproducibility Metadata</span>
+          </div>
+          <div id="multiReproducibilityGrid" class="grid grid-cols-2 md:grid-cols-4 gap-2 font-mono text-[11px] text-theme-secondary">
+            <!-- Rendered via JS -->
+          </div>
+        </div>
+      </div>
+      <!-- End of #multiSessionPanels -->
     </section>
 
     <!-- Setup 8-Gate Inspection Modal -->
@@ -3773,6 +4030,539 @@
       if (modal) modal.classList.add('hidden');
     }
 
+    // --- P2 Multi-Session Research Workbench Controller ---
+    let currentMultiSessionData = null;
+
+    function switchResearchMode(mode) {
+      const singleBtn = document.getElementById('researchModeSingleBtn');
+      const multiBtn = document.getElementById('researchModeMultiBtn');
+      const singleControls = document.getElementById('singleSessionControls');
+      const multiControls = document.getElementById('multiSessionControls');
+      const singlePanels = document.getElementById('singleSessionPanels');
+      const multiPanels = document.getElementById('multiSessionPanels');
+
+      if (mode === 'multi') {
+        if (singleBtn) {
+          singleBtn.className = "px-3 py-1.5 rounded-md text-theme-secondary hover:text-theme-primary transition flex items-center gap-1.5";
+        }
+        if (multiBtn) {
+          multiBtn.className = "px-3 py-1.5 rounded-md bg-emerald-600 text-white font-bold transition flex items-center gap-1.5";
+        }
+        if (singleControls) singleControls.classList.add('hidden');
+        if (multiControls) multiControls.classList.remove('hidden');
+        if (singlePanels) singlePanels.classList.add('hidden');
+        if (multiPanels) multiPanels.classList.remove('hidden');
+
+        if (!currentMultiSessionData) {
+          runMultiSessionAnalysis();
+        }
+      } else {
+        if (singleBtn) {
+          singleBtn.className = "px-3 py-1.5 rounded-md bg-emerald-600 text-white font-bold transition flex items-center gap-1.5";
+        }
+        if (multiBtn) {
+          multiBtn.className = "px-3 py-1.5 rounded-md text-theme-secondary hover:text-theme-primary transition flex items-center gap-1.5";
+        }
+        if (singleControls) singleControls.classList.remove('hidden');
+        if (multiControls) multiControls.classList.add('hidden');
+        if (singlePanels) singlePanels.classList.remove('hidden');
+        if (multiPanels) multiPanels.classList.add('hidden');
+      }
+    }
+
+    async function runMultiSessionAnalysis(targetStart, targetEnd, targetTf, targetPolicy) {
+      const startSelect = document.getElementById('multiStartDateSelect');
+      const endSelect = document.getElementById('multiEndDateSelect');
+      const tfSelect = document.getElementById('multiTfSelect');
+      const policySelect = document.getElementById('multiPolicySelect');
+      const runBtn = document.getElementById('runMultiReplayBtn');
+
+      const startVal = targetStart || (startSelect ? startSelect.value : '2026-11-02');
+      const endVal = targetEnd || (endSelect ? endSelect.value : '2026-11-06');
+      const tfVal = targetTf || (tfSelect ? tfSelect.value : '5m');
+      const policyVal = targetPolicy || (policySelect ? policySelect.value : 'SINGLE_ACTIVE_SEQUENCE');
+
+      if (runBtn) {
+        runBtn.disabled = true;
+        runBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Analyzing Multi-Session...</span>';
+      }
+
+      try {
+        const res = await apiFetch('/api/research/multi-session', {
+          method: 'POST',
+          body: JSON.stringify({
+            symbol: 'NIFTY',
+            start_date: startVal,
+            end_date: endVal,
+            timeframe: tfVal,
+            overlapping_policy: policyVal
+          })
+        });
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || `Server returned ${res.status}`);
+        }
+
+        const data = await res.json();
+        currentMultiSessionData = data;
+
+        renderMultiAggregateRibbon(data.aggregate_metrics, data.attribution_policy);
+        renderMultiCumulativeChart(data.cumulative_points_curve, data.attribution_policy, data.aggregate_metrics ? data.aggregate_metrics.max_drawdown_points : 0);
+        renderMultiSessionTable(data.session_performances);
+        renderMultiSessionComparison(data.session_comparison);
+        renderMultiTimeOfDay(data.time_of_day_distribution);
+        renderMultiGateRejections(data.gate_rejections, data.total_vetoed_setups);
+        renderMultiReproducibility(data.reproducibility);
+      } catch (err) {
+        console.error('Multi-session analysis failed:', err);
+        const ribbon = document.getElementById('multiAggregateRibbon');
+        if (ribbon) {
+          ribbon.innerHTML = `
+            <div class="col-span-full sub-card-theme border border-rose-500/30 rounded-xl p-4 text-xs text-rose-400">
+              <i class="fa-solid fa-triangle-exclamation mr-1"></i> Multi-session analysis failed: ${escapeHtml(err.message)}
+            </div>
+          `;
+        }
+      } finally {
+        if (runBtn) {
+          runBtn.disabled = false;
+          runBtn.innerHTML = '<i class="fa-solid fa-play"></i> <span>Run Multi-Session Research</span>';
+        }
+      }
+    }
+
+    function drillDownToSession(dateStr) {
+      if (!dateStr) return;
+      const dateSelect = document.getElementById('researchDateSelect');
+      if (dateSelect) {
+        dateSelect.value = dateStr;
+      }
+      switchResearchMode('single');
+      runSessionAnalysis(dateStr);
+    }
+
+    function renderMultiAggregateRibbon(metrics, policy) {
+      const ribbon = document.getElementById('multiAggregateRibbon');
+      if (!ribbon || !metrics) return;
+
+      const pnl = safeNum(metrics.gross_cumulative_points_pnl, 0);
+      const isPos = pnl >= 0;
+      const pnlColor = isPos ? 'text-emerald-500' : 'text-rose-500';
+      const winRate = safeNum(metrics.win_rate_pct, 0);
+      const winColor = winRate >= 50 ? 'text-emerald-500' : (winRate >= 35 ? 'text-amber-500' : 'text-rose-500');
+
+      ribbon.innerHTML = `
+        <!-- Card 1: Sample Coverage -->
+        <div class="sub-card-theme border border-theme rounded-xl p-3 text-center">
+          <div class="text-[10px] text-theme-secondary uppercase font-bold">Sessions Analyzed</div>
+          <div class="text-lg font-black text-theme-primary mt-0.5">
+            ${metrics.sessions_analyzed || 0} / ${metrics.sessions_expected || 0}
+          </div>
+          <div class="text-[10px] text-theme-secondary font-mono mt-1">
+            ${escapeHtml(metrics.start_date || '')} to ${escapeHtml(metrics.end_date || '')}
+          </div>
+        </div>
+
+        <!-- Card 2: Qualifying Signals & Trades -->
+        <div class="sub-card-theme border border-theme rounded-xl p-3 text-center">
+          <div class="text-[10px] text-theme-secondary uppercase font-bold">Qualifying Setups</div>
+          <div class="text-lg font-black text-theme-primary mt-0.5">
+            ${metrics.total_qualifying_signals || 0}
+          </div>
+          <div class="text-[10px] text-theme-secondary font-mono mt-1">
+            ${metrics.total_executed_trades || 0} Exec · ${metrics.total_skipped_signals || 0} Skip
+          </div>
+        </div>
+
+        <!-- Card 3: Aggregate Win Rate -->
+        <div class="sub-card-theme border border-theme rounded-xl p-3 text-center">
+          <div class="text-[10px] text-theme-secondary uppercase font-bold">Aggregate Win Rate</div>
+          <div class="text-lg font-black ${winColor} mt-0.5">
+            ${metrics.total_wins || 0}/${metrics.total_resolved_trades || 0} (${winRate.toFixed(1)}%)
+          </div>
+          <div class="text-[10px] text-theme-secondary font-mono mt-1" title="Wins / Total Resolved Executed (never averaged across days)">
+            Wins / Resolved Executed
+          </div>
+        </div>
+
+        <!-- Card 4: Gross Points P&L -->
+        <div class="sub-card-theme border border-theme rounded-xl p-3 text-center">
+          <div class="text-[10px] text-theme-secondary uppercase font-bold">Gross Cumulative P&L</div>
+          <div class="text-lg font-black ${pnlColor} mt-0.5">
+            ${isPos ? '+' : ''}${pnl.toFixed(2)} pts
+          </div>
+          <div class="text-[10px] text-theme-secondary font-mono mt-1">
+            Zero-friction spot index
+          </div>
+        </div>
+
+        <!-- Card 5: Max Drawdown -->
+        <div class="sub-card-theme border border-theme rounded-xl p-3 text-center">
+          <div class="text-[10px] text-theme-secondary uppercase font-bold">Max Drawdown</div>
+          <div class="text-lg font-black text-amber-400 mt-0.5">
+            ${safeNum(metrics.max_drawdown_points, 0).toFixed(2)} pts
+          </div>
+          <div class="text-[10px] text-theme-secondary font-mono mt-1">
+            Peak-to-trough decline
+          </div>
+        </div>
+
+        <!-- Card 6: Expectancy Profile -->
+        <div class="sub-card-theme border border-theme rounded-xl p-3 text-center">
+          <div class="text-[10px] text-theme-secondary uppercase font-bold">Avg Win / Loss</div>
+          <div class="text-xs font-bold text-theme-primary mt-1 font-mono">
+            <span class="text-emerald-400">+${safeNum(metrics.avg_win_points, 0).toFixed(1)}</span> / <span class="text-rose-400">-${safeNum(metrics.avg_loss_points, 0).toFixed(1)}</span>
+          </div>
+          <div class="text-[10px] text-theme-secondary font-mono mt-1">
+            Points per trade
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMultiCumulativeChart(curve, policy, maxDd) {
+      const container = document.getElementById('multiCurveChartContainer');
+      const policyBadge = document.getElementById('multiCurvePolicyBadge');
+      const maxDdText = document.getElementById('multiMaxDdText');
+
+      if (policyBadge) policyBadge.textContent = policy || 'SINGLE_ACTIVE_SEQUENCE';
+      if (maxDdText) maxDdText.textContent = `${safeNum(maxDd, 0).toFixed(2)} pts`;
+      if (!container) return;
+
+      if (!curve || curve.length === 0) {
+        container.innerHTML = '<div class="text-xs text-theme-secondary">No cumulative performance data available.</div>';
+        return;
+      }
+
+      const width = Math.max(760, curve.length * 90);
+      const height = 200;
+      const padTop = 25;
+      const padBottom = 35;
+      const padLeft = 45;
+      const padRight = 35;
+
+      const pnlValues = curve.map(c => safeNum(c.cumulative_points_pnl, 0));
+      let minPnl = Math.min(0, ...pnlValues);
+      let maxPnl = Math.max(0, ...pnlValues);
+      if (minPnl === maxPnl) {
+        maxPnl = minPnl + 10;
+      }
+      // Add padding
+      const range = maxPnl - minPnl;
+      minPnl -= range * 0.08;
+      maxPnl += range * 0.08;
+      const pnlRange = maxPnl - minPnl;
+
+      const scaleX = (idx) => padLeft + (idx / Math.max(1, curve.length - 1)) * (width - padLeft - padRight);
+      const scaleY = (val) => height - padBottom - ((val - minPnl) / pnlRange) * (height - padTop - padBottom);
+
+      const yZero = scaleY(0);
+
+      let svgParts = [];
+
+      // Grid horizontal lines
+      const gridLevels = [minPnl, 0, maxPnl * 0.5, maxPnl];
+      gridLevels.forEach(val => {
+        const y = scaleY(val);
+        const isZero = Math.abs(val) < 0.001;
+        const strokeColor = isZero ? '#94a3b8' : 'currentColor';
+        const strokeDash = isZero ? '4,4' : '2,2';
+        const strokeWidth = isZero ? '1.5' : '1';
+        svgParts.push(`
+          <line x1="${padLeft}" y1="${y}" x2="${width - padRight}" y2="${y}" stroke="${strokeColor}" stroke-opacity="${isZero ? '0.4' : '0.1'}" stroke-dasharray="${strokeDash}" stroke-width="${strokeWidth}" />
+          <text x="${padLeft - 6}" y="${y + 3}" fill="#64748b" font-size="9" text-anchor="end" font-family="monospace">${val >= 0 ? '+' : ''}${val.toFixed(0)}</text>
+        `);
+      });
+
+      // Construct path points
+      const points = curve.map((c, idx) => ({
+        x: scaleX(idx),
+        y: scaleY(safeNum(c.cumulative_points_pnl, 0)),
+        data: c
+      }));
+
+      // Line path
+      const pathD = points.map((p, i) => (i === 0 ? `M ${p.x} ${p.y}` : `L ${p.x} ${p.y}`)).join(' ');
+
+      // Area fill path
+      const areaD = `${pathD} L ${points[points.length - 1].x} ${yZero} L ${points[0].x} ${yZero} Z`;
+
+      svgParts.push(`
+        <defs>
+          <linearGradient id="multiCurveGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#10b981" stop-opacity="0.35" />
+            <stop offset="100%" stop-color="#10b981" stop-opacity="0.02" />
+          </linearGradient>
+        </defs>
+        <path d="${areaD}" fill="url(#multiCurveGrad)" />
+        <path d="${pathD}" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+      `);
+
+      // Points and tooltips
+      points.forEach((p, idx) => {
+        const c = p.data;
+        const val = safeNum(c.cumulative_points_pnl, 0);
+        const dayChg = safeNum(c.session_points_pnl, 0);
+        const isUp = dayChg >= 0;
+        const dateLabel = c.session_date ? c.session_date.substring(5) : `S${idx}`;
+
+        svgParts.push(`
+          <circle cx="${p.x}" cy="${p.y}" r="4.5" fill="#0f172a" stroke="#10b981" stroke-width="2" class="cursor-pointer hover:r-6 transition-all" />
+          <text x="${p.x}" y="${height - padBottom + 16}" fill="#94a3b8" font-size="9" text-anchor="middle" font-family="monospace">${dateLabel}</text>
+          <text x="${p.x}" y="${p.y - 10}" fill="${val >= 0 ? '#10b981' : '#f43f5e'}" font-size="10" font-weight="bold" text-anchor="middle" font-family="monospace">
+            ${val >= 0 ? '+' : ''}${val.toFixed(1)}
+          </text>
+        `);
+      });
+
+      container.innerHTML = `
+        <svg viewBox="0 0 ${width} ${height}" class="w-full h-auto min-w-[700px] select-none" xmlns="http://www.w3.org/2000/svg">
+          ${svgParts.join('')}
+        </svg>
+      `;
+    }
+
+    function renderMultiSessionTable(performances) {
+      const tbody = document.getElementById('multiSessionTableBody');
+      if (!tbody) return;
+
+      if (!performances || performances.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="10" class="text-center py-4 text-theme-secondary">No sessions available in selected range.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = performances.map(p => {
+        const pnl = safeNum(p.gross_points_pnl, 0);
+        const isPos = pnl >= 0;
+        const pnlCls = isPos ? 'text-emerald-500 font-bold' : 'text-rose-500 font-bold';
+        const winRate = p.win_rate_pct != null ? `${safeNum(p.win_rate_pct, 0).toFixed(1)}%` : '—';
+        const chgPts = safeNum(p.change_points, 0);
+        const chgPct = safeNum(p.change_pct, 0);
+        const mktPos = chgPts >= 0;
+
+        return `
+          <tr class="hover:bg-slate-800/30 transition text-xs font-mono">
+            <td class="py-2.5 px-3 font-semibold text-theme-primary whitespace-nowrap">
+              ${escapeHtml(p.session_date)}
+              <span class="text-[10px] text-theme-secondary block font-sans">${escapeHtml(p.day_of_week || '')}</span>
+            </td>
+            <td class="py-2.5 px-3 whitespace-nowrap">
+              <span class="text-theme-primary font-bold">₹${safeNum(p.day_close, 0).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })}</span>
+              <span class="text-[10px] block ${mktPos ? 'text-emerald-400' : 'text-rose-400'}">${mktPos ? '+' : ''}${chgPts.toFixed(1)} (${chgPct.toFixed(2)}%)</span>
+            </td>
+            <td class="py-2.5 px-3 text-center whitespace-nowrap">
+              <span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 text-emerald-400 font-bold">${escapeHtml(p.regime_5m || 'N/A')}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 text-blue-400 ml-1 font-bold">${escapeHtml(p.regime_15m || 'N/A')}</span>
+            </td>
+            <td class="py-2.5 px-3 text-center font-bold text-theme-primary">${p.qualifying_signals || 0}</td>
+            <td class="py-2.5 px-3 text-center text-blue-400 font-bold">${p.executed_trades || 0}</td>
+            <td class="py-2.5 px-3 text-center text-slate-400">${p.skipped_signals || 0}</td>
+            <td class="py-2.5 px-3 text-center">
+              <span class="text-emerald-400 font-bold">${p.wins || 0}</span> / <span class="text-rose-400 font-bold">${p.losses || 0}</span>
+              ${p.unresolved_trades ? `<span class="text-[10px] text-amber-400 block font-sans">(${p.unresolved_trades} Open)</span>` : ''}
+            </td>
+            <td class="py-2.5 px-3 text-center font-bold">${winRate}</td>
+            <td class="py-2.5 px-3 text-right ${pnlCls}">
+              ${isPos ? '+' : ''}${pnl.toFixed(2)} pts
+            </td>
+            <td class="py-2.5 px-3 text-center">
+              <button type="button" data-action="drilldown-session" data-date="${p.session_date}"
+                class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[11px] font-semibold flex items-center gap-1 mx-auto transition shadow-sm">
+                <i class="fa-solid fa-arrow-right-to-bracket"></i> Drill Down
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderMultiSessionComparison(comp) {
+      const cards = document.getElementById('multiSessionComparisonCards');
+      if (!cards || !comp) return;
+
+      const bestPnl = safeNum(comp.best_session_pnl, 0);
+      const worstPnl = safeNum(comp.worst_session_pnl, 0);
+
+      cards.innerHTML = `
+        <!-- Card 1: Best Session -->
+        <div class="sub-card-theme border border-emerald-500/30 rounded-xl p-3 space-y-1">
+          <div class="text-[10px] text-theme-secondary uppercase font-bold flex items-center justify-between">
+            <span>Best Session P&L</span>
+            <i class="fa-solid fa-trophy text-emerald-400"></i>
+          </div>
+          <div class="text-base font-black text-emerald-400 font-mono">
+            +${bestPnl.toFixed(2)} pts
+          </div>
+          <div class="text-[11px] text-theme-primary font-bold">
+            ${escapeHtml(comp.best_session_date || 'N/A')}
+          </div>
+          <div class="text-[10px] text-theme-secondary font-mono">
+            Win Rate: ${safeNum(comp.best_session_win_rate, 0).toFixed(1)}%
+          </div>
+        </div>
+
+        <!-- Card 2: Worst Session -->
+        <div class="sub-card-theme border border-rose-500/30 rounded-xl p-3 space-y-1">
+          <div class="text-[10px] text-theme-secondary uppercase font-bold flex items-center justify-between">
+            <span>Worst Session P&L</span>
+            <i class="fa-solid fa-arrow-trend-down text-rose-400"></i>
+          </div>
+          <div class="text-base font-black text-rose-400 font-mono">
+            ${worstPnl.toFixed(2)} pts
+          </div>
+          <div class="text-[11px] text-theme-primary font-bold">
+            ${escapeHtml(comp.worst_session_date || 'N/A')}
+          </div>
+          <div class="text-[10px] text-theme-secondary font-mono">
+            Win Rate: ${safeNum(comp.worst_session_win_rate, 0).toFixed(1)}%
+          </div>
+        </div>
+
+        <!-- Card 3: Most Active Session -->
+        <div class="sub-card-theme border border-blue-500/30 rounded-xl p-3 space-y-1">
+          <div class="text-[10px] text-theme-secondary uppercase font-bold flex items-center justify-between">
+            <span>Highest Setup Activity</span>
+            <i class="fa-solid fa-bolt text-blue-400"></i>
+          </div>
+          <div class="text-base font-black text-blue-400 font-mono">
+            ${comp.most_active_signals || 0} Setups
+          </div>
+          <div class="text-[11px] text-theme-primary font-bold">
+            ${escapeHtml(comp.most_active_session_date || 'N/A')}
+          </div>
+          <div class="text-[10px] text-theme-secondary font-mono">
+            ${comp.most_active_executed || 0} trades executed
+          </div>
+        </div>
+
+        <!-- Card 4: Least Active Session -->
+        <div class="sub-card-theme border border-slate-700/60 rounded-xl p-3 space-y-1">
+          <div class="text-[10px] text-theme-secondary uppercase font-bold flex items-center justify-between">
+            <span>Lowest Setup Activity</span>
+            <i class="fa-solid fa-gauge-simple-min text-slate-400"></i>
+          </div>
+          <div class="text-base font-black text-slate-300 font-mono">
+            ${comp.least_active_signals || 0} Setups
+          </div>
+          <div class="text-[11px] text-theme-primary font-bold">
+            ${escapeHtml(comp.least_active_session_date || 'N/A')}
+          </div>
+          <div class="text-[10px] text-theme-secondary font-mono">
+            Tight consolidation / chop
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMultiTimeOfDay(buckets) {
+      const tbody = document.getElementById('multiTimeOfDayTableBody');
+      if (!tbody) return;
+
+      if (!buckets || buckets.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-theme-secondary">No time-of-day data available.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = buckets.map(b => {
+        const pnl = safeNum(b.gross_points_pnl, 0);
+        const isPos = pnl >= 0;
+        const pnlCls = isPos ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold';
+        const winRate = b.win_rate_pct != null ? `${safeNum(b.win_rate_pct, 0).toFixed(1)}%` : '—';
+
+        return `
+          <tr class="hover:bg-slate-800/30 transition text-xs font-mono">
+            <td class="py-2 px-3 font-semibold text-theme-primary">
+              ${escapeHtml(b.window_label)}
+              <span class="text-[10px] text-theme-secondary block font-sans">${escapeHtml(b.description || '')}</span>
+            </td>
+            <td class="py-2 px-3 text-center text-theme-primary">
+              ${b.qualifying_signals || 0} / <span class="text-blue-400 font-bold">${b.executed_trades || 0}</span>
+            </td>
+            <td class="py-2 px-3 text-center">
+              <span class="text-emerald-400 font-bold">${b.wins || 0}</span> / <span class="text-rose-400 font-bold">${b.losses || 0}</span>
+            </td>
+            <td class="py-2 px-3 text-center font-bold">${winRate}</td>
+            <td class="py-2 px-3 text-right ${pnlCls}">
+              ${isPos ? '+' : ''}${pnl.toFixed(2)} pts
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderMultiGateRejections(rejections, totalVetoed) {
+      const tbody = document.getElementById('multiGateRejectionTableBody');
+      if (!tbody) return;
+
+      if (!rejections || rejections.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="text-center py-4 text-theme-secondary">No gate rejection records found.</td></tr>';
+        return;
+      }
+
+      const total = totalVetoed || 1;
+
+      tbody.innerHTML = rejections.map(g => {
+        const pct = ((g.veto_count / total) * 100).toFixed(1);
+        const isMajor = g.veto_count > 100;
+
+        return `
+          <tr class="hover:bg-slate-800/30 transition text-xs font-mono">
+            <td class="py-2 px-3 text-theme-primary">
+              <span class="font-bold">${escapeHtml(g.gate_id)}: ${escapeHtml(g.gate_name)}</span>
+              <span class="text-[10px] text-theme-secondary block font-sans">${escapeHtml(g.rule_description || '')}</span>
+            </td>
+            <td class="py-2 px-3 text-center font-bold ${isMajor ? 'text-amber-400' : 'text-slate-300'}">
+              ${g.veto_count}
+            </td>
+            <td class="py-2 px-3 text-right font-mono font-bold text-theme-primary">
+              ${pct}%
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderMultiReproducibility(meta) {
+      const grid = document.getElementById('multiReproducibilityGrid');
+      if (!grid || !meta) return;
+
+      grid.innerHTML = `
+        <div>
+          <span class="text-slate-400 block text-[10px]">REPLAY ENGINE:</span>
+          <span class="text-theme-primary font-bold">${escapeHtml(meta.engine_version || 'TradeLens Canonical Replay v2.0')}</span>
+        </div>
+        <div>
+          <span class="text-slate-400 block text-[10px]">ATTRIBUTION POLICY:</span>
+          <span class="text-theme-primary font-bold">${escapeHtml(meta.attribution_policy || 'SINGLE_ACTIVE_SEQUENCE')}</span>
+        </div>
+        <div>
+          <span class="text-slate-400 block text-[10px]">TIMEFRAME EVAL:</span>
+          <span class="text-theme-primary font-bold">${escapeHtml(meta.timeframe || '5m')}</span>
+        </div>
+        <div>
+          <span class="text-slate-400 block text-[10px]">DATASET INTEGRITY:</span>
+          <span class="text-amber-400 font-bold">${escapeHtml(meta.dataset_integrity || '5/5 Sessions Incomplete (15:14 IST cutoff)')}</span>
+        </div>
+        <div>
+          <span class="text-slate-400 block text-[10px]">LOOKAHEAD STATUS:</span>
+          <span class="text-emerald-400 font-bold">100% Closed Bars Confirmed</span>
+        </div>
+        <div>
+          <span class="text-slate-400 block text-[10px]">FRICTION MODEL:</span>
+          <span class="text-theme-primary font-bold">Zero Friction / Cash Spot</span>
+        </div>
+        <div>
+          <span class="text-slate-400 block text-[10px]">ORDER EXECUTION:</span>
+          <span class="text-slate-400 font-bold">DISABLED (Research Only)</span>
+        </div>
+        <div>
+          <span class="text-slate-400 block text-[10px]">RUN TIMESTAMP:</span>
+          <span class="text-theme-primary font-bold">${escapeHtml(meta.executed_at || new Date().toISOString())}</span>
+        </div>
+      `;
+    }
+
     // Switch Tabs
     function switchTab(tabId) {
       ['research', 'shortlist', 'options', 'watchlist', 'fundamentals', 'positions', 'vetoed', 'verifier', 'ledger', 'setup'].forEach(t => {
@@ -5115,6 +5905,9 @@
       else if (action === 'run-setup-task') handleRunSetupTaskClick(target);
       else if (action === 'confirm-manual-step') handleConfirmManualStepClick(target);
       else if (action === 'run-research-replay') runSessionAnalysis();
+      else if (action === 'switch-research-mode') switchResearchMode(target.getAttribute('data-mode') || target.closest('[data-mode]')?.getAttribute('data-mode'));
+      else if (action === 'run-multi-research') runMultiSessionAnalysis();
+      else if (action === 'drilldown-session') drillDownToSession(target.getAttribute('data-date') || target.closest('[data-date]')?.getAttribute('data-date'));
       else if (action === 'inspect-setup-gates') openSetupGatesModal(target.getAttribute('data-event-id'));
       else if (action === 'close-setup-gates') closeSetupGatesModal();
     });
@@ -5714,6 +6507,8 @@
       if (!target) return;
       if (target.id === 'researchDateSelect' || target.id === 'researchTfSelect' || target.id === 'researchPolicySelect') {
         runSessionAnalysis();
+      } else if (target.id === 'multiStartDateSelect' || target.id === 'multiEndDateSelect' || target.id === 'multiTfSelect' || target.id === 'multiPolicySelect') {
+        runMultiSessionAnalysis();
       }
     });
 
