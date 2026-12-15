@@ -18,6 +18,12 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from backend.app.runtime.canonical_daily_report import (
+    build_canonical_daily_report,
+    render_canonical_markdown,
+    render_canonical_pdf,
+)
+
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ALLOWED_EOD_KINDS = frozenset({
     "index_csv",
@@ -139,10 +145,18 @@ class ResearchExportService:
         paper_dir: Optional[Path] = None,
         frozen_config_path: Optional[Path] = None,
         audit_log_path: Optional[Path] = None,
+        prospective_sessions_dir: Optional[Path] = None,
+        prospective_archive_dir: Optional[Path] = None,
     ) -> None:
         self.repo_root = Path(repo_root)
         self.archive_dir = Path(archive_dir or "/tmp/tradelens_public_data/daily_research_500_sessions")
         self.paper_dir = Path(paper_dir or (self.archive_dir / "paper_tracking_final"))
+        self.prospective_sessions_dir = Path(
+            prospective_sessions_dir or "/tmp/tradelens_public_data/prospective_sessions"
+        )
+        self.prospective_archive_dir = Path(
+            prospective_archive_dir or "/tmp/tradelens_public_data/prospective_archive"
+        )
         self.frozen_config_path = Path(
             frozen_config_path or (self.repo_root / "scratch/daily_research/frozen_c_baseline_uptrend.json")
         )
@@ -172,10 +186,35 @@ class ResearchExportService:
             f.write(json.dumps(entry) + "\n")
 
     def _load_manifest(self) -> Dict[str, Any]:
+        by_date: Dict[str, Dict[str, Any]] = {}
         mpath = self.archive_dir / "dataset_manifest.json"
-        if not mpath.exists():
-            return {}
-        return json.loads(mpath.read_text(encoding="utf-8"))
+        if mpath.exists():
+            base = json.loads(mpath.read_text(encoding="utf-8"))
+            for s in base.get("sessions", []):
+                if s.get("date"):
+                    by_date[s["date"]] = s
+
+        # Discover validated prospective sessions stored separately
+        if self.prospective_sessions_dir.exists():
+            for sub in sorted(self.prospective_sessions_dir.iterdir()):
+                pm = sub / "dataset_manifest.json"
+                if sub.is_dir() and pm.exists():
+                    pdata = json.loads(pm.read_text(encoding="utf-8"))
+                    for s in pdata.get("sessions", []):
+                        if s.get("date"):
+                            by_date[s["date"]] = s
+
+        return {"sessions": [by_date[d] for d in sorted(by_date.keys())]}
+
+    def _active_normalized_paths(self) -> Tuple[Path, Path]:
+        p_idx = self.prospective_archive_dir / "normalized/indices_daily.csv"
+        p_cm = self.prospective_archive_dir / "benchmark/cm_eq_isin_502.csv"
+        if p_idx.exists() and p_cm.exists():
+            return p_idx, p_cm
+        return (
+            self.archive_dir / "normalized/indices_daily.csv",
+            self.archive_dir / "benchmark/cm_eq_isin_502.csv",
+        )
 
     def _load_ledger(self) -> Dict[str, Dict[str, Any]]:
         lpath = self.paper_dir / "paper_signals_ledger.jsonl"
@@ -202,9 +241,12 @@ class ResearchExportService:
         eod_valid = False
         if sessions:
             last_ds = sessions[-1].get("datasets", {})
-            idx_ok = last_ds.get("nse_indices", {}).get("status") in ("DOWNLOADED", "CACHED")
-            cm_ok = last_ds.get("nse_cm", {}).get("status") in ("DOWNLOADED", "CACHED")
-            eod_valid = bool(idx_ok and cm_ok and (self.archive_dir / "benchmark/cm_eq_isin_502.csv").exists())
+            idx_f = last_ds.get("nse_indices", {}).get("file")
+            cm_f = last_ds.get("nse_cm", {}).get("file")
+            idx_ok = bool(idx_f and Path(idx_f).exists() and last_ds.get("nse_indices", {}).get("status") in ("DOWNLOADED", "CACHED"))
+            cm_ok = bool(cm_f and Path(cm_f).exists() and last_ds.get("nse_cm", {}).get("status") in ("DOWNLOADED", "CACHED"))
+            _, norm_cm = self._active_normalized_paths()
+            eod_valid = bool(idx_ok and cm_ok and norm_cm.exists())
 
         ledger = self._load_ledger()
         latest_research_date = max(ledger.keys()) if ledger else None
@@ -232,58 +274,46 @@ class ResearchExportService:
             "available_report_dates": sorted(ledger.keys(), reverse=True),
         }
 
-    def _require_report_artifacts(self, date_str: str) -> Tuple[str, Dict[str, Any], str]:
+    def _build_canonical_for_date(self, date_str: str) -> Tuple[str, Dict[str, Any], Dict[str, Any], str, bytes]:
         d = _validate_date(date_str)
         ledger = self._load_ledger()
         rep = ledger.get(d)
-        md_path = self.paper_dir / f"daily_paper_report_{d}.md"
-        if rep is None or not md_path.exists():
+        if rep is None:
             raise FileNotFoundError(f"Paper report for {d} is not generated.")
-        return d, rep, md_path.read_text(encoding="utf-8")
+        manifest = self._load_manifest()
+        sess_entry = next((s for s in manifest.get("sessions", []) if s.get("date") == d), None)
+        norm_idx, norm_cm = self._active_normalized_paths()
+        val_report_path = self.reports_dir / "office_mac_500_session_archive_validation.md"
+        wf_json_path = self.archive_dir / "benchmark/walk_forward_results.json"
+
+        canonical = build_canonical_daily_report(
+            session_date=d,
+            ledger_entry=rep,
+            manifest_session=sess_entry,
+            indices_csv=norm_idx,
+            cm_isin_csv=norm_cm,
+            frozen_config_path=self.frozen_config_path,
+            validation_report_path=val_report_path,
+            walk_forward_json_path=wf_json_path,
+        )
+        md_text = render_canonical_markdown(canonical)
+        pdf_bytes = render_canonical_pdf(canonical, md_text.splitlines())
+        return d, rep, canonical, md_text, pdf_bytes
 
     def export_daily_report(self, date_str: str, fmt: str) -> Tuple[bytes, str, str]:
-        d, rep, md_text = self._require_report_artifacts(date_str)
         clean_fmt = (fmt or "md").strip().lower()
         if clean_fmt not in ("md", "pdf"):
             raise ValueError("Unsupported format; expected 'md' or 'pdf'.")
-
-        gen_ts = datetime.now(timezone.utc).isoformat()
-        report_id = f"TRADELENS-DAILY-{d}"
-        s_hash = self._frozen_hash() or rep.get("strategy_hash", "UNAVAILABLE")
-
+        d, _, _, md_text, pdf_bytes = self._build_canonical_for_date(date_str)
         if clean_fmt == "md":
-            header = (
-                f"<!-- Report-ID: {report_id} | Generated-UTC: {gen_ts} "
-                f"| Data-Through: {d} | Strategy-SHA256: {s_hash} -->\n\n"
-            )
-            return (header + md_text).encode("utf-8"), "text/markdown; charset=utf-8", f"tradelens_daily_report_{d}.md"
-
-        lines = [
-            f"Report ID: {report_id}",
-            f"Generated UTC: {gen_ts}",
-            f"Data-Through Date: {d}",
-            f"Frozen Strategy SHA-256: {s_hash}",
-            "------------------------------------------------------------------------",
-            "HISTORICAL BENCHMARK REFERENCE (502 Sessions / 440 OOS, Separate from Paper):",
-            "  C_Baseline_Uptrend: 281 closed trades, +10.649% portfolio return (10 bps),",
-            "  max DD 8.253%, 95% block-bootstrap CI [-11.58%, +42.64%] (not statistically significant).",
-            "------------------------------------------------------------------------",
-            "PROSPECTIVE PAPER OBSERVATION:",
-        ]
-        lines.extend(md_text.splitlines())
-        lines.extend([
-            "------------------------------------------------------------------------",
-            "DISCLOSURES: Research-only EOD paper tracking. Order execution disabled.",
-            f"CA-Flagged Unresolved Positions: {sum(1 for p in rep.get('open_positions', []) if p.get('ca_flagged'))}",
-        ])
-        pdf_bytes = build_minimal_pdf(f"TradeLens AI Daily Paper Report - {d}", lines)
+            return md_text.encode("utf-8"), "text/markdown; charset=utf-8", f"tradelens_daily_report_{d}.md"
         return pdf_bytes, "application/pdf", f"tradelens_daily_report_{d}.pdf"
 
     def export_research_package(self, date_str: str) -> Tuple[bytes, str, str]:
-        d, rep, md_text = self._require_report_artifacts(date_str)
+        d, rep, canonical, md_text, pdf_bytes = self._build_canonical_for_date(date_str)
         manifest = self._load_manifest()
         val_report_path = self.reports_dir / "office_mac_500_session_archive_validation.md"
-        s_hash = self._frozen_hash()
+        s_hash = canonical["identification"]["strategy_hash"]
 
         included: List[Dict[str, Any]] = []
         omitted: List[Dict[str, str]] = []
@@ -295,7 +325,8 @@ class ResearchExportService:
                 zf.writestr(name, data)
                 included.append({"file": name, "sha256": _sha256_bytes(data), "bytes": len(data), "source": origin})
 
-            add_bytes(f"daily_paper_report_{d}.md", md_text.encode("utf-8"), "prospective_paper_tracker")
+            add_bytes(f"daily_paper_report_{d}.md", md_text.encode("utf-8"), "canonical_daily_report")
+            add_bytes(f"daily_paper_report_{d}.pdf", pdf_bytes, "canonical_daily_report")
             add_bytes(
                 f"signals_and_rejections_{d}.json",
                 json.dumps({
@@ -359,51 +390,15 @@ class ResearchExportService:
         return buf.getvalue(), "application/zip", f"tradelens_research_package_{d}.zip"
 
     def export_shareable_report(self, date_str: str) -> Tuple[bytes, str, str, str]:
-        d, rep, _ = self._require_report_artifacts(date_str)
-        gen_ts = datetime.now(timezone.utc).isoformat()
-        report_id = f"TRADELENS-SHARE-{d}"
-        s_hash = self._frozen_hash() or rep.get("strategy_hash", "UNAVAILABLE")
-        u = rep.get("universe_reconciliation", {})
-
-        lines = [
-            f"Report ID: {report_id}",
-            f"Generated UTC: {gen_ts}",
-            f"Data-Through Date: {d}",
-            f"Strategy ID: {rep.get('strategy_id')} ({rep.get('strategy_version')})",
-            f"Frozen Configuration SHA-256: {s_hash}",
-            "",
-            "1. STRATEGY DESCRIPTION & METHODOLOGY",
-            "  - Universe: Top-100 NSE EQ ISINs by trailing 20-session average turnover (>=18/20 days).",
-            "  - Signal: 20-session closing high breakout (Close[t] > max(High[t-20:t])).",
-            "  - Regime Gate: Nifty 50 UPTREND via causal k=2 confirmed pivots.",
-            "  - Execution: Next-session Open, SL = Entry - 1*ATR(14), Target = Entry + 2*ATR(14),",
-            "    10-session horizon, gap-through-stop/target at Open, stop-first on same-bar touch.",
-            "",
-            "2. HISTORICAL BENCHMARK RESULTS (502 Sessions / 440 OOS: 2025-02-28 to 2026-12-14)",
-            "  - C_Baseline_Uptrend (10 bps): 281 closed trades, Win Rate 41.28%, PF 1.213,",
-            "    Portfolio Return +10.649%, Max Drawdown 8.253%, 95% Block CI [-11.58%, +42.64%].",
-            "  - Sensitivity: +7.58% (20 bps), +4.60% (30 bps), -1.13% (50 bps).",
-            "",
-            f"3. PROSPECTIVE PAPER RESULTS (Session: {d})",
-            f"  - Nifty 50 Regime: {rep.get('market_regime')} | Decision: {rep.get('trade_decision')}",
-            f"  - Eligible EQ ISINs: {u.get('eligible_18_of_20_isins')} | Top-100 Scanned: {u.get('selected_isins_scanned')}",
-            f"  - Raw Breakouts: {rep.get('raw_breakout_signals_count')} | Accepted: {rep.get('accepted_signals_count')} | Rejected: {rep.get('rejected_by_regime_count')}",
-            f"  - Paper Equity (10 bps): INR {rep.get('portfolio_10bps', {}).get('equity_inr'):,.2f}",
-            "",
-            "4. RISK DISCLOSURES & VALIDATION LIMITATIONS",
-            "  - Research-only EOD paper tracking. Order execution is permanently disabled.",
-            "  - Historical OOS 95% confidence intervals span zero; not statistically validated.",
-            f"  - Unresolved CA-Flagged Positions: {sum(1 for p in rep.get('open_positions', []) if p.get('ca_flagged'))}",
-        ]
-        copyable_text = "\n".join(lines)
-        pdf_bytes = build_minimal_pdf(f"TradeLens AI Shareable Research Report - {d}", lines)
-        return pdf_bytes, "application/pdf", f"tradelens_shareable_report_{d}.pdf", copyable_text
+        d, _, _, md_text, pdf_bytes = self._build_canonical_for_date(date_str)
+        return pdf_bytes, "application/pdf", f"tradelens_shareable_report_{d}.pdf", md_text
 
     def get_eod_history(self, limit: int = 30) -> Dict[str, Any]:
         manifest = self._load_manifest()
         sessions = manifest.get("sessions", [])
-        norm_idx_exists = (self.archive_dir / "normalized/indices_daily.csv").exists()
-        norm_cm_exists = (self.archive_dir / "benchmark/cm_eq_isin_502.csv").exists()
+        norm_idx_path, norm_cm_path = self._active_normalized_paths()
+        norm_idx_exists = norm_idx_path.exists()
+        norm_cm_exists = norm_cm_path.exists()
         val_rep_exists = (self.reports_dir / "office_mac_500_session_archive_validation.md").exists()
 
         items = []
@@ -418,9 +413,16 @@ class ResearchExportService:
             cm_ok = bool(cm.get("file") and Path(cm["file"]).exists() and cm.get("status") in ("DOWNLOADED", "CACHED"))
             fo_ok = bool(fo.get("file") and Path(fo["file"]).exists() and fo.get("status") in ("DOWNLOADED", "CACHED"))
 
+            if idx_ok and cm_ok and fo_ok:
+                v_status = "EOD_VALIDATED"
+            elif idx_ok and cm_ok and not fo_ok:
+                v_status = "EOD_VALIDATED (No F&O)"
+            else:
+                v_status = "EOD_INCOMPLETE_OR_UNAVAILABLE"
+
             items.append({
                 "date": d,
-                "validation_status": "EOD_VALIDATED" if (idx_ok and cm_ok) else "EOD_INCOMPLETE_OR_UNAVAILABLE",
+                "validation_status": v_status,
                 "artifacts": {
                     "index_csv": {"available": idx_ok, "sha256": idx.get("sha256"), "url": idx.get("url"), "retrieved_at": idx.get("retrieved_at")},
                     "cm_zip": {"available": cm_ok, "sha256": cm.get("sha256"), "url": cm.get("url"), "retrieved_at": cm.get("retrieved_at")},
@@ -437,17 +439,16 @@ class ResearchExportService:
         if kind not in ALLOWED_EOD_KINDS:
             raise ValueError(f"Unsupported EOD file kind: {kind}")
 
+        norm_idx_path, norm_cm_path = self._active_normalized_paths()
         if kind == "norm_index":
-            p = self.archive_dir / "normalized/indices_daily.csv"
-            if not p.exists():
+            if not norm_idx_path.exists():
                 raise FileNotFoundError("Normalized index CSV unavailable.")
-            return p.read_bytes(), "text/csv; charset=utf-8", "indices_daily.csv"
+            return norm_idx_path.read_bytes(), "text/csv; charset=utf-8", "indices_daily.csv"
 
         if kind == "norm_cm_isin":
-            p = self.archive_dir / "benchmark/cm_eq_isin_502.csv"
-            if not p.exists():
+            if not norm_cm_path.exists():
                 raise FileNotFoundError("Normalized CM ISIN CSV unavailable.")
-            return p.read_bytes(), "text/csv; charset=utf-8", "cm_eq_isin_502.csv"
+            return norm_cm_path.read_bytes(), "text/csv; charset=utf-8", "cm_eq_isin_502.csv"
 
         if kind == "validation_report":
             p = self.reports_dir / "office_mac_500_session_archive_validation.md"

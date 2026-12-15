@@ -1614,12 +1614,12 @@
               <i class="fa-solid fa-copy"></i> Copy Text
             </button>
           </div>
-          <div id="adminReportPreviewBox" class="hidden border border-theme rounded-lg card-theme p-3 space-y-2">
+          <div id="adminReportPreviewBox" class="hidden border border-theme rounded-lg card-theme p-3 space-y-2" style="overflow:hidden;position:relative;z-index:1;">
             <div class="flex items-center justify-between">
               <span id="adminReportPreviewTitle" class="text-[11px] font-semibold text-emerald-400">Report Preview</span>
               <button type="button" id="btnCloseReportPreview" class="text-xs text-theme-secondary hover:text-theme-primary">Close</button>
             </div>
-            <pre id="adminReportPreviewContent" class="text-[11px] font-mono text-theme-primary whitespace-pre-wrap overflow-y-auto" style="max-height:220px;"></pre>
+            <pre id="adminReportPreviewContent" class="text-[11px] font-mono text-theme-primary whitespace-pre-wrap" style="max-height:220px;overflow-y:auto;overflow-x:auto;display:block;margin:0;"></pre>
           </div>
         </div>
 
@@ -6854,8 +6854,9 @@
         if (dateInp) {
           if (st.earliest_eod_date) dateInp.min = st.earliest_eod_date;
           if (st.latest_eod_date) dateInp.max = st.latest_eod_date;
-          if (!dateInp.value) {
-            dateInp.value = (st.available_report_dates && st.available_report_dates[0]) || st.latest_eod_date || '';
+          const latestAvail = (st.available_report_dates && st.available_report_dates[0]) || st.latest_research_date || st.latest_eod_date || '';
+          if (!dateInp.value || (latestAvail && dateInp.value < latestAvail)) {
+            dateInp.value = latestAvail;
           }
         }
 

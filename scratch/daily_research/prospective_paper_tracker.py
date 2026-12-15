@@ -832,7 +832,18 @@ def main() -> None:
                 for ev in report["ca_events_detected"] + report["ca_suspensions_resumed"]:
                     f.write(json.dumps(ev) + "\n")
         md_path = out_dir / f"daily_paper_report_{report['session_date']}.md"
-        md_path.write_text(render_markdown_report(report), encoding="utf-8")
+        try:
+            repo_root = Path(__file__).resolve().parents[2]
+            import sys as _sys
+            if str(repo_root) not in _sys.path:
+                _sys.path.insert(0, str(repo_root))
+            from backend.app.runtime.research_exports import ResearchExportService
+            svc = ResearchExportService(repo_root=repo_root, archive_dir=archive_dir, paper_dir=out_dir)
+            _, _, _, md_text, pdf_bytes = svc._build_canonical_for_date(report["session_date"])
+            md_path.write_text(md_text, encoding="utf-8")
+            (out_dir / f"daily_paper_report_{report['session_date']}.pdf").write_bytes(pdf_bytes)
+        except Exception:
+            md_path.write_text(render_markdown_report(report), encoding="utf-8")
 
     print(json.dumps({
         "session_date": report["session_date"],

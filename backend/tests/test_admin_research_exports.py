@@ -114,6 +114,8 @@ class TestAdminResearchExports(unittest.TestCase):
             archive_dir=self.archive_dir,
             paper_dir=self.paper_dir,
             audit_log_path=self.state_dir / "research_export_audit.jsonl",
+            prospective_sessions_dir=self.root / "prospective_sessions",
+            prospective_archive_dir=self.root / "prospective_archive",
         )
         self.server = ThreadingTradeLensServer(("127.0.0.1", 0), make_api_handler(self.runtime))
         self.port = self.server.server_port
@@ -185,7 +187,7 @@ class TestAdminResearchExports(unittest.TestCase):
 
         st_sh, _, sh_pdf = _http_call(self.port, "/api/admin/research/shareable-report?date=2026-12-14", method="POST", headers=hdrs, body=b"{}")
         self.assertEqual(st_sh, 200)
-        self.assertIn(b"TRADELENS-SHARE-2026-12-14", sh_pdf)
+        self.assertIn(b"TRADELENS-DAILY-2026-12-14", sh_pdf)
 
         # Research Package ZIP & manifest hashes
         st_pkg, _, pkg_bytes = _http_call(self.port, "/api/admin/research/package?date=2026-12-14", headers=hdrs)
@@ -229,6 +231,8 @@ class TestAdminResearchExports(unittest.TestCase):
             archive_dir=self.root / "empty_arch",
             paper_dir=self.root / "empty_paper",
             audit_log_path=self.state_dir / "empty_audit.jsonl",
+            prospective_sessions_dir=self.root / "empty_ps",
+            prospective_archive_dir=self.root / "empty_pa",
         )
         st = empty_svc.get_research_status()
         self.assertEqual(st["eod_status"], "EOD_INCOMPLETE_OR_UNAVAILABLE")
