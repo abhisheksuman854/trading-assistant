@@ -57,21 +57,22 @@ class TestCanonicalDailyReport(unittest.TestCase):
         self.wf_json = self.archive_dir / "benchmark" / "walk_forward_results.json"
         self.wf_json.write_text(
             json.dumps({
-                "metadata": {
-                    "sessions_total": 502,
-                    "warmup_start": "2024-12-02",
-                    "warmup_end": "2025-02-27",
-                    "oos_start": "2025-02-28",
-                    "oos_end": "2026-12-14",
-                    "oos_sessions": 440,
+                "sessions_total": 502,
+                "warmup": {
+                    "start_date": "2024-12-02",
+                    "end_date": "2025-02-27",
+                    "sessions": 62,
                 },
                 "continuous_oos": {
                     "C_Baseline_Uptrend": {
+                        "start_date": "2025-02-28",
+                        "end_date": "2026-12-14",
+                        "sessions": 440,
                         "closed_trades": 281,
                         "win_rate_pct": 41.28,
                         "profit_factor": 1.213,
                         "portfolio_return_pct": 10.649,
-                        "max_drawdown_pct": 8.253,
+                        "portfolio_max_drawdown_pct": 8.253,
                     }
                 },
                 "cost_sensitivity": {
@@ -85,6 +86,8 @@ class TestCanonicalDailyReport(unittest.TestCase):
                 "bootstrap_95pct_ci": {
                     "C_Baseline_Uptrend": {
                         "total_return_pct_ci": [-11.58, 42.64],
+                        "method": "10-day circular block bootstrap",
+                        "iterations": 2000,
                     }
                 },
             }),
@@ -233,6 +236,13 @@ class TestCanonicalDailyReport(unittest.TestCase):
         self.assertIn("Initial / Reference Paper Equity", md)
         self.assertIn("INR 1,000,000.00", md)
         self.assertIn("Separate Historical Backtest — Not Prospective Paper Performance", md)
+        self.assertIn("`502` sessions", md)
+        self.assertIn("Warm-up `2024-12-02`..`2025-02-27`", md)
+        self.assertIn("OOS `2025-02-28`..`2026-12-14`, `440` OOS sessions", md)
+        self.assertIn("Max Drawdown:** `8.253%`", md)
+        self.assertIn("[-11.58%, +42.64%] (10-day circular block bootstrap, n=2000)", md)
+        self.assertNotIn("`None` sessions", md)
+        self.assertNotIn("`None%`", md)
         self.assertIn(CONFIDENCE_INTERVAL_DISCLOSURE, md)
         self.assertIn(RESEARCH_ONLY_DISCLOSURE, md)
         self.assertIn("UNAVAILABLE — HTTP 404", md)
@@ -305,6 +315,54 @@ class TestCanonicalDailyReport(unittest.TestCase):
 
         # 2026-12-14 historical report preserved verbatim
         self.assertEqual(self.report_14.read_text(encoding="utf-8"), self.report_14_text)
+
+    def test_04_pdf_emdash_transliteration_and_dynamic_bootstrap_ci(self) -> None:
+        svc = self._service()
+        md_bytes, _, _ = svc.export_daily_report("2026-12-15", "md")
+        pdf_bytes, _, _ = svc.export_daily_report("2026-12-15", "pdf")
+        sh_pdf, _, _, sh_md = svc.export_shareable_report("2026-12-15")
+        pkg_bytes, _, _ = svc.export_research_package("2026-12-15")
+
+        # 1. Em-dash rendered cleanly as '--' in PDF, never '?'
+        self.assertIn(b"TradeLens AI -- Daily Research Report", pdf_bytes)
+        self.assertIn(b"UNAVAILABLE -- HTTP 404", pdf_bytes)
+        self.assertIn(b"REJECTED --", pdf_bytes)
+        self.assertNotIn(b"REJECTED ?", pdf_bytes)
+        self.assertNotIn(b"UNAVAILABLE ?", pdf_bytes)
+        self.assertNotIn(b"Backtest ?", pdf_bytes)
+
+        # 2. Preview, MD, PDF, Shareable PDF, and ZIP derive from the same canonical report data
+        strip_ts = lambda text: "\n".join(
+            ln for ln in text.splitlines() if "Generation Timestamp" not in ln
+        )
+        self.assertEqual(strip_ts(md_bytes.decode("utf-8")), strip_ts(sh_md))
+        with zipfile.ZipFile(io.BytesIO(pkg_bytes)) as zf:
+            zip_md = zf.read("daily_paper_report_2026-12-15.md").decode("utf-8")
+            zip_pdf = zf.read("daily_paper_report_2026-12-15.pdf")
+        self.assertEqual(strip_ts(md_bytes.decode("utf-8")), strip_ts(zip_md))
+        self.assertIn(b"UNAVAILABLE -- HTTP 404", sh_pdf)
+        self.assertIn(b"UNAVAILABLE -- HTTP 404", zip_pdf)
+
+        # 3. Block-bootstrap CI must load dynamically from benchmark JSON, not be hardcoded
+        wf_data = json.loads(self.wf_json.read_text(encoding="utf-8"))
+        wf_data["bootstrap_95pct_ci"]["C_Baseline_Uptrend"] = {
+            "total_return_pct_ci": [-4.25, 19.80],
+            "method": "custom-test-bootstrap",
+            "iterations": 500,
+        }
+        self.wf_json.write_text(json.dumps(wf_data), encoding="utf-8")
+        md_dyn, _, _ = svc.export_daily_report("2026-12-15", "md")
+        md_dyn_txt = md_dyn.decode("utf-8")
+        self.assertIn("[-4.25%, +19.80%] (custom-test-bootstrap, n=500)", md_dyn_txt)
+        self.assertNotIn("-11.58%", md_dyn_txt)
+
+        # 4. Missing bootstrap CI must render as UNAVAILABLE, never fabricated
+        wf_data.pop("bootstrap_95pct_ci", None)
+        self.wf_json.write_text(json.dumps(wf_data), encoding="utf-8")
+        md_miss_ci, _, _ = svc.export_daily_report("2026-12-15", "md")
+        md_miss_txt = md_miss_ci.decode("utf-8")
+        self.assertIn("- **Block-Bootstrap 95% CI:** `UNAVAILABLE`", md_miss_txt)
+        self.assertNotIn("-11.58%", md_miss_txt)
 
 
 if __name__ == "__main__":

@@ -36,7 +36,16 @@ def _sha256_file(path: Path) -> Optional[str]:
 
 
 def _pdf_escape(text: str) -> str:
-    ascii_text = text.encode("latin-1", "replace").decode("latin-1")
+    safe = (
+        text.replace("\u2014", "--")
+        .replace("\u2013", "-")
+        .replace("\u2018", "'")
+        .replace("\u2019", "'")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\u20b9", "INR ")
+    )
+    ascii_text = safe.encode("latin-1", "replace").decode("latin-1")
     return ascii_text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
@@ -177,6 +186,40 @@ def _load_nifty_day_metrics(indices_csv: Path, session_date: str) -> Dict[str, A
     }
 
 
+def _extract_bootstrap_ci(wf: Dict[str, Any], c_oos: Dict[str, Any]) -> str:
+    """Loads block-bootstrap CI strictly from benchmark JSON; never fabricates values."""
+    candidates = [
+        wf.get("bootstrap_95pct_ci", {}).get("C_Baseline_Uptrend")
+        if isinstance(wf.get("bootstrap_95pct_ci"), dict)
+        else None,
+        wf.get("block_bootstrap_ci", {}).get("C_Baseline_Uptrend")
+        if isinstance(wf.get("block_bootstrap_ci"), dict)
+        else None,
+        c_oos.get("bootstrap_95pct_ci"),
+        c_oos.get("block_bootstrap_ci"),
+    ]
+    for entry in candidates:
+        if isinstance(entry, str) and entry.strip():
+            return entry.strip()
+        if isinstance(entry, dict):
+            ci = entry.get("total_return_pct_ci") or entry.get("ci_95") or entry.get("interval")
+            if (
+                isinstance(ci, (list, tuple))
+                and len(ci) == 2
+                and all(isinstance(v, (int, float)) for v in ci)
+            ):
+                base = f"[{float(ci[0]):+.2f}%, {float(ci[1]):+.2f}%]"
+                details: List[str] = []
+                if isinstance(entry.get("method"), str) and entry["method"].strip():
+                    details.append(entry["method"].strip())
+                if isinstance(entry.get("iterations"), int):
+                    details.append(f"n={entry['iterations']}")
+                elif isinstance(entry.get("n_bootstrap"), int):
+                    details.append(f"n={entry['n_bootstrap']}")
+                return f"{base} ({', '.join(details)})" if details else base
+    return "UNAVAILABLE"
+
+
 def _load_historical_benchmark(wf_json_path: Path) -> Dict[str, Any]:
     if not wf_json_path.exists():
         return {"available": False}
@@ -185,21 +228,25 @@ def _load_historical_benchmark(wf_json_path: Path) -> Dict[str, Any]:
     cost_sens = wf.get("cost_sensitivity", {}).get("C_Baseline_Uptrend", {})
     if not c_oos:
         return {"available": False}
+    warmup = wf.get("warmup") if isinstance(wf.get("warmup"), dict) else {}
+    max_dd = c_oos.get("portfolio_max_drawdown_pct")
     return {
         "available": True,
-        "sessions_total": wf.get("sessions_total"),
-        "warmup_start": wf.get("warmup", {}).get("start_date"),
-        "warmup_end": wf.get("warmup", {}).get("end_date"),
-        "oos_start": c_oos.get("start_date"),
-        "oos_end": c_oos.get("end_date"),
-        "oos_sessions": c_oos.get("sessions"),
-        "closed_trades": c_oos.get("closed_trades"),
-        "win_rate_pct": c_oos.get("win_rate_pct"),
-        "profit_factor": c_oos.get("profit_factor"),
-        "portfolio_return_pct": c_oos.get("portfolio_return_pct"),
-        "max_drawdown_pct": c_oos.get("portfolio_max_drawdown_pct"),
+        "sessions_total": wf.get("sessions_total") if wf.get("sessions_total") is not None else "UNAVAILABLE",
+        "warmup_start": warmup.get("start_date") or "UNAVAILABLE",
+        "warmup_end": warmup.get("end_date") or "UNAVAILABLE",
+        "oos_start": c_oos.get("start_date") or "UNAVAILABLE",
+        "oos_end": c_oos.get("end_date") or "UNAVAILABLE",
+        "oos_sessions": c_oos.get("sessions") if c_oos.get("sessions") is not None else "UNAVAILABLE",
+        "closed_trades": c_oos.get("closed_trades") if c_oos.get("closed_trades") is not None else "UNAVAILABLE",
+        "win_rate_pct": c_oos.get("win_rate_pct") if c_oos.get("win_rate_pct") is not None else "UNAVAILABLE",
+        "profit_factor": c_oos.get("profit_factor") if c_oos.get("profit_factor") is not None else "UNAVAILABLE",
+        "portfolio_return_pct": (
+            c_oos.get("portfolio_return_pct") if c_oos.get("portfolio_return_pct") is not None else "UNAVAILABLE"
+        ),
+        "max_drawdown_pct": max_dd if max_dd is not None else "UNAVAILABLE",
         "cost_bps": 10,
-        "block_bootstrap_ci": "[-11.58%, +42.64%] (10-day circular block bootstrap, n=2000)",
+        "block_bootstrap_ci": _extract_bootstrap_ci(wf, c_oos),
         "cost_sensitivity": cost_sens,
     }
 

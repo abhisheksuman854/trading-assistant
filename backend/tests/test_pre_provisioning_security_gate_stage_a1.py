@@ -1297,6 +1297,7 @@ class TestPreProvisioningSecurityGateStageA1(unittest.TestCase):
 
             py_parsed = parse_dotenv_content(valid_env.read_text(encoding="utf-8"), strict_syntax=True)
             py_read_dict = read_env_dict(base_env={}, env_path=valid_env, require_strict_perms=True)
+            py_read_local = read_env_dict(base_env={}, env_path=valid_env, require_strict_perms=False)
             self.assertEqual(py_parsed["TRADELENS_REMOTE_ACCESS_ENABLED"], "1")
             self.assertEqual(py_parsed["TRADELENS_STATE_HMAC_SECRET"], "HMAC$v!#1`sq;a|b&c=d+e/f==")
             self.assertEqual(py_parsed["DOUBLE_Q"], 'alpha "quoted" \\slash #kept')
@@ -1305,6 +1306,7 @@ class TestPreProvisioningSecurityGateStageA1(unittest.TestCase):
             self.assertEqual(py_parsed["DUP_VAR"], "second_val")
             for k, v in py_parsed.items():
                 self.assertEqual(py_read_dict.get(k), v)
+                self.assertEqual(py_read_local.get(k), v)
 
             clean_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(tmp), "SHELLOPTS": "xtrace"}
             keys_to_dump = list(py_parsed.keys())

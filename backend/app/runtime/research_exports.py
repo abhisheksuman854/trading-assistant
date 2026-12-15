@@ -12,19 +12,22 @@ import csv
 import hashlib
 import io
 import json
+import os
 import re
 import zipfile
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from backend.app.runtime.canonical_daily_report import (
+    _pdf_escape,
     build_canonical_daily_report,
     render_canonical_markdown,
     render_canonical_pdf,
 )
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+DEFAULT_RESEARCH_DATA_ROOT = Path.home() / "Library" / "Application Support" / "TradeLens AI" / "research"
 ALLOWED_EOD_KINDS = frozenset({
     "index_csv",
     "cm_zip",
@@ -33,6 +36,20 @@ ALLOWED_EOD_KINDS = frozenset({
     "norm_cm_isin",
     "validation_report",
 })
+_DATASET_RAW_SUBDIRS = {
+    "nse_indices": "raw/indices",
+    "nse_cm": "raw/cm",
+    "nse_fo": "raw/fo",
+}
+
+
+def resolve_research_data_root(environ: Optional[Mapping[str, str]] = None) -> Path:
+    """Resolves persistent research data root; TRADELENS_RESEARCH_DATA_ROOT takes precedence, zero /tmp fallback."""
+    env_map = environ if environ is not None else os.environ
+    raw = str(env_map.get("TRADELENS_RESEARCH_DATA_ROOT", "") or "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    return DEFAULT_RESEARCH_DATA_ROOT
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -53,11 +70,6 @@ def _validate_date(date_str: str) -> str:
         raise ValueError("Invalid date format; expected YYYY-MM-DD.")
     date.fromisoformat(clean)
     return clean
-
-
-def _pdf_escape(text: str) -> str:
-    ascii_text = text.encode("latin-1", "replace").decode("latin-1")
-    return ascii_text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
 def build_minimal_pdf(title: str, lines: List[str]) -> bytes:
@@ -147,21 +159,73 @@ class ResearchExportService:
         audit_log_path: Optional[Path] = None,
         prospective_sessions_dir: Optional[Path] = None,
         prospective_archive_dir: Optional[Path] = None,
+        environ: Optional[Mapping[str, str]] = None,
     ) -> None:
         self.repo_root = Path(repo_root)
-        self.archive_dir = Path(archive_dir or "/tmp/tradelens_public_data/daily_research_500_sessions")
-        self.paper_dir = Path(paper_dir or (self.archive_dir / "paper_tracking_final"))
-        self.prospective_sessions_dir = Path(
-            prospective_sessions_dir or "/tmp/tradelens_public_data/prospective_sessions"
+        self.data_root = resolve_research_data_root(environ)
+        self.archive_dir = Path(archive_dir) if archive_dir is not None else (self.data_root / "archive_502")
+        self.paper_dir = Path(paper_dir) if paper_dir is not None else (self.data_root / "prospective" / "paper_tracking_final")
+        self.prospective_sessions_dir = (
+            Path(prospective_sessions_dir)
+            if prospective_sessions_dir is not None
+            else (self.data_root / "prospective" / "sessions")
         )
-        self.prospective_archive_dir = Path(
-            prospective_archive_dir or "/tmp/tradelens_public_data/prospective_archive"
+        self.prospective_archive_dir = (
+            Path(prospective_archive_dir)
+            if prospective_archive_dir is not None
+            else (self.data_root / "prospective" / "archive")
         )
         self.frozen_config_path = Path(
             frozen_config_path or (self.repo_root / "scratch/daily_research/frozen_c_baseline_uptrend.json")
         )
         self.audit_log_path = Path(audit_log_path or (self.repo_root / "runtime_state/research_export_audit.jsonl"))
         self.reports_dir = self.repo_root / "reports"
+
+    def _resolve_manifest_file(self, ds_meta: Dict[str, Any], ds_key: str, session_date: str) -> Optional[Path]:
+        raw_file = ds_meta.get("file")
+        if not raw_file:
+            return None
+        cand = Path(str(raw_file))
+        name = cand.name
+        if not name:
+            return None
+
+        # Check explicit persistent storage roots only; never fall back to /tmp.
+        search_roots = (
+            self.archive_dir.resolve(),
+            self.prospective_sessions_dir.resolve(),
+            self.prospective_archive_dir.resolve(),
+        )
+        try:
+            resolved_cand = cand.resolve()
+            if any(resolved_cand.is_relative_to(r) for r in search_roots) and resolved_cand.exists():
+                return resolved_cand
+        except OSError:
+            pass
+
+        sub = _DATASET_RAW_SUBDIRS.get(ds_key, "")
+        relocated_candidates = [
+            self.prospective_sessions_dir / session_date / name,
+            self.archive_dir / sub / name if sub else self.archive_dir / name,
+            self.prospective_archive_dir / sub / name if sub else self.prospective_archive_dir / name,
+        ]
+        for path in relocated_candidates:
+            if path.exists():
+                return path
+        return None
+
+    def _resolved_manifest_session(self, sess_entry: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        if not sess_entry:
+            return None
+        d = str(sess_entry.get("date") or "")
+        ds = sess_entry.get("datasets", {})
+        resolved_ds: Dict[str, Any] = {}
+        for ds_key, meta in ds.items():
+            meta_copy = dict(meta)
+            rpath = self._resolve_manifest_file(meta_copy, ds_key, d)
+            meta_copy["file"] = str(rpath) if rpath else ""
+            resolved_ds[ds_key] = meta_copy
+        return {**sess_entry, "datasets": resolved_ds}
 
     def record_audit(
         self,
@@ -240,11 +304,17 @@ class ResearchExportService:
         latest_eod_date = sessions[-1]["date"] if sessions else None
         eod_valid = False
         if sessions:
-            last_ds = sessions[-1].get("datasets", {})
-            idx_f = last_ds.get("nse_indices", {}).get("file")
-            cm_f = last_ds.get("nse_cm", {}).get("file")
-            idx_ok = bool(idx_f and Path(idx_f).exists() and last_ds.get("nse_indices", {}).get("status") in ("DOWNLOADED", "CACHED"))
-            cm_ok = bool(cm_f and Path(cm_f).exists() and last_ds.get("nse_cm", {}).get("status") in ("DOWNLOADED", "CACHED"))
+            last_sess = sessions[-1]
+            last_date = str(last_sess.get("date") or "")
+            last_ds = last_sess.get("datasets", {})
+            idx_ok = bool(
+                self._resolve_manifest_file(last_ds.get("nse_indices", {}), "nse_indices", last_date)
+                and last_ds.get("nse_indices", {}).get("status") in ("DOWNLOADED", "CACHED")
+            )
+            cm_ok = bool(
+                self._resolve_manifest_file(last_ds.get("nse_cm", {}), "nse_cm", last_date)
+                and last_ds.get("nse_cm", {}).get("status") in ("DOWNLOADED", "CACHED")
+            )
             _, norm_cm = self._active_normalized_paths()
             eod_valid = bool(idx_ok and cm_ok and norm_cm.exists())
 
@@ -281,7 +351,8 @@ class ResearchExportService:
         if rep is None:
             raise FileNotFoundError(f"Paper report for {d} is not generated.")
         manifest = self._load_manifest()
-        sess_entry = next((s for s in manifest.get("sessions", []) if s.get("date") == d), None)
+        raw_sess = next((s for s in manifest.get("sessions", []) if s.get("date") == d), None)
+        sess_entry = self._resolved_manifest_session(raw_sess)
         norm_idx, norm_cm = self._active_normalized_paths()
         val_report_path = self.reports_dir / "office_mac_500_session_archive_validation.md"
         wf_json_path = self.archive_dir / "benchmark/walk_forward_results.json"
@@ -409,9 +480,9 @@ class ResearchExportService:
             cm = ds.get("nse_cm", {})
             fo = ds.get("nse_fo", {})
 
-            idx_ok = bool(idx.get("file") and Path(idx["file"]).exists() and idx.get("status") in ("DOWNLOADED", "CACHED"))
-            cm_ok = bool(cm.get("file") and Path(cm["file"]).exists() and cm.get("status") in ("DOWNLOADED", "CACHED"))
-            fo_ok = bool(fo.get("file") and Path(fo["file"]).exists() and fo.get("status") in ("DOWNLOADED", "CACHED"))
+            idx_ok = bool(self._resolve_manifest_file(idx, "nse_indices", d) and idx.get("status") in ("DOWNLOADED", "CACHED"))
+            cm_ok = bool(self._resolve_manifest_file(cm, "nse_cm", d) and cm.get("status") in ("DOWNLOADED", "CACHED"))
+            fo_ok = bool(self._resolve_manifest_file(fo, "nse_fo", d) and fo.get("status") in ("DOWNLOADED", "CACHED"))
 
             if idx_ok and cm_ok and fo_ok:
                 v_status = "EOD_VALIDATED"
@@ -468,10 +539,9 @@ class ResearchExportService:
         }
         ds_key, ctype = key_map[kind]
         ds_meta = sess.get("datasets", {}).get(ds_key, {})
-        file_str = ds_meta.get("file")
-        if not file_str or not Path(file_str).exists():
+        src_path = self._resolve_manifest_file(ds_meta, ds_key, d)
+        if not src_path:
             raise FileNotFoundError(f"EOD artifact {kind} for {d} is unavailable.")
-        src_path = Path(file_str)
         # Serve exact byte-for-byte original NSE file without modification
         return src_path.read_bytes(), ctype, src_path.name
 
@@ -488,9 +558,8 @@ class ResearchExportService:
         with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             for kind, ds_key in (("index_csv", "nse_indices"), ("cm_zip", "nse_cm"), ("fo_zip", "nse_fo")):
                 ds_meta = sess.get("datasets", {}).get(ds_key, {})
-                fstr = ds_meta.get("file")
-                if fstr and Path(fstr).exists():
-                    p = Path(fstr)
+                p = self._resolve_manifest_file(ds_meta, ds_key, d)
+                if p:
                     raw = p.read_bytes()
                     zf.writestr(f"eod/{p.name}", raw)
                     included.append({

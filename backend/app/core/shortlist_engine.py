@@ -136,7 +136,7 @@ def evaluate_single_stock_full_profile(
     atr = tech_eval["atr"]
     ema20 = tech_eval["ema"]["ema20"]
     ema50 = tech_eval["ema"]["ema50"]
-    pivots = tech_eval["pivots"]
+    pivots = tech_eval.get("pivots") or {}
     
     # Directional bias
     is_bearish = market_sentiment == "BEARISH" or (tech_eval["score"] < 40 and cmp_price < ema50)
@@ -340,6 +340,8 @@ def scan_and_shortlist_universe(
     """
     evaluated = []
     for s in stocks:
+        if not s.get("candles"):
+            continue
         profile = evaluate_single_stock_full_profile(s, market_sentiment=market_sentiment)
         evaluated.append(profile)
         

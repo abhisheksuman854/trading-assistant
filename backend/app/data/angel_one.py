@@ -10,6 +10,7 @@ import base64
 import hmac
 import hashlib
 import struct
+import threading
 import urllib.request
 import urllib.error
 from typing import List, Dict, Any, Optional
@@ -41,6 +42,14 @@ def generate_totp_code(secret: str) -> str:
 TOKEN_MAP = FNO_TOKEN_MAP
 
 
+class _InflightUniverseFetch:
+    """Single-flight coordination handle for concurrent universe fetches."""
+
+    def __init__(self) -> None:
+        self.event = threading.Event()
+        self.result: List[Dict[str, Any]] = []
+
+
 class AngelOneSmartAPIProvider(MarketDataProvider):
     BASE_URL = "https://apiconnect.angelone.in"
 
@@ -65,6 +74,18 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
         self._in_connect: bool = False
         self._skip_prefetch_once: bool = False
         self._retired_secrets: List[str] = []
+        self._quotes_lock = threading.RLock()
+        self._universe_lock = threading.Lock()
+        self._universe_cache: Optional[List[Dict[str, Any]]] = None
+        self._universe_cache_at: float = 0.0
+        self._universe_cache_ttl_sec: float = 15.0
+        self._universe_inflight: Optional[_InflightUniverseFetch] = None
+
+    def invalidate_universe_cache(self) -> None:
+        """Clear any cached stock-universe snapshot."""
+        with self._universe_lock:
+            self._universe_cache = None
+            self._universe_cache_at = 0.0
 
     def _retire_session_secrets(self) -> None:
         for val in (self.jwt_token, self.feed_token):
@@ -143,9 +164,11 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
                     self.fetch_live_quotes(_allow_reconnect=False)
                 return True
             else:
+                self.invalidate_universe_cache()
                 print(f"[✖] Angel One Login Failed: {self._redact(res_data.get('message'))}")
                 return False
         except Exception as e:
+            self.invalidate_universe_cache()
             print(f"[✖] Angel One Connection Exception: {self._redact(e)}")
             return False
         finally:
@@ -161,8 +184,9 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
 
         now = time.time()
         # Cache for 2 seconds to avoid excessive rate-limiting
-        if self.cached_quotes and (now - self.last_fetch_time) < 2.0:
-            return self.cached_quotes
+        with self._quotes_lock:
+            if self.cached_quotes and (now - self.last_fetch_time) < 2.0:
+                return dict(self.cached_quotes)
 
         tokens = [v["token"] for v in TOKEN_MAP.values()]
         batches = [tokens[i:i + 40] for i in range(0, len(tokens), 40)]
@@ -170,6 +194,7 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
 
         for attempt in range(max_attempts):
             try:
+                batch_updates: Dict[str, Any] = {}
                 for b in batches:
                     url = f"{self.BASE_URL}/rest/secure/angelbroking/market/v1/quote/"
                     payload = json.dumps({
@@ -186,38 +211,44 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
                         for item in fetched:
                             raw_sym = item.get("tradingSymbol", "")
                             sym = raw_sym.replace("-EQ", "")
-                            self.cached_quotes[sym] = item
-                            self.cached_quotes[raw_sym] = item
+                            batch_updates[sym] = item
+                            batch_updates[raw_sym] = item
                             if sym == "Nifty 50":
-                                self.cached_quotes["NIFTY 50"] = item
+                                batch_updates["NIFTY 50"] = item
                             elif sym == "Nifty Bank":
-                                self.cached_quotes["BANKNIFTY"] = item
+                                batch_updates["BANKNIFTY"] = item
                             elif sym == "Nifty Fin Service":
-                                self.cached_quotes["FINNIFTY"] = item
+                                batch_updates["FINNIFTY"] = item
                             elif sym == "NIFTY MID SELECT":
-                                self.cached_quotes["MIDCPNIFTY"] = item
+                                batch_updates["MIDCPNIFTY"] = item
                             elif sym == "India VIX":
-                                self.cached_quotes["INDIA VIX"] = item
+                                batch_updates["INDIA VIX"] = item
 
-                self.last_fetch_time = now
-                return self.cached_quotes
+                with self._quotes_lock:
+                    self.cached_quotes.update(batch_updates)
+                    self.last_fetch_time = now
+                    return dict(self.cached_quotes)
             except urllib.error.HTTPError as he:
                 if he.code in (401, 403):
                     print(f"[!] Angel One HTTP {he.code} session expired.")
                     self._retire_session_secrets()
                     self.is_authenticated = False
                     self.jwt_token = None
+                    self.invalidate_universe_cache()
                     if attempt == 0 and _allow_reconnect and not reconnected and self._reconnect_without_prefetch():
                         reconnected = True
                         continue
                 else:
                     print(f"[!] HTTP error fetching live quotes from Angel One: HTTP {he.code}")
-                return self.cached_quotes
+                with self._quotes_lock:
+                    return dict(self.cached_quotes)
             except Exception as e:
                 print(f"[!] Error fetching live quotes from Angel One: {self._redact(e)}")
-                return self.cached_quotes
+                with self._quotes_lock:
+                    return dict(self.cached_quotes)
 
-        return self.cached_quotes
+        with self._quotes_lock:
+            return dict(self.cached_quotes)
 
     INTERVAL_MAP = {
         "1m": "ONE_MINUTE", "1min": "ONE_MINUTE", "ONE_MINUTE": "ONE_MINUTE",
@@ -287,6 +318,7 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
                 self._retire_session_secrets()
                 self.jwt_token = ""
                 self.is_authenticated = False
+                self.invalidate_universe_cache()
                 if _allow_reconnect and self._reconnect_without_prefetch():
                     req2 = urllib.request.Request(url, data=payload, headers=self._headers(authenticated=True))
                     with urllib.request.urlopen(req2, timeout=10) as resp2:
@@ -386,95 +418,151 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
     def get_all_stocks(self, _allow_reconnect: bool = True) -> List[Dict[str, Any]]:
         """
         Returns stock records populated with genuine broker quote data from Angel One.
+        Uses single-flight coalescing and a bounded TTL cache so concurrent callers do
+        not issue duplicate sequential candle-fetch storms.
         Does NOT fabricate synthetic candles, RSI, PCR, or option recommendations.
         """
-        self.fetch_live_quotes(_allow_reconnect=_allow_reconnect)
-        stocks_result = []
-        sample_funds = {s["symbol"]: s for s in INDIAN_STOCKS_DATA}
-        now_iso = datetime.now().isoformat()
+        waiter: Optional[_InflightUniverseFetch] = None
+        leader: Optional[_InflightUniverseFetch] = None
 
-        for sym, meta in TOKEN_MAP.items():
-            if meta.get("is_index"):
-                continue
-
-            live_q = self.cached_quotes.get(sym) or self.cached_quotes.get(sym + "-EQ")
-            if not live_q or not live_q.get("ltp"):
-                continue
-
-            live_ltp = float(live_q["ltp"])
-            live_vol = int(live_q.get("tradeVolume") or 0)
-            live_pct = float(live_q.get("percentChange") or 0.0)
-            lot_size = meta.get("lot_size", 250)
-
-            stock_record = sample_funds.get(sym, {}).copy() if sym in sample_funds else {}
-            stock_record["symbol"] = sym
-            stock_record["name"] = meta.get("name", sym)
-            stock_record["category"] = meta.get("category", "F&O / LargeCap")
-            stock_record["lot_size"] = lot_size
-            stock_record["cmp"] = live_ltp
-            stock_record["live_change_pct"] = live_pct
-            stock_record["volume"] = live_vol
-            stock_record["volume_status"] = DataStatus.LIVE
-            stock_record["data_status"] = DataStatus.LIVE
-            stock_record["last_updated_at"] = now_iso
-            stock_record["days_to_earnings"] = stock_record.get("days_to_earnings", 35)
-            stock_record["days_to_expiry"] = 18
-
-            # Genuine historical candles fetched if available
-            token = meta.get("token")
-            real_candles = (
-                self.fetch_historical_candles(
-                    token=token,
-                    exchange="NSE",
-                    interval="ONE_DAY",
-                    _allow_reconnect=_allow_reconnect,
-                )
-                if token
-                else []
-            )
-            if real_candles:
-                real_candles.append({
-                    "timestamp": now_iso,
-                    "open": float(live_q.get("open") or live_ltp),
-                    "high": float(live_q.get("high") or live_ltp),
-                    "low": float(live_q.get("low") or live_ltp),
-                    "close": live_ltp,
-                    "volume": live_vol,
-                    "candle_status": "INCOMPLETE_LIVE_BAR"
-                })
-                stock_record["candles"] = real_candles
-                stock_record["candle_status"] = DataStatus.HISTORICAL
+        with self._universe_lock:
+            now_mono = time.monotonic()
+            with self._quotes_lock:
+                has_quotes = bool(self.cached_quotes)
+            if (
+                self._universe_cache is not None
+                and self.is_authenticated
+                and has_quotes
+                and (now_mono - self._universe_cache_at) < self._universe_cache_ttl_sec
+            ):
+                return [dict(item) for item in self._universe_cache]
+            if self._universe_inflight is not None:
+                waiter = self._universe_inflight
             else:
-                # If historical candles are not yet loaded from broker, leave empty with UNAVAILABLE status
-                # NEVER fabricate synthetic candles!
-                stock_record["candles"] = []
-                stock_record["candle_status"] = DataStatus.UNAVAILABLE
+                leader = _InflightUniverseFetch()
+                self._universe_inflight = leader
 
-            # Quantitative fields must be calculated by the deterministic technicals engine, NOT fabricated
-            stock_record["rvol"] = None
-            stock_record["pcr"] = None
-            stock_record["rsi"] = None
-            stock_record["strategy_name"] = None
-            stock_record["timeframe"] = "INTRADAY"
-            stock_record["option_recommendation"] = None
+        if waiter is not None:
+            finished = waiter.event.wait(timeout=30.0)
+            if not finished or not self.is_authenticated:
+                return []
+            return [dict(item) for item in waiter.result]
 
-            if "fundamentals" not in stock_record:
-                stock_record["fundamentals"] = {
-                    "is_banking": "Bank" in stock_record["category"],
-                    "pe": 24.5,
-                    "pb": 3.2,
-                    "industry_pe": 26.0,
-                    "roe": 19.5,
-                    "roce": 24.0,
-                    "debt_to_equity": 0.45,
-                    "interest_coverage": 12.0,
-                    "current_ratio": 1.6,
-                    "quick_ratio": 1.3
-                }
+        assert leader is not None
+        stocks_result: List[Dict[str, Any]] = []
+        try:
+            self.fetch_live_quotes(_allow_reconnect=_allow_reconnect)
+            if not self.is_authenticated:
+                return []
 
-            stocks_result.append(stock_record)
+            with self._quotes_lock:
+                quotes_snapshot = dict(self.cached_quotes)
+            if not quotes_snapshot:
+                return []
 
-        return stocks_result
+            sample_funds = {s["symbol"]: s for s in INDIAN_STOCKS_DATA}
+            now_iso = datetime.now().isoformat()
+
+            for sym, meta in TOKEN_MAP.items():
+                if not self.is_authenticated:
+                    break
+                if meta.get("is_index"):
+                    continue
+
+                live_q = quotes_snapshot.get(sym) or quotes_snapshot.get(sym + "-EQ")
+                if not live_q or not live_q.get("ltp"):
+                    continue
+
+                live_ltp = float(live_q["ltp"])
+                live_vol = int(live_q.get("tradeVolume") or 0)
+                live_pct = float(live_q.get("percentChange") or 0.0)
+                lot_size = meta.get("lot_size", 250)
+
+                stock_record = sample_funds.get(sym, {}).copy() if sym in sample_funds else {}
+                stock_record["symbol"] = sym
+                stock_record["name"] = meta.get("name", sym)
+                stock_record["category"] = meta.get("category", "F&O / LargeCap")
+                stock_record["lot_size"] = lot_size
+                stock_record["cmp"] = live_ltp
+                stock_record["live_change_pct"] = live_pct
+                stock_record["volume"] = live_vol
+                stock_record["volume_status"] = DataStatus.LIVE
+                stock_record["data_status"] = DataStatus.LIVE
+                stock_record["last_updated_at"] = now_iso
+                stock_record["days_to_earnings"] = stock_record.get("days_to_earnings", 35)
+                stock_record["days_to_expiry"] = 18
+
+                # Genuine historical candles fetched if available
+                token = meta.get("token")
+                real_candles = (
+                    self.fetch_historical_candles(
+                        token=token,
+                        exchange="NSE",
+                        interval="ONE_DAY",
+                        _allow_reconnect=_allow_reconnect,
+                    )
+                    if token
+                    else []
+                )
+                if real_candles:
+                    real_candles.append({
+                        "timestamp": now_iso,
+                        "open": float(live_q.get("open") or live_ltp),
+                        "high": float(live_q.get("high") or live_ltp),
+                        "low": float(live_q.get("low") or live_ltp),
+                        "close": live_ltp,
+                        "volume": live_vol,
+                        "candle_status": "INCOMPLETE_LIVE_BAR"
+                    })
+                    stock_record["candles"] = real_candles
+                    stock_record["candle_status"] = DataStatus.HISTORICAL
+                else:
+                    # If historical candles are not yet loaded from broker, leave empty with UNAVAILABLE status
+                    # NEVER fabricate synthetic candles!
+                    stock_record["candles"] = []
+                    stock_record["candle_status"] = DataStatus.UNAVAILABLE
+
+                # Quantitative fields must be calculated by the deterministic technicals engine, NOT fabricated
+                stock_record["rvol"] = None
+                stock_record["pcr"] = None
+                stock_record["rsi"] = None
+                stock_record["strategy_name"] = None
+                stock_record["timeframe"] = "INTRADAY"
+                stock_record["option_recommendation"] = None
+
+                if "fundamentals" not in stock_record:
+                    stock_record["fundamentals"] = {
+                        "is_banking": "Bank" in stock_record["category"],
+                        "pe": 24.5,
+                        "pb": 3.2,
+                        "industry_pe": 26.0,
+                        "roe": 19.5,
+                        "roce": 24.0,
+                        "debt_to_equity": 0.45,
+                        "interest_coverage": 12.0,
+                        "current_ratio": 1.6,
+                        "quick_ratio": 1.3
+                    }
+
+                stocks_result.append(stock_record)
+
+            if not self.is_authenticated:
+                stocks_result = []
+            return stocks_result
+        finally:
+            leader.result = [dict(item) for item in stocks_result] if self.is_authenticated else []
+            with self._universe_lock:
+                with self._quotes_lock:
+                    has_quotes_after = bool(self.cached_quotes)
+                if stocks_result and self.is_authenticated and has_quotes_after:
+                    self._universe_cache = [dict(item) for item in stocks_result]
+                    self._universe_cache_at = time.monotonic()
+                else:
+                    self._universe_cache = None
+                    self._universe_cache_at = 0.0
+                if self._universe_inflight is leader:
+                    self._universe_inflight = None
+            leader.event.set()
 
     def get_quote(self, symbol: str, _allow_reconnect: bool = True) -> Dict[str, Any]:
         self.fetch_live_quotes(_allow_reconnect=_allow_reconnect)

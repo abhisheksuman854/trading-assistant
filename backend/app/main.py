@@ -57,6 +57,9 @@ def read_env_dict(
                     f"Refusing to load '{target_env}' with permissive mode {oct(mode)}; "
                     "restrict permissions with chmod 600 .env first."
                 )
+        elif target_env.is_symlink():
+            raise PermissionError(f"Refusing to load symlinked '{target_env}'.")
+        if target_env.exists():
             for key, val in parse_dotenv_content(
                 target_env.read_text(encoding="utf-8"),
                 strict_syntax=True,
@@ -224,6 +227,14 @@ class TradeLensAppRuntime:
             self.allow_sample_fallback = allow_sample_fallback
 
         self._lock = threading.RLock()
+        self._health_lock = threading.RLock()
+        self._auth_lock = threading.RLock()
+        self._universe_lock = threading.Lock()
+        self._universe_cache: Optional[List[Dict[str, Any]]] = None
+        self._universe_cache_at: float = 0.0
+        self._universe_cache_ttl_seconds: float = max(5.0, float(freshness_ttl_seconds))
+        self._universe_inflight_event: Optional[threading.Event] = None
+        self._universe_inflight_result: List[Dict[str, Any]] = []
         self.stage_b_setup = StageBSetupCoordinator(
             repo_root=REPO_ROOT,
             state_dir=self.state_dir,
@@ -236,6 +247,7 @@ class TradeLensAppRuntime:
         self.research_exports = ResearchExportService(
             repo_root=REPO_ROOT,
             audit_log_path=self.state_dir / "research_export_audit.jsonl",
+            environ=self.environ,
         )
         self.httpd: Optional[ThreadingTradeLensServer] = None
         self.logger = self._setup_logger()
@@ -270,11 +282,22 @@ class TradeLensAppRuntime:
         logger.addHandler(handler)
         return logger
 
+    def invalidate_universe_cache(self) -> None:
+        """Clear any cached stock-universe snapshot on sleep, outage, or auth change."""
+        with self._universe_lock:
+            self._universe_cache = None
+            self._universe_cache_at = 0.0
+        inv_fn = getattr(self.provider, "invalidate_universe_cache", None)
+        if callable(inv_fn):
+            inv_fn()
+
     def _handle_unexpected_sleep(self, drift_seconds: float, detected_at_iso: str) -> None:
-        self.health.mark_sleep_interruption(drift_seconds, detected_at_iso)
-        # Invalidate cached quotes after unexpected Home Mac sleep
-        if hasattr(self.provider, "cached_quotes"):
-            self.provider.cached_quotes = {}
+        with self._health_lock:
+            self.health.mark_sleep_interruption(drift_seconds, detected_at_iso)
+            # Invalidate cached quotes after unexpected Home Mac sleep
+            if hasattr(self.provider, "cached_quotes"):
+                self.provider.cached_quotes = {}
+            self.invalidate_universe_cache()
         self.logger.warning(
             "Home Mac sleep interruption detected (%.1fs); broker feed invalidated until refreshed.",
             drift_seconds,
@@ -295,32 +318,40 @@ class TradeLensAppRuntime:
         )
 
     def check_clock_and_power(self) -> Dict[str, Any]:
-        with self._lock:
+        with self._health_lock:
             self.power_monitor.record_tick(persist=True)
             return self.power_monitor.get_status()
 
     def authenticate_broker(self, verify_fresh_tick: bool = True) -> Dict[str, Any]:
-        with self._lock:
-            self.health.mark_internet_status(True, "Broker authentication initiated on Home Mac.")
+        with self._auth_lock:
+            with self._health_lock:
+                self.health.mark_internet_status(True, "Broker authentication initiated on Home Mac.")
             try:
                 ok = bool(self.provider.connect())
             except Exception as exc:
-                self.health.mark_broker_auth_result(
-                    False, reason=f"Broker connect exception: {redact_runtime_text(str(exc), environ=self.environ)}"
-                )
-                return self.health.evaluate(power_status=self.power_monitor.get_status())
+                with self._health_lock:
+                    self.invalidate_universe_cache()
+                    self.health.mark_broker_auth_result(
+                        False, reason=f"Broker connect exception: {redact_runtime_text(str(exc), environ=self.environ)}"
+                    )
+                    return self.health.evaluate(power_status=self.power_monitor.get_status())
 
             if not ok or not getattr(self.provider, "is_authenticated", False):
-                self.health.mark_broker_auth_result(
-                    False,
-                    reason="Angel One SmartAPI authentication failed or credentials unconfigured.",
-                )
-                return self.health.evaluate(power_status=self.power_monitor.get_status())
+                with self._health_lock:
+                    self.invalidate_universe_cache()
+                    self.health.mark_broker_auth_result(
+                        False,
+                        reason="Angel One SmartAPI authentication failed or credentials unconfigured.",
+                    )
+                    return self.health.evaluate(power_status=self.power_monitor.get_status())
 
-            self.health.mark_broker_auth_result(True, reason="Angel One session authenticated explicitly by owner.")
+            with self._health_lock:
+                self.invalidate_universe_cache()
+                self.health.mark_broker_auth_result(True, reason="Angel One session authenticated explicitly by owner.")
             if verify_fresh_tick:
                 self._refresh_live_quotes_locked()
-            return self.health.evaluate(power_status=self.power_monitor.get_status())
+            with self._health_lock:
+                return self.health.evaluate(power_status=self.power_monitor.get_status())
 
     @staticmethod
     def _call_provider_no_reconnect(fn: Any, *args: Any, **kwargs: Any) -> Any:
@@ -333,79 +364,168 @@ class TradeLensAppRuntime:
         return fn(*args, **kwargs)
 
     def _refresh_live_quotes_locked(self) -> bool:
-        if not getattr(self.provider, "is_authenticated", False):
-            return False
-        prev_fetch_time = getattr(self.provider, "last_fetch_time", None)
-        call_started = time.time()
-        try:
-            quotes = self._call_provider_no_reconnect(self.provider.fetch_live_quotes)
-            # Detect if provider internally downgraded due to 401/403 expiry
+        with self._auth_lock:
             if not getattr(self.provider, "is_authenticated", False):
-                self.health.mark_broker_auth_result(
-                    False, expired=True, reason="Angel One HTTP 401/403 token expired."
-                )
                 return False
-            after_fetch_time = getattr(self.provider, "last_fetch_time", None)
-            # AngelOneSmartAPIProvider catches network/HTTP errors and returns stale cached_quotes without advancing last_fetch_time
+            prev_fetch_time = getattr(self.provider, "last_fetch_time", None)
+            call_started = time.time()
+            try:
+                quotes = self._call_provider_no_reconnect(self.provider.fetch_live_quotes)
+                # Detect if provider internally downgraded due to 401/403 expiry
+                if not getattr(self.provider, "is_authenticated", False):
+                    with self._health_lock:
+                        self.invalidate_universe_cache()
+                        self.health.mark_broker_auth_result(
+                            False, expired=True, reason="Angel One HTTP 401/403 token expired."
+                        )
+                    return False
+                after_fetch_time = getattr(self.provider, "last_fetch_time", None)
+                # AngelOneSmartAPIProvider catches network/HTTP errors and returns stale cached_quotes without advancing last_fetch_time
+                if (
+                    prev_fetch_time is not None
+                    and prev_fetch_time > 0
+                    and (call_started - prev_fetch_time) >= 2.5
+                    and after_fetch_time == prev_fetch_time
+                ):
+                    with self._health_lock:
+                        self.invalidate_universe_cache()
+                        self.health.mark_broker_api_outage(
+                            reason="Broker quote poll returned unchanged cache without advancing fetch timestamp (outage/network error)."
+                        )
+                    return False
+                if quotes:
+                    with self._health_lock:
+                        self.health.record_market_data_tick()
+                    return True
+                with self._health_lock:
+                    self.invalidate_universe_cache()
+                    self.health.mark_broker_api_outage(reason="Angel One returned empty quote payload.")
+                return False
+            except urllib.error.HTTPError as he:
+                with self._health_lock:
+                    self.invalidate_universe_cache()
+                    if he.code in (401, 403):
+                        self.health.mark_broker_auth_result(False, expired=True, reason=f"Angel One HTTP {he.code} expired.")
+                    elif he.code == 429:
+                        self.health.mark_broker_api_outage(rate_limited=True, reason="Angel One rate limit HTTP 429.")
+                    else:
+                        self.health.mark_broker_api_outage(reason=f"Angel One HTTP {he.code} error.")
+                return False
+            except Exception as exc:
+                with self._health_lock:
+                    self.invalidate_universe_cache()
+                    self.health.mark_broker_api_outage(
+                        reason=f"Broker API quote fetch failed: {redact_runtime_text(str(exc), environ=self.environ)}"
+                    )
+                return False
+
+    def _fetch_live_universe_cached(self) -> List[Dict[str, Any]]:
+        """Coalesce concurrent stock-universe fetches and serve bounded TTL cache."""
+        wait_event: Optional[threading.Event] = None
+        leader_event: Optional[threading.Event] = None
+
+        with self._universe_lock:
+            now_mono = time.monotonic()
             if (
-                prev_fetch_time is not None
-                and prev_fetch_time > 0
-                and (call_started - prev_fetch_time) >= 2.5
-                and after_fetch_time == prev_fetch_time
+                self._universe_cache is not None
+                and (now_mono - self._universe_cache_at) < self._universe_cache_ttl_seconds
             ):
-                self.health.mark_broker_api_outage(
-                    reason="Broker quote poll returned unchanged cache without advancing fetch timestamp (outage/network error)."
-                )
-                return False
-            if quotes:
-                self.health.record_market_data_tick()
-                return True
-            self.health.mark_broker_api_outage(reason="Angel One returned empty quote payload.")
-            return False
-        except urllib.error.HTTPError as he:
-            if he.code in (401, 403):
-                self.health.mark_broker_auth_result(False, expired=True, reason=f"Angel One HTTP {he.code} expired.")
-            elif he.code == 429:
-                self.health.mark_broker_api_outage(rate_limited=True, reason="Angel One rate limit HTTP 429.")
+                return [dict(item) for item in self._universe_cache]
+            if self._universe_inflight_event is not None:
+                wait_event = self._universe_inflight_event
             else:
-                self.health.mark_broker_api_outage(reason=f"Angel One HTTP {he.code} error.")
-            return False
+                leader_event = threading.Event()
+                self._universe_inflight_event = leader_event
+                self._universe_inflight_result = []
+
+        if wait_event is not None:
+            finished = wait_event.wait(timeout=30.0)
+            with self._universe_lock:
+                if not finished:
+                    return []
+                if self._universe_cache is not None:
+                    return [dict(item) for item in self._universe_cache]
+                return [dict(item) for item in self._universe_inflight_result]
+
+        assert leader_event is not None
+        stocks: List[Dict[str, Any]] = []
+        try:
+            stocks = list(self._call_provider_no_reconnect(self.provider.get_all_stocks) or [])
         except Exception as exc:
-            self.health.mark_broker_api_outage(
-                reason=f"Broker API quote fetch failed: {redact_runtime_text(str(exc), environ=self.environ)}"
+            self.logger.warning(
+                "Stock universe fetch failed without dropping health endpoint: %s",
+                redact_runtime_text(str(exc), environ=self.environ),
             )
-            return False
+            stocks = []
+        finally:
+            with self._universe_lock:
+                still_auth = bool(getattr(self.provider, "is_authenticated", False))
+                if stocks and still_auth:
+                    snapshot = [dict(item) for item in stocks]
+                    self._universe_cache = snapshot
+                    self._universe_cache_at = time.monotonic()
+                    self._universe_inflight_result = snapshot
+                else:
+                    self._universe_cache = None
+                    self._universe_cache_at = 0.0
+                    self._universe_inflight_result = []
+                if self._universe_inflight_event is leader_event:
+                    self._universe_inflight_event = None
+            leader_event.set()
+        return [dict(item) for item in stocks]
 
     def _active_stock_universe(self) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-        with self._lock:
+        with self._health_lock:
             power_status = self.check_clock_and_power()
-            if (
+            eligible = bool(
                 getattr(self.provider, "is_authenticated", False)
                 and self.health.broker_auth_status == BrokerAuthState.AUTHENTICATED
                 and self.health.network_connectivity == NetworkState.ONLINE
-            ):
-                # Refresh only if stale or sleep invalidated
-                fresh = self.health.compute_freshness()
-                if fresh["market_data_freshness"] == "FRESH" and self.health.feed_connectivity == FeedState.CONNECTED:
-                    stocks = self._call_provider_no_reconnect(self.provider.get_all_stocks)
-                    snap = self.health.evaluate(power_status=power_status)
-                    return stocks, snap
-                # Attempt live refresh without triggering implicit broker login/reconnect
-                self._refresh_live_quotes_locked()
+            )
+            if not eligible:
+                self.invalidate_universe_cache()
                 snap = self.health.evaluate(power_status=power_status)
-                if snap["data_status"] == "LIVE":
-                    return self._call_provider_no_reconnect(self.provider.get_all_stocks), snap
-                return [], snap
+                fallback_on = self.allow_sample_fallback
+                need_refresh = False
+            else:
+                fresh = self.health.compute_freshness()
+                need_refresh = not (
+                    fresh["market_data_freshness"] == "FRESH"
+                    and self.health.feed_connectivity == FeedState.CONNECTED
+                )
+                fallback_on = False
+                snap = {}
 
-            snap = self.health.evaluate(power_status=power_status)
-            if self.allow_sample_fallback:
+        if not eligible:
+            if fallback_on:
                 stocks = self.fallback_provider.get_all_stocks()
                 snap["data_status"] = "SIMULATED"
                 return stocks, snap
             return [], snap
 
+        if need_refresh:
+            self._refresh_live_quotes_locked()
+            with self._health_lock:
+                power_status = self.check_clock_and_power()
+                snap = self.health.evaluate(power_status=power_status)
+                if snap["data_status"] != "LIVE":
+                    self.invalidate_universe_cache()
+                    return [], snap
+
+        stocks = self._fetch_live_universe_cached()
+        with self._health_lock:
+            if not getattr(self.provider, "is_authenticated", False):
+                self.invalidate_universe_cache()
+                self.health.mark_broker_auth_result(
+                    False, expired=True, reason="Angel One HTTP 401/403 token expired."
+                )
+                snap = self.health.evaluate(power_status=self.check_clock_and_power())
+                return [], snap
+            snap = self.health.evaluate(power_status=self.check_clock_and_power())
+            return stocks, snap
+
     def get_health_payload(self) -> Dict[str, Any]:
-        with self._lock:
+        with self._health_lock:
             power_status = self.check_clock_and_power()
             eval_snap = self.health.evaluate(power_status=power_status)
             eval_snap.update(
@@ -492,7 +612,7 @@ class TradeLensAppRuntime:
         )
 
     def request_owner_shutdown(self, reason: str = "OWNER_API_SHUTDOWN") -> Dict[str, Any]:
-        with self._lock:
+        with self._health_lock:
             self.health.owner_shutdown_requested = True
             self.power_monitor.mark_clean_shutdown(reason=reason)
             TradeLensSupervisor.request_owner_shutdown(self.state_dir, reason=reason)
@@ -1207,7 +1327,11 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                 try:
                     positions = payload.get("positions", [])
                     stocks, snap = runtime._active_stock_universe()
-                    profiles = {s["symbol"]: evaluate_single_stock_full_profile(s) for s in stocks}
+                    profiles = {
+                        s["symbol"]: evaluate_single_stock_full_profile(s)
+                        for s in stocks
+                        if s.get("candles")
+                    }
                     alerts = monitor_open_positions(positions, profiles)
                     self._send_json(
                         200,

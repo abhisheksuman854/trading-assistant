@@ -15,11 +15,20 @@ from __future__ import annotations
 import csv
 import json
 import math
+import os
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-ARCHIVE_DIR = Path("/tmp/tradelens_public_data/daily_research_500_sessions")
+
+def _default_research_root() -> Path:
+    raw = str(os.environ.get("TRADELENS_RESEARCH_DATA_ROOT", "") or "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    return Path.home() / "Library" / "Application Support" / "TradeLens AI" / "research"
+
+
+ARCHIVE_DIR = _default_research_root() / "archive_502"
 BENCH_DIR = ARCHIVE_DIR / "benchmark"
 
 

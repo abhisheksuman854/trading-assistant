@@ -16,6 +16,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 import time
 import urllib.error
 import urllib.request
@@ -24,8 +25,15 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+def _default_research_root() -> Path:
+    raw = str(os.environ.get("TRADELENS_RESEARCH_DATA_ROOT", "") or "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    return Path.home() / "Library" / "Application Support" / "TradeLens AI" / "research"
+
+
 TRANSFORMATION_VERSION = "1.0.0"
-DEFAULT_OUT_DIR = Path("/tmp/tradelens_public_data/daily_research")
+DEFAULT_OUT_DIR = _default_research_root() / "archive_502"
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"

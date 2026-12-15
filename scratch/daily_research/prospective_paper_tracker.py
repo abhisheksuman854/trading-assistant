@@ -23,6 +23,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import urllib.error
 import urllib.request
 from collections import defaultdict
@@ -30,10 +31,17 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
+def _default_research_root() -> Path:
+    raw = str(os.environ.get("TRADELENS_RESEARCH_DATA_ROOT", "") or "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    return Path.home() / "Library" / "Application Support" / "TradeLens AI" / "research"
+
+
 EXPECTED_CONFIG_SHA256 = "5acafc020e5c6a83c2c06737ca92daaa9b477b5f9920ab0f69d236127394b36e"
-DEFAULT_ARCHIVE = Path("/tmp/tradelens_public_data/daily_research_500_sessions")
+DEFAULT_ARCHIVE = _default_research_root() / "archive_502"
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "frozen_c_baseline_uptrend.json"
-DEFAULT_PAPER_DIR = DEFAULT_ARCHIVE / "paper_tracking_hardened"
+DEFAULT_PAPER_DIR = _default_research_root() / "prospective" / "paper_tracking_final"
 CA_RESUME_CLEAN_SESSIONS = 20
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 

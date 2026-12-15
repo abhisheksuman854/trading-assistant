@@ -238,6 +238,58 @@ class TestAdminResearchExports(unittest.TestCase):
         self.assertEqual(st["eod_status"], "EOD_INCOMPLETE_OR_UNAVAILABLE")
         self.assertEqual(st["analysis_status"], "ANALYSIS_NOT_YET_GENERATED")
 
+    def test_05_persistent_data_root_env_override_and_no_tmp_fallback(self) -> None:
+        default_svc = ResearchExportService(
+            repo_root=self.runtime.research_exports.repo_root,
+            environ={},
+        )
+        self.assertNotIn("/tmp", str(default_svc.archive_dir))
+        self.assertNotIn("/tmp", str(default_svc.paper_dir))
+        self.assertIn("Library/Application Support/TradeLens AI/research", str(default_svc.data_root))
+
+        custom_root = self.root / "custom_persistent_research"
+        svc = ResearchExportService(
+            repo_root=self.runtime.research_exports.repo_root,
+            environ={"TRADELENS_RESEARCH_DATA_ROOT": str(custom_root)},
+        )
+        self.assertEqual(svc.archive_dir, custom_root / "archive_502")
+        self.assertEqual(svc.paper_dir, custom_root / "prospective" / "paper_tracking_final")
+        self.assertEqual(svc.prospective_sessions_dir, custom_root / "prospective" / "sessions")
+        self.assertEqual(svc.prospective_archive_dir, custom_root / "prospective" / "archive")
+
+        # Relocated legacy /tmp manifest path resolves strictly inside persistent root
+        (svc.archive_dir / "raw/indices").mkdir(parents=True, exist_ok=True)
+        (svc.archive_dir / "raw/cm").mkdir(parents=True, exist_ok=True)
+        (svc.archive_dir / "normalized").mkdir(parents=True, exist_ok=True)
+        (svc.archive_dir / "benchmark").mkdir(parents=True, exist_ok=True)
+        (svc.archive_dir / "raw/indices/ind_close_all_14122026.csv").write_bytes(self.idx_bytes)
+        (svc.archive_dir / "raw/cm/BhavCopy_NSE_CM_0_0_0_20261214_F_0000.csv.zip").write_bytes(self.cm_bytes)
+        (svc.archive_dir / "normalized/indices_daily.csv").write_text("date,index_name,close\n2026-12-14,Nifty 50,25931.5\n")
+        (svc.archive_dir / "benchmark/cm_eq_isin_502.csv").write_text("date,isin,symbol,close\n2026-12-14,INE002A01018,RELIANCE,1283.7\n")
+        legacy_manifest = {
+            "sessions": [{
+                "date": "2026-12-14",
+                "datasets": {
+                    "nse_indices": {
+                        "status": "DOWNLOADED",
+                        "file": "/tmp/tradelens_public_data/daily_research_500_sessions/raw/indices/ind_close_all_14122026.csv",
+                        "sha256": hashlib.sha256(self.idx_bytes).hexdigest(),
+                    },
+                    "nse_cm": {
+                        "status": "DOWNLOADED",
+                        "file": "/tmp/tradelens_public_data/daily_research_500_sessions/raw/cm/BhavCopy_NSE_CM_0_0_0_20261214_F_0000.csv.zip",
+                        "sha256": hashlib.sha256(self.cm_bytes).hexdigest(),
+                    },
+                },
+            }]
+        }
+        (svc.archive_dir / "dataset_manifest.json").write_text(json.dumps(legacy_manifest))
+        st = svc.get_research_status()
+        self.assertEqual(st["eod_status"], "EOD_VALIDATED")
+        data, _, fname = svc.export_eod_file("2026-12-14", "index_csv")
+        self.assertEqual(fname, "ind_close_all_14122026.csv")
+        self.assertEqual(data, self.idx_bytes)
+
 
 if __name__ == "__main__":
     unittest.main()
