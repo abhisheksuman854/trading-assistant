@@ -29,6 +29,40 @@ run = "TRADELENS_ALLOW_SIMULATED_FALLBACK=1 python3.12 -m backend.app.runtime.cl
 description = "[Browser] Open hardened local dashboard at http://127.0.0.1:8080"
 run = "open http://127.0.0.1:8080"
 
+[tasks.tradelens-up]
+description = "[All-in-One] Start loopback supervisor, open http://127.0.0.1:8080 when ready, and stop cleanly on Ctrl+C"
+run = """
+python3.12 -m backend.app.runtime.cli supervise --bind-host 127.0.0.1 --backend-port 8000 --frontend-port 8080 &
+SUP_PID=$!
+cleanup() { python3.12 -m backend.app.runtime.cli stop >/dev/null 2>&1 || kill -INT "$SUP_PID" 2>/dev/null || true; }
+trap cleanup INT TERM
+for _ in $(seq 1 30); do
+  if python3.12 -m backend.app.runtime.cli health-check --bind-host 127.0.0.1 --backend-port 8000 --frontend-port 8080 >/dev/null 2>&1; then
+    open http://127.0.0.1:8080
+    break
+  fi
+  sleep 0.5
+done
+wait "$SUP_PID"
+"""
+
+[tasks.tradelens-up-sim]
+description = "[All-in-One + Sample Data] Start loopback supervisor with sample data, open http://127.0.0.1:8080, and stop cleanly on Ctrl+C"
+run = """
+TRADELENS_ALLOW_SIMULATED_FALLBACK=1 python3.12 -m backend.app.runtime.cli supervise --bind-host 127.0.0.1 --backend-port 8000 --frontend-port 8080 &
+SUP_PID=$!
+cleanup() { python3.12 -m backend.app.runtime.cli stop >/dev/null 2>&1 || kill -INT "$SUP_PID" 2>/dev/null || true; }
+trap cleanup INT TERM
+for _ in $(seq 1 30); do
+  if python3.12 -m backend.app.runtime.cli health-check --bind-host 127.0.0.1 --backend-port 8000 --frontend-port 8080 >/dev/null 2>&1; then
+    open http://127.0.0.1:8080
+    break
+  fi
+  sleep 0.5
+done
+wait "$SUP_PID"
+"""
+
 [tasks.tradelens-health]
 description = "[Health Check] Probe local backend (/api/health) and frontend (/frontend-health) listeners"
 run = "python3.12 -m backend.app.runtime.cli health-check --bind-host 127.0.0.1 --backend-port 8000 --frontend-port 8080"

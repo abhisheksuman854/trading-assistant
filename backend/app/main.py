@@ -232,6 +232,11 @@ class TradeLensAppRuntime:
             environ=self.environ,
         )
         self.research_service = HistoricalResearchService()
+        from backend.app.runtime.research_exports import ResearchExportService
+        self.research_exports = ResearchExportService(
+            repo_root=REPO_ROOT,
+            audit_log_path=self.state_dir / "research_export_audit.jsonl",
+        )
         self.httpd: Optional[ThreadingTradeLensServer] = None
         self.logger = self._setup_logger()
         if self.remote_access.remote_mode_enabled and not self.remote_access.allowed_peer_ips:
@@ -533,6 +538,26 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
             self.end_headers()
             self.wfile.write(json.dumps(safe_payload, indent=2).encode("utf-8"))
 
+        def _send_bytes(
+            self,
+            status: int,
+            data: bytes,
+            content_type: str,
+            filename: Optional[str] = None,
+            allowed_origin: Optional[str] = None,
+        ) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            if filename:
+                safe_name = filename.replace('"', "")
+                self.send_header("Content-Disposition", f'attachment; filename="{safe_name}"')
+                self.send_header("Access-Control-Expose-Headers", "Content-Disposition")
+            self._send_headers_list(
+                build_security_headers(allowed_origin=allowed_origin, is_html=False)
+            )
+            self.end_headers()
+            self.wfile.write(data)
+
         def _authorize(self, path: str, method: str, query: str = "") -> Optional[Any]:
             client_ip = self.client_address[0]
             # Allow internal local supervisor probe on /api/health when supervisor & backend share ephemeral secret
@@ -568,6 +593,15 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                 require_host_header=True,
             )
             if not decision.allowed:
+                if path.startswith("/api/admin/"):
+                    runtime.research_exports.record_audit(
+                        admin_principal=decision.device_id or f"ip:{client_ip}",
+                        action_type=f"{method}:{path}",
+                        report_id="N/A",
+                        export_format="N/A",
+                        result="DENIED",
+                        reason_code=decision.reason_code,
+                    )
                 self._send_json(
                     decision.status_code,
                     {
@@ -782,6 +816,92 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                     },
                     allowed_origin=dec.allowed_origin,
                 )
+                return
+
+            if path == "/api/admin/research/status":
+                principal = "HOME_OWNER" if dec.is_owner_verified else (dec.device_id or "ADMIN")
+                try:
+                    res = runtime.research_exports.get_research_status()
+                    runtime.research_exports.record_audit(principal, "GET:/api/admin/research/status", str(res.get("latest_research_date") or "NONE"), "json", "SUCCESS")
+                    self._send_json(200, res, allowed_origin=dec.allowed_origin)
+                except Exception as exc:
+                    runtime.research_exports.record_audit(principal, "GET:/api/admin/research/status", "NONE", "json", "ERROR", type(exc).__name__)
+                    self._send_json(500, {"error": redact_runtime_text(str(exc), environ=runtime.environ)}, allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/admin/research/daily-report":
+                principal = "HOME_OWNER" if dec.is_owner_verified else (dec.device_id or "ADMIN")
+                d_arg = query.get("date", [""])[0]
+                fmt_arg = query.get("format", ["md"])[0]
+                try:
+                    data, ctype, fname = runtime.research_exports.export_daily_report(d_arg, fmt_arg)
+                    runtime.research_exports.record_audit(principal, "GET:/api/admin/research/daily-report", d_arg, fmt_arg, "SUCCESS")
+                    self._send_bytes(200, data, ctype, filename=fname, allowed_origin=dec.allowed_origin)
+                except ValueError as exc:
+                    runtime.research_exports.record_audit(principal, "GET:/api/admin/research/daily-report", d_arg or "INVALID", fmt_arg, "ERROR", "INVALID_ARGUMENT")
+                    self._send_json(400, {"error": str(exc)}, allowed_origin=dec.allowed_origin)
+                except FileNotFoundError as exc:
+                    runtime.research_exports.record_audit(principal, "GET:/api/admin/research/daily-report", d_arg or "MISSING", fmt_arg, "ERROR", "NOT_FOUND")
+                    self._send_json(404, {"error": str(exc)}, allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/admin/research/package":
+                principal = "HOME_OWNER" if dec.is_owner_verified else (dec.device_id or "ADMIN")
+                d_arg = query.get("date", [""])[0]
+                try:
+                    data, ctype, fname = runtime.research_exports.export_research_package(d_arg)
+                    runtime.research_exports.record_audit(principal, "GET:/api/admin/research/package", d_arg, "zip", "SUCCESS")
+                    self._send_bytes(200, data, ctype, filename=fname, allowed_origin=dec.allowed_origin)
+                except ValueError as exc:
+                    runtime.research_exports.record_audit(principal, "GET:/api/admin/research/package", d_arg or "INVALID", "zip", "ERROR", "INVALID_ARGUMENT")
+                    self._send_json(400, {"error": str(exc)}, allowed_origin=dec.allowed_origin)
+                except FileNotFoundError as exc:
+                    runtime.research_exports.record_audit(principal, "GET:/api/admin/research/package", d_arg or "MISSING", "zip", "ERROR", "NOT_FOUND")
+                    self._send_json(404, {"error": str(exc)}, allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/admin/eod/history":
+                principal = "HOME_OWNER" if dec.is_owner_verified else (dec.device_id or "ADMIN")
+                try:
+                    lim = max(1, min(100, int(query.get("limit", ["30"])[0])))
+                    res = runtime.research_exports.get_eod_history(limit=lim)
+                    runtime.research_exports.record_audit(principal, "GET:/api/admin/eod/history", f"last_{lim}", "json", "SUCCESS")
+                    self._send_json(200, res, allowed_origin=dec.allowed_origin)
+                except Exception as exc:
+                    runtime.research_exports.record_audit(principal, "GET:/api/admin/eod/history", "N/A", "json", "ERROR", type(exc).__name__)
+                    self._send_json(400, {"error": str(exc)}, allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/admin/eod/file":
+                principal = "HOME_OWNER" if dec.is_owner_verified else (dec.device_id or "ADMIN")
+                d_arg = query.get("date", [""])[0]
+                kind_arg = query.get("kind", [""])[0]
+                try:
+                    data, ctype, fname = runtime.research_exports.export_eod_file(d_arg, kind_arg)
+                    runtime.research_exports.record_audit(principal, "GET:/api/admin/eod/file", d_arg, kind_arg, "SUCCESS")
+                    self._send_bytes(200, data, ctype, filename=fname, allowed_origin=dec.allowed_origin)
+                except ValueError as exc:
+                    runtime.research_exports.record_audit(principal, "GET:/api/admin/eod/file", d_arg or "INVALID", kind_arg or "INVALID", "ERROR", "INVALID_ARGUMENT")
+                    self._send_json(400, {"error": str(exc)}, allowed_origin=dec.allowed_origin)
+                except FileNotFoundError as exc:
+                    runtime.research_exports.record_audit(principal, "GET:/api/admin/eod/file", d_arg or "MISSING", kind_arg or "MISSING", "ERROR", "NOT_FOUND")
+                    self._send_json(404, {"error": str(exc)}, allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/admin/eod/package":
+                principal = "HOME_OWNER" if dec.is_owner_verified else (dec.device_id or "ADMIN")
+                d_arg = query.get("date", [""])[0]
+                inc = query.get("include_reports", ["0"])[0] in ("1", "true", "True")
+                try:
+                    data, ctype, fname = runtime.research_exports.export_eod_package(d_arg, include_reports=inc)
+                    runtime.research_exports.record_audit(principal, "GET:/api/admin/eod/package", d_arg, f"zip_reports_{int(inc)}", "SUCCESS")
+                    self._send_bytes(200, data, ctype, filename=fname, allowed_origin=dec.allowed_origin)
+                except ValueError as exc:
+                    runtime.research_exports.record_audit(principal, "GET:/api/admin/eod/package", d_arg or "INVALID", "zip", "ERROR", "INVALID_ARGUMENT")
+                    self._send_json(400, {"error": str(exc)}, allowed_origin=dec.allowed_origin)
+                except FileNotFoundError as exc:
+                    runtime.research_exports.record_audit(principal, "GET:/api/admin/eod/package", d_arg or "MISSING", "zip", "ERROR", "NOT_FOUND")
+                    self._send_json(404, {"error": str(exc)}, allowed_origin=dec.allowed_origin)
                 return
 
             self._send_json(404, {"error": "Endpoint not found"}, allowed_origin=dec.allowed_origin)
@@ -1100,6 +1220,26 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                         {"error": redact_runtime_text(str(exc), environ=runtime.environ)},
                         allowed_origin=decision.allowed_origin,
                     )
+                return
+
+            if path == "/api/admin/research/shareable-report":
+                principal = "HOME_OWNER" if decision.is_owner_verified else (decision.device_id or "ADMIN")
+                q_params = parse_qs(parsed.query)
+                d_arg = str(q_params.get("date", [payload.get("date", "")])[0])
+                mode = str(q_params.get("mode", [payload.get("mode", "pdf")])[0]).lower()
+                try:
+                    pdf_bytes, ctype, fname, copy_text = runtime.research_exports.export_shareable_report(d_arg)
+                    runtime.research_exports.record_audit(principal, "POST:/api/admin/research/shareable-report", d_arg, mode, "SUCCESS")
+                    if mode == "copy":
+                        self._send_json(200, {"date": d_arg, "filename": fname, "copyable_text": copy_text}, allowed_origin=decision.allowed_origin)
+                    else:
+                        self._send_bytes(200, pdf_bytes, ctype, filename=fname, allowed_origin=decision.allowed_origin)
+                except ValueError as exc:
+                    runtime.research_exports.record_audit(principal, "POST:/api/admin/research/shareable-report", d_arg or "INVALID", mode, "ERROR", "INVALID_ARGUMENT")
+                    self._send_json(400, {"error": str(exc)}, allowed_origin=decision.allowed_origin)
+                except FileNotFoundError as exc:
+                    runtime.research_exports.record_audit(principal, "POST:/api/admin/research/shareable-report", d_arg or "MISSING", mode, "ERROR", "NOT_FOUND")
+                    self._send_json(404, {"error": str(exc)}, allowed_origin=decision.allowed_origin)
                 return
 
             if path == "/api/verify-tip":

@@ -1291,6 +1291,14 @@
       </div>
 
       <div class="flex items-center gap-3">
+        <!-- Active Session Identity Indicator -->
+        <div id="adminSessionIdentityPill"
+          class="sub-card-theme border border-theme text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-2"
+          title="Current TradeLens access identity (separate from Angel One broker auth)">
+          <span id="adminSessionIdentityDot" class="inline-block w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="adminSessionIdentityText" class="text-theme-primary">Checking Session...</span>
+        </div>
+
         <!-- Office Remote Session Auth Trigger -->
         <button type="button" data-action="open-remote-auth" id="remoteAuthBtn"
           class="sub-card-theme border border-theme text-theme-primary hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-2 transition"
@@ -1496,6 +1504,162 @@
 
     <!-- TAB 0: NIFTY Historical Research Workbench -->
     <section id="panel-research" class="space-y-6">
+      <!-- Shown ONLY when backend returns 401 OWNER_AUTH_REQUIRED on loopback -->
+      <div id="adminOwnerUnlockBar" class="card-theme border rounded-xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3 hidden">
+        <div class="text-xs text-theme-secondary flex items-center gap-2">
+          <i class="fa-solid fa-lock text-amber-400"></i>
+          <span>Admin Research &amp; EOD Exports require Owner authentication on this host.</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="adminOwnerSecretInput" type="password" placeholder="Owner Secret (in-memory only)" autocomplete="off"
+            class="sub-card-theme border border-theme rounded-lg px-2.5 py-1.5 text-xs text-theme-primary w-56" />
+          <button type="button" id="btnAdminOwnerUnlock" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">
+            Unlock Admin Exports
+          </button>
+          <span id="adminOwnerUnlockErr" class="text-xs text-rose-400"></span>
+        </div>
+      </div>
+
+      <!-- Admin-Only Research & NSE EOD Export Center (Shown only when backend confirms Admin authorization) -->
+      <div id="adminResearchExportsPanel" class="card-theme border rounded-xl p-5 shadow-sm space-y-4 hidden">
+        <div class="flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base font-bold text-theme-primary flex items-center gap-2">
+                Admin Research &amp; EOD Exports
+              </h2>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                Audited · Read-Only
+              </span>
+            </div>
+            <p class="text-xs text-theme-secondary mt-1">
+              Prospective daily paper reports, research packages, shareable PDFs, and verified NSE EOD archives.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <label for="adminExportDateInput" class="text-xs text-theme-secondary">Session Date:</label>
+            <input type="date" id="adminExportDateInput" required
+              class="sub-card-theme border border-theme rounded-lg px-2.5 py-1.5 text-xs text-theme-primary font-mono" />
+            <button type="button" id="adminFilterDateBtn" class="px-2.5 py-1.5 rounded-lg border border-theme sub-card-theme text-xs text-theme-primary hover:opacity-80">
+              Filter EOD
+            </button>
+            <button type="button" id="adminShowAllEodBtn" class="px-2.5 py-1.5 rounded-lg border border-theme sub-card-theme text-xs text-theme-secondary hover:opacity-80">
+              Recent
+            </button>
+            <button type="button" id="adminRefreshExportsBtn" class="px-2.5 py-1.5 rounded-lg border border-theme sub-card-theme text-xs text-theme-primary hover:opacity-80">
+              Refresh
+            </button>
+            <button type="button" id="btnToggleAdminPanel" class="px-2.5 py-1.5 rounded-lg border border-theme sub-card-theme text-xs text-theme-secondary hover:text-theme-primary">
+              Collapse
+            </button>
+          </div>
+        </div>
+
+        <div id="adminResearchExportsBody" class="space-y-4">
+
+        <!-- Status Indicators (Single clean 5-column responsive row) -->
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.75rem;" class="text-xs">
+          <div class="sub-card-theme border border-theme rounded-lg p-3">
+            <div class="text-theme-secondary">Latest EOD Through</div>
+            <div id="adminEodThroughDate" class="font-mono font-bold text-theme-primary mt-1">--</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-3">
+            <div class="text-theme-secondary">EOD Validation</div>
+            <div id="adminEodStatusBadge" class="font-mono font-bold mt-1">--</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-3">
+            <div class="text-theme-secondary">Analysis Status</div>
+            <div id="adminAnalysisStatusBadge" class="font-mono font-bold mt-1">--</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-3">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-theme-secondary">Frozen Strategy Hash</span>
+              <button type="button" id="btnCopyStrategyHash" title="Copy full SHA-256 hash" class="text-[11px] text-emerald-400 hover:opacity-80 font-semibold">
+                Copy
+              </button>
+            </div>
+            <div id="adminStrategyHash" class="font-mono text-[11px] text-theme-primary mt-1 truncate">--</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-3">
+            <div class="text-theme-secondary">Unresolved CA Positions</div>
+            <div id="adminUnresolvedCaCount" class="font-mono font-bold text-theme-primary mt-1">--</div>
+          </div>
+        </div>
+
+        <!-- Group 1: Research Report Export CTAs -->
+        <div class="sub-card-theme border border-theme rounded-lg p-3 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-theme-secondary">
+              1. Prospective Research &amp; Shareable Reports (Selected Date)
+            </span>
+            <span id="adminExportFeedback" class="text-xs text-theme-secondary"></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btnPreviewReport" class="px-3 py-1.5 rounded-lg border border-theme card-theme text-theme-primary text-xs font-semibold flex items-center gap-1.5 hover:opacity-80">
+              <i class="fa-solid fa-eye text-emerald-500"></i> Preview Report
+            </button>
+            <button type="button" id="btnDlDailyMd" class="px-3 py-1.5 rounded-lg border border-theme card-theme text-theme-primary text-xs font-semibold flex items-center gap-1.5 hover:opacity-80">
+              <i class="fa-solid fa-download text-emerald-500"></i> Download .md
+            </button>
+            <button type="button" id="btnDlDailyPdf" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5">
+              <i class="fa-solid fa-file-pdf"></i> Download .pdf
+            </button>
+            <button type="button" id="btnDlResearchPkg" class="px-3 py-1.5 rounded-lg border border-theme card-theme text-theme-primary text-xs font-semibold flex items-center gap-1.5 hover:opacity-80">
+              <i class="fa-solid fa-file-zipper text-amber-500"></i> Download Package (.zip)
+            </button>
+            <button type="button" id="btnDlShareablePdf" class="px-3 py-1.5 rounded-lg border border-theme card-theme text-theme-primary text-xs font-semibold flex items-center gap-1.5 hover:opacity-80">
+              <i class="fa-solid fa-share-nodes text-emerald-500"></i> Download Shareable (.pdf)
+            </button>
+            <button type="button" id="btnCopyReportText" class="px-3 py-1.5 rounded-lg border border-theme card-theme text-theme-primary text-xs font-semibold flex items-center gap-1.5 hover:opacity-80">
+              <i class="fa-solid fa-copy"></i> Copy Text
+            </button>
+          </div>
+          <div id="adminReportPreviewBox" class="hidden border border-theme rounded-lg card-theme p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span id="adminReportPreviewTitle" class="text-[11px] font-semibold text-emerald-400">Report Preview</span>
+              <button type="button" id="btnCloseReportPreview" class="text-xs text-theme-secondary hover:text-theme-primary">Close</button>
+            </div>
+            <pre id="adminReportPreviewContent" class="text-[11px] font-mono text-theme-primary whitespace-pre-wrap overflow-y-auto" style="max-height:220px;"></pre>
+          </div>
+        </div>
+
+        <!-- Group 2: Date-Wise NSE EOD Archive -->
+        <div class="sub-card-theme border border-theme rounded-lg p-3 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-theme-secondary">
+              2. Official NSE EOD Archive &amp; Packages
+            </span>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="btnDlDailyEodZip" class="px-2.5 py-1 rounded-lg border border-theme card-theme text-theme-primary text-xs font-semibold flex items-center gap-1.5 hover:opacity-80">
+                <i class="fa-solid fa-download text-emerald-500"></i> Selected EOD (.zip)
+              </button>
+              <button type="button" id="btnDlCompleteAllZip" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5">
+                <i class="fa-solid fa-box-archive"></i> Selected EOD + Research (.zip)
+              </button>
+            </div>
+          </div>
+          <div class="overflow-x-auto border border-theme rounded-lg card-theme">
+          <table class="w-full text-left text-xs">
+            <thead class="sub-card-theme text-theme-secondary border-b border-theme">
+              <tr>
+                <th class="px-3 py-2">Session Date</th>
+                <th class="px-3 py-2">Index CSV</th>
+                <th class="px-3 py-2">CM BhavCopy</th>
+                <th class="px-3 py-2">F&amp;O BhavCopy</th>
+                <th class="px-3 py-2">Normalized</th>
+                <th class="px-3 py-2">Validation</th>
+                <th class="px-3 py-2">Download Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adminEodHistoryBody" class="divide-y divide-theme">
+              <tr><td colspan="7" class="px-3 py-3 text-theme-secondary">Loading EOD archive...</td></tr>
+            </tbody>
+          </table>
+          </div>
+        </div>
+        </div>
+      </div>
+
       <!-- Session Selection & Control Header -->
       <div class="card-theme border rounded-xl p-5 shadow-sm space-y-4">
         <div class="flex flex-wrap justify-between items-center gap-3">
@@ -6512,9 +6676,284 @@
       }
     });
 
+    // Admin Research & EOD Export Center (strictly backend-authorized)
+    let adminOwnerSecretMem = '';
+    let adminEodSessionsCache = [];
+    let adminFullStrategyHash = '';
+
+    function getValidatedAdminDate() {
+      const inp = document.getElementById('adminExportDateInput');
+      if (!inp) return null;
+      const val = (inp.value || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+        setAdminFeedback('Please select a valid session date (YYYY-MM-DD).', true);
+        inp.focus();
+        return null;
+      }
+      if ((inp.min && val < inp.min) || (inp.max && val > inp.max)) {
+        setAdminFeedback(`Date must be between ${inp.min} and ${inp.max}.`, true);
+        inp.focus();
+        return null;
+      }
+      return val;
+    }
+
+    function renderAdminEodRows(sessions) {
+      const tbody = document.getElementById('adminEodHistoryBody');
+      if (!tbody) return;
+      if (!sessions.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="px-3 py-3 text-amber-400">No verified EOD archive found for the selected date (weekend or exchange holiday).</td></tr>';
+        return;
+      }
+      const badge = (ok) => ok
+        ? '<span class="text-emerald-400 font-semibold">OK</span>'
+        : '<span class="text-amber-400">N/A</span>';
+      tbody.innerHTML = sessions.map((s) => {
+        const a = s.artifacts || {};
+        const d = escapeHtml(s.date);
+        return `<tr class="hover:bg-slate-800/30">
+          <td class="px-3 py-2 font-mono">${d}</td>
+          <td class="px-3 py-2">${badge(a.index_csv?.available)}</td>
+          <td class="px-3 py-2">${badge(a.cm_zip?.available)}</td>
+          <td class="px-3 py-2">${badge(a.fo_zip?.available)}</td>
+          <td class="px-3 py-2">${badge(a.norm_index?.available && a.norm_cm_isin?.available)}</td>
+          <td class="px-3 py-2 font-mono text-[11px]">${escapeHtml(s.validation_status)}</td>
+          <td class="px-3 py-2 flex flex-wrap gap-1.5">
+            <button type="button" data-eod-dl="/api/admin/eod/file?date=${d}&kind=index_csv" class="px-2 py-0.5 rounded border border-theme sub-card-theme hover:opacity-80">Idx</button>
+            <button type="button" data-eod-dl="/api/admin/eod/file?date=${d}&kind=cm_zip" class="px-2 py-0.5 rounded border border-theme sub-card-theme hover:opacity-80">CM</button>
+            <button type="button" data-eod-dl="/api/admin/eod/file?date=${d}&kind=fo_zip" class="px-2 py-0.5 rounded border border-theme sub-card-theme hover:opacity-80">F&amp;O</button>
+            <button type="button" data-eod-dl="/api/admin/eod/package?date=${d}&include_reports=0" class="px-2 py-0.5 rounded bg-slate-700 text-white hover:bg-slate-600">EOD ZIP</button>
+            <button type="button" data-eod-dl="/api/admin/eod/package?date=${d}&include_reports=1" class="px-2 py-0.5 rounded bg-emerald-700 text-white hover:bg-emerald-600">All ZIP</button>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    function setAdminFeedback(msg, isError = false) {
+      const el = document.getElementById('adminExportFeedback');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = isError ? 'text-xs text-rose-400 ml-2' : 'text-xs text-emerald-400 ml-2';
+    }
+
+    async function apiAdminFetch(path, options = {}) {
+      const headers = new Headers(options.headers || {});
+      if (adminOwnerSecretMem) {
+        headers.set('X-TradeLens-Owner-Secret', adminOwnerSecretMem);
+      }
+      return apiFetch(path, { ...options, headers });
+    }
+
+    async function triggerAdminDownload(path, method = 'GET') {
+      setAdminFeedback('Preparing download...');
+      try {
+        const res = await apiAdminFetch(path, { method, body: method === 'POST' ? '{}' : undefined });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          setAdminFeedback(err.error || `Request failed (${res.status})`, true);
+          return;
+        }
+        const blob = await res.blob();
+        const cd = res.headers.get('Content-Disposition') || '';
+        const match = cd.match(/filename="([^"]+)"/);
+        const fname = match ? match[1] : 'tradelens_export';
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fname;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        setAdminFeedback(`Downloaded ${fname}`);
+      } catch (e) {
+        setAdminFeedback(e.message || 'Download error', true);
+      }
+    }
+
+    async function copyShareableReport(dateStr) {
+      setAdminFeedback('Preparing report text...');
+      try {
+        const res = await apiAdminFetch(`/api/admin/research/shareable-report?date=${encodeURIComponent(dateStr)}&mode=copy`, {
+          method: 'POST',
+          body: '{}',
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          setAdminFeedback(err.error || `Copy failed (${res.status})`, true);
+          return;
+        }
+        const data = await res.json();
+        await navigator.clipboard.writeText(data.copyable_text || '');
+        setAdminFeedback(`Copied shareable report for ${dateStr}`);
+      } catch (e) {
+        setAdminFeedback(e.message || 'Clipboard error', true);
+      }
+    }
+
+    function updateSessionIdentityUI(mode, text) {
+      const dot = document.getElementById('adminSessionIdentityDot');
+      const label = document.getElementById('adminSessionIdentityText');
+      if (!dot || !label) return;
+      label.textContent = text;
+      if (mode === 'admin') {
+        dot.className = 'inline-block w-2 h-2 rounded-full bg-emerald-400';
+      } else {
+        dot.className = 'inline-block w-2 h-2 rounded-full bg-amber-400';
+      }
+    }
+
+    async function loadAdminResearchPanel() {
+      const panel = document.getElementById('adminResearchExportsPanel');
+      const unlockBar = document.getElementById('adminOwnerUnlockBar');
+      const unlockErr = document.getElementById('adminOwnerUnlockErr');
+      if (!panel) return;
+      try {
+        const res = await apiAdminFetch('/api/admin/research/status');
+        if (res.status === 401) {
+          panel.classList.add('hidden');
+          if (unlockBar) unlockBar.classList.remove('hidden');
+          if (unlockErr && adminOwnerSecretMem) unlockErr.textContent = 'Invalid Owner Secret';
+          updateSessionIdentityUI('locked', 'Owner Auth Required');
+          return;
+        }
+        if (res.status === 403 || !res.ok) {
+          panel.classList.add('hidden');
+          if (unlockBar) unlockBar.classList.add('hidden');
+          updateSessionIdentityUI('remote', res.status === 403 ? 'Remote / Read-Only (No Admin)' : 'Session Restricted');
+          return;
+        }
+        updateSessionIdentityUI('admin', 'Local Owner / Admin (Loopback)');
+        if (unlockBar) unlockBar.classList.add('hidden');
+        if (unlockErr) unlockErr.textContent = '';
+        const st = await res.json();
+        panel.classList.remove('hidden');
+
+        document.getElementById('adminEodThroughDate').textContent = st.latest_eod_date || 'UNAVAILABLE';
+        const eodBadge = document.getElementById('adminEodStatusBadge');
+        eodBadge.textContent = st.eod_status;
+        eodBadge.className = st.eod_status === 'EOD_VALIDATED'
+          ? 'font-mono font-bold mt-1 text-emerald-400'
+          : 'font-mono font-bold mt-1 text-amber-400';
+
+        const anaBadge = document.getElementById('adminAnalysisStatusBadge');
+        anaBadge.textContent = st.analysis_status;
+        anaBadge.className = st.analysis_status === 'ANALYSIS_GENERATED'
+          ? 'font-mono font-bold mt-1 text-emerald-400'
+          : 'font-mono font-bold mt-1 text-amber-400';
+
+        adminFullStrategyHash = st.strategy_hash || '';
+        const hashEl = document.getElementById('adminStrategyHash');
+        if (hashEl) {
+          hashEl.textContent = adminFullStrategyHash ? adminFullStrategyHash.slice(0, 16) + '...' : 'UNAVAILABLE';
+          hashEl.title = adminFullStrategyHash || 'UNAVAILABLE';
+        }
+        document.getElementById('adminUnresolvedCaCount').textContent = String(st.unresolved_ca_positions ?? 0);
+
+        const dateInp = document.getElementById('adminExportDateInput');
+        if (dateInp) {
+          if (st.earliest_eod_date) dateInp.min = st.earliest_eod_date;
+          if (st.latest_eod_date) dateInp.max = st.latest_eod_date;
+          if (!dateInp.value) {
+            dateInp.value = (st.available_report_dates && st.available_report_dates[0]) || st.latest_eod_date || '';
+          }
+        }
+
+        const histRes = await apiAdminFetch('/api/admin/eod/history?limit=100');
+        if (histRes.ok) {
+          const hist = await histRes.json();
+          adminEodSessionsCache = hist.sessions || [];
+          renderAdminEodRows(adminEodSessionsCache.slice(0, 5));
+        }
+      } catch (_err) {
+        panel.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('btnAdminOwnerUnlock')?.addEventListener('click', () => {
+      const inp = document.getElementById('adminOwnerSecretInput');
+      adminOwnerSecretMem = inp ? inp.value : '';
+      if (inp) inp.value = '';
+      loadAdminResearchPanel();
+    });
+    document.getElementById('btnCopyStrategyHash')?.addEventListener('click', async () => {
+      if (!adminFullStrategyHash) return;
+      await navigator.clipboard.writeText(adminFullStrategyHash);
+      setAdminFeedback('Copied full 64-char Strategy SHA-256 hash');
+    });
+    document.getElementById('btnCloseReportPreview')?.addEventListener('click', () => {
+      document.getElementById('adminReportPreviewBox')?.classList.add('hidden');
+    });
+    document.getElementById('btnPreviewReport')?.addEventListener('click', async () => {
+      const d = getValidatedAdminDate();
+      if (!d) return;
+      setAdminFeedback(`Loading preview for ${d}...`);
+      const res = await apiAdminFetch(`/api/admin/research/shareable-report?date=${encodeURIComponent(d)}&mode=copy`, { method: 'POST', body: '{}' });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setAdminFeedback(err.error || `Preview unavailable (${res.status})`, true);
+        return;
+      }
+      const data = await res.json();
+      document.getElementById('adminReportPreviewTitle').textContent = `Report Preview — ${d}`;
+      document.getElementById('adminReportPreviewContent').textContent = data.copyable_text || '';
+      document.getElementById('adminReportPreviewBox')?.classList.remove('hidden');
+      setAdminFeedback(`Previewing ${d}`);
+    });
+    document.getElementById('btnToggleAdminPanel')?.addEventListener('click', (evt) => {
+      const body = document.getElementById('adminResearchExportsBody');
+      if (!body) return;
+      const isHidden = body.classList.toggle('hidden');
+      evt.currentTarget.textContent = isHidden ? 'Expand' : 'Collapse';
+    });
+    document.getElementById('adminRefreshExportsBtn')?.addEventListener('click', loadAdminResearchPanel);
+    document.getElementById('adminFilterDateBtn')?.addEventListener('click', () => {
+      const d = getValidatedAdminDate();
+      if (!d) return;
+      renderAdminEodRows(adminEodSessionsCache.filter((s) => s.date === d));
+      setAdminFeedback(`Filtered EOD table to ${d}`);
+    });
+    document.getElementById('adminShowAllEodBtn')?.addEventListener('click', () => {
+      renderAdminEodRows(adminEodSessionsCache.slice(0, 5));
+      setAdminFeedback('Showing latest 5 verified sessions');
+    });
+    document.getElementById('btnDlDailyMd')?.addEventListener('click', () => {
+      const d = getValidatedAdminDate();
+      if (d) triggerAdminDownload(`/api/admin/research/daily-report?date=${encodeURIComponent(d)}&format=md`);
+    });
+    document.getElementById('btnDlDailyPdf')?.addEventListener('click', () => {
+      const d = getValidatedAdminDate();
+      if (d) triggerAdminDownload(`/api/admin/research/daily-report?date=${encodeURIComponent(d)}&format=pdf`);
+    });
+    document.getElementById('btnDlResearchPkg')?.addEventListener('click', () => {
+      const d = getValidatedAdminDate();
+      if (d) triggerAdminDownload(`/api/admin/research/package?date=${encodeURIComponent(d)}`);
+    });
+    document.getElementById('btnDlShareablePdf')?.addEventListener('click', () => {
+      const d = getValidatedAdminDate();
+      if (d) triggerAdminDownload(`/api/admin/research/shareable-report?date=${encodeURIComponent(d)}`, 'POST');
+    });
+    document.getElementById('btnCopyReportText')?.addEventListener('click', () => {
+      const d = getValidatedAdminDate();
+      if (d) copyShareableReport(d);
+    });
+    document.getElementById('btnDlDailyEodZip')?.addEventListener('click', () => {
+      const d = getValidatedAdminDate();
+      if (d) triggerAdminDownload(`/api/admin/eod/package?date=${encodeURIComponent(d)}&include_reports=0`);
+    });
+    document.getElementById('btnDlCompleteAllZip')?.addEventListener('click', () => {
+      const d = getValidatedAdminDate();
+      if (d) triggerAdminDownload(`/api/admin/eod/package?date=${encodeURIComponent(d)}&include_reports=1`);
+    });
+    document.getElementById('adminEodHistoryBody')?.addEventListener('click', (evt) => {
+      const btn = evt.target?.closest('[data-eod-dl]');
+      if (btn) triggerAdminDownload(btn.getAttribute('data-eod-dl'));
+    });
+
     // Initialize and auto-refresh every 5 seconds
     refreshScan();
     loadHistoricalSessions();
+    loadAdminResearchPanel();
     setInterval(refreshScan, 5000);
   </script>
 </body>

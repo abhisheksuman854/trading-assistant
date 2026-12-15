@@ -35,4 +35,8 @@ remote_auth.json.*
 secrets.json
 credentials.json
 
+# Archived intermediate daily research reports & local audit scratch (kept locally, excluded from Git)
+reports/archive/daily_research/
+scratch/daily_research/independent_audit_502/
+
 

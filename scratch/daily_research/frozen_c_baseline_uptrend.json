@@ -1,0 +1,53 @@
+{
+  "strategy_id": "C_Baseline_Uptrend",
+  "version": "1.0.0-frozen",
+  "status": "FROZEN_RESEARCH_CANDIDATE_NOT_FOR_PRODUCTION",
+  "frozen_at": "2026-12-15T13:50:00+05:30",
+  "universe": {
+    "series": "EQ",
+    "identity": "ISIN",
+    "lookback_sessions": 20,
+    "min_valid_sessions_in_lookback": 18,
+    "require_trade_on_signal_date": true,
+    "rank_by": "trailing_20d_avg_turnover_desc",
+    "tie_breaker": "symbol_asc",
+    "top_n": 100
+  },
+  "corporate_action_policy": {
+    "overnight_discontinuity_threshold_pct": 35.0,
+    "exclude_window_before_sessions": 20,
+    "exclude_window_after_sessions": 10
+  },
+  "signal": {
+    "type": "20_session_high_breakout",
+    "breakout_lookback": 20,
+    "condition": "close[t] > max(high[t-20:t])",
+    "candle_quality_filter": false,
+    "volume_filter": false
+  },
+  "regime_gate": {
+    "index": "Nifty 50",
+    "required_regime": "UPTREND",
+    "pivot_confirmation_k": 2,
+    "hysteresis_pct": 0.1,
+    "transition_window_bars": 2
+  },
+  "execution_and_risk": {
+    "entry": "next_session_open",
+    "atr_period": 14,
+    "atr_method": "SMA",
+    "stop_loss": "entry - 1.0 * ATR(14)[t]",
+    "target": "entry + 2.0 * ATR(14)[t]",
+    "max_holding_sessions": 10,
+    "gap_through_stop": "exit_at_open",
+    "gap_through_target": "exit_at_open",
+    "same_bar_ambiguity": "stop_first",
+    "cost_bps_scenarios": [10, 20, 30, 50]
+  },
+  "portfolio": {
+    "initial_capital_inr": 1000000.0,
+    "max_concurrent_positions": 10,
+    "target_allocation_pct": 10.0,
+    "leverage_allowed": false
+  }
+}

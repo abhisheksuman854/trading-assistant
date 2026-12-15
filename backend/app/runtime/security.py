@@ -87,6 +87,13 @@ HOME_OWNER_ONLY_ENDPOINTS: Set[str] = {
     "/api/ledger/clear",
     "/api/ledger/import-chat",
     "/api/ledger/settings",
+    "/api/admin/research/status",
+    "/api/admin/research/daily-report",
+    "/api/admin/research/package",
+    "/api/admin/research/shareable-report",
+    "/api/admin/eod/history",
+    "/api/admin/eod/file",
+    "/api/admin/eod/package",
 }
 
 ORDER_EXECUTION_BLOCKED_PREFIXES: Tuple[str, ...] = (
