@@ -94,6 +94,8 @@ HOME_OWNER_ONLY_ENDPOINTS: Set[str] = {
     "/api/admin/eod/history",
     "/api/admin/eod/file",
     "/api/admin/eod/package",
+    "/api/admin/eod/acquire",
+    "/api/admin/eod/import",
 }
 
 ORDER_EXECUTION_BLOCKED_PREFIXES: Tuple[str, ...] = (

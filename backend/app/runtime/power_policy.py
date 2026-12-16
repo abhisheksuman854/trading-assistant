@@ -216,6 +216,10 @@ class PowerAndSleepMonitor:
             warnings.append(
                 f"Home Mac running on Battery Power ({pct if pct is not None else '?'}%): remote continuity at risk if battery drains or lid closes."
             )
+            if pct is not None and pct <= 20:
+                warnings.append(
+                    f"LOW_BATTERY_WARNING: Battery level is low ({pct}%); connect AC power to avoid unexpected shutdown."
+                )
 
         return HostPowerSnapshot(
             hardware_model=model,

@@ -63,6 +63,53 @@ done
 wait "$SUP_PID"
 """
 
+[tasks.tradelens-setup]
+description = "[Setup] Verify Python 3.12 venv, .env 0600 permissions, persistent runtime/research directories, and core imports"
+run = """
+set -euo pipefail
+if [ ! -x backend/.venv/bin/python3.12 ]; then
+  if command -v python3.12 >/dev/null 2>&1; then
+    python3.12 -m venv backend/.venv
+  else
+    echo "ERROR: python3.12 not found in PATH." >&2
+    exit 1
+  fi
+fi
+mkdir -p runtime_state/chart_candles "$HOME/Library/Application Support/TradeLens AI/research"
+if [ -f .env ]; then
+  chmod 600 .env
+else
+  echo "WARNING: .env not found in repo root; broker auth will require Angel One env configuration." >&2
+fi
+backend/.venv/bin/python3.12 -c "import backend.app.main, app.data.angel_one_ws, app.data.chart_ohlcv_service; print('TradeLens setup OK')"
+"""
+
+[tasks.tradelens-full-start]
+description = "[One-Command Setup + Start] Run setup checks, recycle any stale supervisor, start loopback services, explicitly authenticate Angel One, and open http://127.0.0.1:8080"
+depends = ["tradelens-setup"]
+run = """
+backend/.venv/bin/python3.12 -m backend.app.runtime.cli stop >/dev/null 2>&1 || true
+backend/.venv/bin/python3.12 -m backend.app.runtime.cli supervise --bind-host 127.0.0.1 --backend-port 8000 --frontend-port 8080 &
+SUP_PID=$!
+cleanup() { backend/.venv/bin/python3.12 -m backend.app.runtime.cli stop >/dev/null 2>&1 || kill -INT "$SUP_PID" 2>/dev/null || true; }
+trap cleanup INT TERM
+READY=0
+for _ in $(seq 1 40); do
+  if backend/.venv/bin/python3.12 -m backend.app.runtime.cli health-check --bind-host 127.0.0.1 --backend-port 8000 --frontend-port 8080 >/dev/null 2>&1; then
+    READY=1
+    break
+  fi
+  sleep 0.5
+done
+if [ "$READY" -eq 1 ]; then
+  curl -sS --max-time 30 -X POST http://127.0.0.1:8000/api/broker/authenticate -H "Content-Type: application/json" -d '{}' >/dev/null || true
+  open http://127.0.0.1:8080
+else
+  echo "WARNING: Health check timed out; inspect runtime_state/supervisor.log" >&2
+fi
+wait "$SUP_PID"
+"""
+
 [tasks.tradelens-health]
 description = "[Health Check] Probe local backend (/api/health) and frontend (/frontend-health) listeners"
 run = "python3.12 -m backend.app.runtime.cli health-check --bind-host 127.0.0.1 --backend-port 8000 --frontend-port 8080"

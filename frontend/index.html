@@ -1233,6 +1233,11 @@
       display: inline-block;
       transition: transform 0.15s ease;
     }
+
+    #wsFeedTelemetryPanel>div {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
   </style>
 </head>
 
@@ -1386,7 +1391,7 @@
   <main class="max-w-7xl mx-auto px-4 py-6">
     <!-- ENGINE HEALTH & FAILURE DIAGNOSTIC BANNER -->
     <div id="engineStatusBanner"
-      class="mb-4 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300 text-xs flex flex-wrap items-center justify-between gap-2">
+      class="mb-2 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300 text-xs flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2">
         <i class="fa-solid fa-circle-info"></i>
         <span id="engineStatusBannerText">Checking Home Mac engine status, broker auth, and market data
@@ -1394,6 +1399,24 @@
       </div>
       <span id="engineStatusCode"
         class="font-mono text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-slate-900/20">INITIALIZING</span>
+    </div>
+
+    <!-- WEBSOCKET V2 FEED TELEMETRY BAR -->
+    <div id="wsFeedTelemetryPanel"
+      class="mb-4 card-theme border rounded-xl px-4 py-3 text-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div><div class="text-theme-secondary text-[10px] uppercase">Broker Auth</div><div id="telBrokerAuth" class="font-mono font-semibold">--</div></div>
+      <div><div class="text-theme-secondary text-[10px] uppercase">WebSocket V2</div><div id="telWsTransport" class="font-mono font-semibold">--</div></div>
+      <div><div class="text-theme-secondary text-[10px] uppercase">Subscriptions</div><div id="telWsSubs" class="font-mono font-semibold">--</div></div>
+      <div><div class="text-theme-secondary text-[10px] uppercase">Delivery</div><div id="telDelivery" class="font-mono font-semibold">--</div></div>
+      <div><div class="text-theme-secondary text-[10px] uppercase">Freshness / Age</div><div id="telFreshnessAge" class="font-mono font-semibold">--</div></div>
+      <div><div class="text-theme-secondary text-[10px] uppercase">Exchange Time</div><div id="telExchTime" class="font-mono font-semibold">--</div></div>
+      <div><div class="text-theme-secondary text-[10px] uppercase">Last Packet Time</div><div id="telReceiptTime" class="font-mono font-semibold">--</div></div>
+      <div><div class="text-theme-secondary text-[10px] uppercase">Session Window</div><div id="telSessionWindow" class="font-mono font-semibold">--</div></div>
+      <div><div class="text-theme-secondary text-[10px] uppercase">Reconnects / Errors</div><div id="telReconnectDiag" class="font-mono font-semibold">--</div></div>
+      <div class="col-span-full"><div class="text-theme-secondary text-[10px] uppercase">Universe / Gaps</div><div id="telUniverseDiag" class="font-mono font-semibold">--</div></div>
+      <div id="telLimitationRow" class="col-span-full text-amber-500 font-medium hidden">
+        <span id="telExchLimitation"></span>
+      </div>
     </div>
 
     <!-- Top Metric Overview Cards -->
@@ -1454,6 +1477,11 @@
         data-tab="research" id="tab-research"
         class="pb-3 text-emerald-600 dark:text-emerald-400 tab-active flex items-center gap-2 shrink-0">
         <i class="fa-solid fa-chart-line"></i> NIFTY Historical Research
+      </button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="panel-charts" data-action="switch-tab"
+        data-tab="charts" id="tab-charts"
+        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
+        <i class="fa-solid fa-chart-column"></i> Chart Study
       </button>
       <button type="button" role="tab" aria-selected="false" aria-controls="panel-shortlist" data-action="switch-tab"
         data-tab="shortlist" id="tab-shortlist"
@@ -1630,6 +1658,12 @@
               2. Official NSE EOD Archive &amp; Packages
             </span>
             <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="btnAcquireEodDate" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5">
+                <i class="fa-solid fa-cloud-arrow-down"></i> Fetch NSE EOD (Selected Date)
+              </button>
+              <button type="button" id="btnToggleImportArchive" class="px-2.5 py-1 rounded-lg border border-theme card-theme text-theme-primary text-xs font-semibold flex items-center gap-1.5 hover:opacity-80">
+                <i class="fa-solid fa-folder-open text-amber-400"></i> Import Local Archive
+              </button>
               <button type="button" id="btnDlDailyEodZip" class="px-2.5 py-1 rounded-lg border border-theme card-theme text-theme-primary text-xs font-semibold flex items-center gap-1.5 hover:opacity-80">
                 <i class="fa-solid fa-download text-emerald-500"></i> Selected EOD (.zip)
               </button>
@@ -1637,6 +1671,14 @@
                 <i class="fa-solid fa-box-archive"></i> Selected EOD + Research (.zip)
               </button>
             </div>
+          </div>
+          <div id="adminImportBox" class="hidden border border-theme rounded-lg card-theme p-3 flex flex-wrap items-center gap-2 text-xs">
+            <label for="adminImportPathInput" class="text-theme-secondary font-medium">Archive Folder:</label>
+            <input type="text" id="adminImportPathInput" placeholder="/tmp/tradelens_public_data/daily_research or ~/Downloads/research_backup"
+              class="flex-1 min-w-[260px] sub-card-theme border border-theme rounded-lg px-2.5 py-1.5 text-xs font-mono text-theme-primary" />
+            <button type="button" id="btnRunImportArchive" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold">
+              Import Verified Archive
+            </button>
           </div>
           <div class="overflow-x-auto border border-theme rounded-lg card-theme">
           <table class="w-full text-left text-xs">
@@ -2155,6 +2197,101 @@
         </div>
       </div>
     </div>
+
+    <!-- CHART STUDY WORKBENCH TAB -->
+    <section id="panel-charts" class="hidden space-y-5">
+      <div class="card-theme border rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base font-bold text-theme-primary flex items-center gap-2">
+                <i class="fa-solid fa-chart-column text-sky-400"></i>
+                Multi-Timeframe Chart Study Workbench
+              </h2>
+              <span id="chartStatusBadge"
+                class="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-slate-500/15 text-slate-400 border border-slate-500/30">
+                UNINITIALIZED
+              </span>
+            </div>
+            <p id="chartProvenanceSummary" class="text-xs text-theme-secondary mt-1">
+              Inspect verified historical candles, persisted intraday WebSocket V2 bars, exchange session boundaries (09:15–15:30 IST), and warmed-up technical studies.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="chartSymbolSelect" class="sub-card-theme border border-theme rounded-lg px-2.5 py-1.5 text-xs font-semibold text-theme-primary">
+              <option value="NIFTY 50">NIFTY 50</option>
+              <option value="BANKNIFTY">BANKNIFTY</option>
+              <option value="FINNIFTY">FINNIFTY</option>
+              <option value="MIDCPNIFTY">MIDCPNIFTY</option>
+              <option value="INDIA VIX">INDIA VIX</option>
+            </select>
+            <select id="chartTimeframeSelect" class="sub-card-theme border border-theme rounded-lg px-2.5 py-1.5 text-xs font-semibold text-theme-primary">
+              <option value="1m">1m</option>
+              <option value="5m" selected>5m</option>
+              <option value="15m">15m</option>
+              <option value="30m">30m</option>
+              <option value="1h">1h</option>
+              <option value="1d">1d (Daily)</option>
+            </select>
+            <select id="chartSessionSelect" class="sub-card-theme border border-theme rounded-lg px-2.5 py-1.5 text-xs font-mono text-theme-primary">
+              <option value="">All Available Sessions</option>
+            </select>
+            <button type="button" id="btnChartRefresh"
+              class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">
+              Reload Chart
+            </button>
+            <button type="button" id="btnChartFetchBroker"
+              class="px-3 py-1.5 rounded-lg sub-card-theme border border-theme hover:border-sky-500 text-xs font-semibold text-theme-primary">
+              Fetch Broker History
+            </button>
+          </div>
+        </div>
+
+        <!-- Indicator & Study Toggles -->
+        <div class="sub-card-theme border border-theme rounded-xl px-3.5 py-2.5 flex flex-wrap items-center gap-4 text-xs">
+          <span class="font-semibold text-theme-secondary">Studies:</span>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="chkChartEma9" checked /> EMA 9</label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="chkChartEma20" checked /> EMA 20</label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="chkChartEma50" /> EMA 50</label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="chkChartEma200" /> EMA 200</label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="chkChartVwap" checked /> VWAP</label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="chkChartBoll" /> Bollinger (20,2)</label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="chkChartLevels" checked /> Prev Day H/L &amp; OR</label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="chkChartVol" checked /> Volume</label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="chkChartRsi" checked /> RSI (14)</label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="chkChartMacd" checked /> MACD (12,26,9)</label>
+        </div>
+
+        <!-- Candle & Indicator Readout Strip -->
+        <div id="chartInspectorBar"
+          class="sub-card-theme border border-theme rounded-xl px-4 py-2 text-[11px] font-mono flex flex-wrap items-center justify-between gap-2 text-theme-secondary">
+          <span id="chartInspectorText">Select Chart Study tab or move cursor across candles to inspect OHLCV and indicator values.</span>
+          <span id="chartWarmupBadge" class="text-amber-400"></span>
+        </div>
+
+        <!-- Candlestick + Subplots Canvas -->
+        <div class="sub-card-theme border border-theme rounded-xl p-3 relative">
+          <canvas id="studyChartCanvas" class="w-full block cursor-crosshair" style="height: 520px;"></canvas>
+          <div id="chartEmptyNotice" class="hidden py-14 text-center text-xs text-theme-secondary"></div>
+        </div>
+
+        <!-- Structural Levels & Completeness Summary -->
+        <div id="chartStructureGrid" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="sub-card-theme border border-theme rounded-xl p-3">
+            <div class="text-[10px] font-bold uppercase text-theme-secondary">Previous Completed Day</div>
+            <div id="chartPrevDaySummary" class="font-mono text-theme-primary mt-1">UNAVAILABLE</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-xl p-3">
+            <div class="text-[10px] font-bold uppercase text-theme-secondary">Floor Pivots &amp; Opening Range (15m)</div>
+            <div id="chartPivotsOrSummary" class="font-mono text-theme-primary mt-1">UNAVAILABLE</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-xl p-3">
+            <div class="text-[10px] font-bold uppercase text-theme-secondary">Data Completeness &amp; Quote Snapshot</div>
+            <div id="chartCompletenessSummary" class="font-mono text-theme-primary mt-1">UNAVAILABLE</div>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- TAB 1: Shortlisted Setups -->
     <section id="panel-shortlist" class="hidden space-y-5">
@@ -3359,10 +3496,8 @@
       for (const url of candidates) {
         try {
           const res = await fetch(url, { ...options, headers, cache: 'no-store' });
-          if (res.status === 401 || res.status === 403 || res.ok) {
-            return res;
-          }
-          lastRes = res;
+          // Never fall through from backend :8000 4xx/5xx to static UI :8080 (prevents fake 501 Method Not Supported).
+          return res;
         } catch (err) {
           lastErr = err;
         }
@@ -3559,31 +3694,92 @@
       const container = document.getElementById('indicesScrollContainer');
       if (!container) return;
       container.innerHTML = '';
-      (indices || defaultIndices).forEach(idx => {
-        const chgPct = safeNum(idx.change_pct, 0);
-        const chgPts = safeNum(idx.change_pts, 0);
-        const val = safeNum(idx.value, 0);
-        const isPos = chgPct >= 0;
-        const colorClass = isPos
-          ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
-          : 'text-rose-600 dark:text-rose-400 bg-rose-500/10 border-rose-500/30';
-        const icon = isPos ? 'fa-caret-up' : 'fa-caret-down';
+      const list = Array.isArray(indices) ? indices : defaultIndices;
+      if (list.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = "sub-card-theme border border-theme rounded-xl px-4 py-2.5 text-xs text-theme-secondary";
+        empty.textContent = "Index quotes UNAVAILABLE — awaiting broker authentication or live WebSocket V2 ticks.";
+        container.appendChild(empty);
+        return;
+      }
+      list.forEach(idx => {
+        const idxStatus = idx.presentation_status || idx.data_status || 'UNAVAILABLE';
+        const isUnavailable = idx.value === null || idx.value === undefined || idxStatus === 'UNAVAILABLE';
         const card = document.createElement('div');
         card.className = "sub-card-theme border border-theme rounded-xl px-4 py-2 flex items-center gap-3.5 shrink-0 shadow-sm hover:border-emerald-500/50 transition cursor-default";
-        card.innerHTML = `
-          <div>
-            <div class="text-[10px] font-bold uppercase tracking-wider text-theme-secondary flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full ${isPos ? 'bg-emerald-500' : 'bg-rose-500'}"></span>
-              ${escapeHtml(idx.symbol)}
+        if (isUnavailable) {
+          card.innerHTML = `
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-theme-secondary flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-slate-500"></span>
+                ${escapeHtml(idx.symbol)}
+              </div>
+              <div class="text-sm font-extrabold text-theme-secondary mt-0.5">UNAVAILABLE</div>
             </div>
-            <div class="text-sm font-extrabold text-theme-primary mt-0.5">₹${escapeHtml(val.toLocaleString())}</div>
-          </div>
-          <div class="border rounded-lg px-2.5 py-1 text-xs font-bold ${colorClass} flex items-center gap-1">
-            <i class="fa-solid ${icon}"></i>
-            <span>${isPos ? '+' : ''}${chgPct.toFixed(2)}%</span>
-            <span class="text-[10px] font-medium opacity-80">(${isPos ? '+' : ''}${chgPts ? chgPts.toFixed(1) : ''})</span>
-          </div>
-        `;
+            <div class="border rounded-lg px-2.5 py-1 text-[11px] font-bold text-slate-400 bg-slate-500/10 border-slate-500/30">
+              <span>${escapeHtml(idxStatus)}</span>
+            </div>
+          `;
+        } else {
+          const val = Number(idx.value);
+          const hasPct = idx.change_pct !== null && idx.change_pct !== undefined && Number.isFinite(Number(idx.change_pct));
+          const hasPts = idx.change_pts !== null && idx.change_pts !== undefined && Number.isFinite(Number(idx.change_pts));
+          const chgPct = hasPct ? Number(idx.change_pct) : null;
+          const chgPts = hasPts ? Number(idx.change_pts) : null;
+          const isLiveCard = idxStatus === 'LIVE';
+          const statusLabel = idxStatus === 'LAST_RECEIVED'
+            ? (idx.market_session_status && idx.market_session_status !== 'REGULAR_SESSION' ? 'MARKET CLOSED · LAST RECEIVED' : 'LAST RECEIVED')
+            : idxStatus === 'LAST_CLOSE'
+              ? 'LAST CLOSE'
+              : idxStatus;
+          const sourceTs = idx.source_timestamp || idx.exchange_timestamp_utc ? formatShortIsoTime(idx.source_timestamp || idx.exchange_timestamp_utc) : null;
+          const prevClose = idx.previous_close !== null && idx.previous_close !== undefined ? Number(idx.previous_close) : null;
+          const subMetaParts = [];
+          if (sourceTs) subMetaParts.push(`@${sourceTs}`);
+          if (prevClose !== null && Number.isFinite(prevClose)) subMetaParts.push(`Prev Close ₹${prevClose.toLocaleString()}`);
+
+          const dotClass = isLiveCard
+            ? ((chgPct ?? 0) >= 0 ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500 animate-pulse')
+            : 'bg-amber-400';
+          const tagHtml = idxStatus !== 'LIVE'
+            ? `<span class="opacity-80 text-amber-400"> · ${escapeHtml(statusLabel)}</span>`
+            : '';
+
+          let changeHtml = '';
+          if (hasPct) {
+            const isPos = chgPct >= 0;
+            const colorClass = isPos
+              ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
+              : 'text-rose-600 dark:text-rose-400 bg-rose-500/10 border-rose-500/30';
+            const icon = isPos ? 'fa-caret-up' : 'fa-caret-down';
+            const ptsPart = hasPts ? `<span class="text-[10px] font-medium opacity-80">(${isPos ? '+' : ''}${chgPts.toFixed(1)})</span>` : '';
+            changeHtml = `
+              <div class="border rounded-lg px-2.5 py-1 text-xs font-bold ${colorClass} flex items-center gap-1">
+                <i class="fa-solid ${icon}"></i>
+                <span>${isPos ? '+' : ''}${chgPct.toFixed(2)}%</span>
+                ${ptsPart}
+              </div>
+            `;
+          } else {
+            changeHtml = `
+              <div class="border rounded-lg px-2.5 py-1 text-[10px] font-bold text-amber-400 bg-amber-500/10 border-amber-500/30">
+                <span>${escapeHtml(statusLabel)}</span>
+              </div>
+            `;
+          }
+
+          card.innerHTML = `
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-theme-secondary flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full ${dotClass}"></span>
+                ${escapeHtml(idx.symbol)}${tagHtml}
+              </div>
+              <div class="text-sm font-extrabold text-theme-primary mt-0.5">₹${escapeHtml(val.toLocaleString())}</div>
+              ${subMetaParts.length > 0 ? `<div class="text-[10px] text-theme-secondary mt-0.5">${escapeHtml(subMetaParts.join(' · '))}</div>` : ''}
+            </div>
+            ${changeHtml}
+          `;
+        }
         container.appendChild(card);
       });
     }
@@ -4729,7 +4925,7 @@
 
     // Switch Tabs
     function switchTab(tabId) {
-      ['research', 'shortlist', 'options', 'watchlist', 'fundamentals', 'positions', 'vetoed', 'verifier', 'ledger', 'setup'].forEach(t => {
+      ['research', 'charts', 'shortlist', 'options', 'watchlist', 'fundamentals', 'positions', 'vetoed', 'verifier', 'ledger', 'setup'].forEach(t => {
         const btn = document.getElementById(`tab-${t}`);
         const panel = document.getElementById(`panel-${t}`);
         if (!btn || !panel) return;
@@ -4748,6 +4944,8 @@
       });
       if (tabId === 'research') {
         loadHistoricalSessions();
+      } else if (tabId === 'charts') {
+        initChartStudyPanel();
       } else if (tabId === 'ledger') {
         loadLedger();
       } else if (tabId === 'setup') {
@@ -5930,6 +6128,80 @@
       }
     }
 
+    function formatShortIsoTime(isoStr) {
+      if (!isoStr) return 'NONE';
+      try {
+        const d = new Date(isoStr);
+        if (Number.isNaN(d.getTime())) return String(isoStr);
+        return d.toLocaleTimeString([], { hour12: false });
+      } catch (e) {
+        return String(isoStr);
+      }
+    }
+
+    function updateWsTelemetryPanel(payload, authError) {
+      const sig = (payload && payload.signals) || {};
+      const diag = (payload && payload.feed_diagnostics) || {};
+      const setText = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+      };
+      if (!payload) {
+        setText('telBrokerAuth', authError?.reason_code || 'OFFLINE');
+        setText('telWsTransport', 'UNREACHABLE');
+        setText('telWsSubs', '0');
+        setText('telDelivery', 'UNAVAILABLE');
+        setText('telFreshnessAge', 'UNAVAILABLE');
+        setText('telExchTime', 'NONE');
+        setText('telReceiptTime', 'NONE');
+        setText('telSessionWindow', 'UNKNOWN');
+        setText('telReconnectDiag', '--');
+        setText('telUniverseDiag', 'Home Mac API unreachable');
+        const row = document.getElementById('telLimitationRow');
+        if (row) row.classList.add('hidden');
+        return;
+      }
+      setText('telBrokerAuth', sig.broker_auth_status || 'UNKNOWN');
+      setText('telWsTransport', sig.transport_status || 'SOCKET_DISCONNECTED');
+      const subStatus = sig.subscription_status || 'UNSUBSCRIBED';
+      const subCount = Number.isFinite(sig.subscribed_instruments_count) ? sig.subscribed_instruments_count : 0;
+      setText('telWsSubs', `${subStatus} (${subCount})`);
+      setText('telDelivery', sig.market_data_delivery_status || 'WAITING_FOR_TICKS');
+      const age = sig.market_data_age_seconds;
+      const ttl = sig.freshness_ttl_seconds || 15.0;
+      const freshState = sig.market_data_freshness || 'UNAVAILABLE';
+      setText('telFreshnessAge', age !== null && age !== undefined ? `${freshState} · ${Number(age).toFixed(1)}s / ${ttl}s` : freshState);
+      setText('telExchTime', formatShortIsoTime(sig.last_exchange_timestamp));
+      setText('telReceiptTime', formatShortIsoTime(sig.last_market_data_timestamp));
+      const inHours = sig.in_trading_hours === true ? 'OPEN (09:15-15:30 IST)' : (sig.market_session_state || 'OUTSIDE_HOURS');
+      setText('telSessionWindow', inHours);
+      const recon = diag.reconnect_attempts || 0;
+      const errs = (diag.decode_error_count || 0) + (sig.rejected_packet_count || 0);
+      setText('telReconnectDiag', `Reconn:${recon} · Err:${errs}${diag.last_disconnect_reason ? ' (' + diag.last_disconnect_reason + ')' : ''}`);
+      const missing = Array.isArray(payload.missing_instruments) ? payload.missing_instruments : [];
+      const emptyReason = payload.empty_universe_reason;
+      const gapParts = [];
+      if (missing.length > 0) gapParts.push(`Missing:${missing.length}`);
+      if (emptyReason) gapParts.push(emptyReason);
+      setText('telUniverseDiag', gapParts.length > 0 ? gapParts.join(' | ') : 'Complete');
+
+      const limRow = document.getElementById('telLimitationRow');
+      const limEl = document.getElementById('telExchLimitation');
+      if (limRow && limEl) {
+        const notices = [sig.exchange_time_limitation].filter(Boolean);
+        if (sig.last_rest_snapshot_timestamp && payload.data_status === 'REST_SNAPSHOT') {
+          notices.push(`REST Snapshot @ ${formatShortIsoTime(sig.last_rest_snapshot_timestamp)} (Not continuous WebSocket V2)`);
+        }
+        if (notices.length > 0) {
+          limEl.textContent = notices.join(' | ');
+          limRow.classList.remove('hidden');
+        } else {
+          limEl.textContent = '';
+          limRow.classList.add('hidden');
+        }
+      }
+    }
+
     function updateEngineStatusBanner(statusCode, message, isHealthy) {
       const banner = document.getElementById('engineStatusBanner');
       const textEl = document.getElementById('engineStatusBannerText');
@@ -5938,11 +6210,11 @@
       codeEl.textContent = statusCode || 'UNKNOWN';
       textEl.textContent = message || 'Status unavailable';
       if (isHealthy) {
-        banner.className = "mb-4 px-4 py-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs flex flex-wrap items-center justify-between gap-2";
-      } else if (statusCode === 'DEGRADED' || statusCode === 'STALE' || statusCode === 'SIMULATED') {
-        banner.className = "mb-4 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs flex flex-wrap items-center justify-between gap-2";
+        banner.className = "mb-2 px-4 py-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs flex flex-wrap items-center justify-between gap-2";
+      } else if (statusCode === 'DEGRADED' || statusCode === 'STALE' || statusCode === 'SIMULATED' || statusCode === 'REST_SNAPSHOT') {
+        banner.className = "mb-2 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs flex flex-wrap items-center justify-between gap-2";
       } else {
-        banner.className = "mb-4 px-4 py-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs flex flex-wrap items-center justify-between gap-2";
+        banner.className = "mb-2 px-4 py-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs flex flex-wrap items-center justify-between gap-2";
       }
     }
 
@@ -5977,32 +6249,45 @@
 
       const engineStatus = fetchedOk ? (scanData.engine_status || scanData.data_status || 'UNAVAILABLE') : (authError?.reason_code || 'OFFLINE');
       const dataStatus = fetchedOk ? (scanData.data_status || 'UNAVAILABLE') : 'UNAVAILABLE';
+      const signals = (fetchedOk && scanData && scanData.signals) ? scanData.signals : {};
+      const warningsList = fetchedOk && Array.isArray(scanData.warnings) ? scanData.warnings : [];
       const reasons = fetchedOk && Array.isArray(scanData.failure_reasons) && scanData.failure_reasons.length > 0
         ? scanData.failure_reasons.join(' | ')
         : (authError ? `${authError.reason_code}: ${authError.error}` : '');
+      const bannerAdvisories = [reasons, ...warningsList].filter(Boolean).join(' | ');
 
-      const isLiveFeed = fetchedOk && dataStatus === 'LIVE' && engineStatus === 'LIVE';
-      if (isLiveFeed) {
+      const isWsLiveFeed = fetchedOk && dataStatus === 'LIVE' && engineStatus === 'LIVE' && signals.feed_source === 'WEBSOCKET_V2';
+      if (isWsLiveFeed) {
         if (badge) {
           badge.className = "shrink-0 hidden lg:flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400";
-          badge.innerHTML = `<span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span><span>Angel One Live Streaming</span><span class="text-[10px] opacity-75 font-normal">(${escapeHtml(timeStr)})</span>`;
+          badge.innerHTML = `<span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span><span>Angel One WebSocket V2 Live</span><span class="text-[10px] opacity-75 font-normal">(${escapeHtml(timeStr)})</span>`;
         }
-        updateEngineStatusBanner('LIVE', 'Home Mac engine operational. Broker authenticated and market ticks fresh.', true);
+        const liveMsg = warningsList.length > 0
+          ? `Home Mac engine LIVE via Angel One SmartWebSocket V2 (${signals.subscribed_instruments_count || 0} subscribed, exchange ticks fresh). | ${warningsList.join(' | ')}`
+          : `Home Mac engine LIVE via Angel One SmartWebSocket V2 (${signals.subscribed_instruments_count || 0} subscribed, exchange ticks fresh).`;
+        updateEngineStatusBanner('LIVE', liveMsg, true);
       } else {
         if (!fetchedOk) {
           scanData = fallbackData;
         }
-        const label = !fetchedOk
-          ? `${engineStatus} (Local Fallback Only)`
-          : dataStatus === 'SIMULATED'
-            ? 'SIMULATED Benchmark Feed (Broker Offline)'
-            : `${engineStatus} · Data ${dataStatus} (Not Live)`;
+        let label;
+        if (!fetchedOk) {
+          label = `${engineStatus} (Local Fallback Only)`;
+        } else if (dataStatus === 'SIMULATED') {
+          label = 'SIMULATED Benchmark Feed (Broker Offline)';
+        } else if (dataStatus === 'REST_SNAPSHOT') {
+          label = `${engineStatus} · REST Snapshot Only (Not Continuous WS)`;
+        } else {
+          const delivery = signals.market_data_delivery_status || dataStatus;
+          label = `${engineStatus} · ${delivery} (Not Live)`;
+        }
         if (badge) {
           badge.className = "shrink-0 hidden lg:flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400";
           badge.innerHTML = `<span class="inline-block w-2.5 h-2.5 rounded-full bg-rose-500"></span><span>${escapeHtml(label)}</span>`;
         }
-        updateEngineStatusBanner(engineStatus, reasons || 'Broker authentication or fresh market feed not confirmed.', false);
+        updateEngineStatusBanner(engineStatus, bannerAdvisories || 'Broker authentication or continuous WebSocket V2 ticks not confirmed.', false);
       }
+      updateWsTelemetryPanel(fetchedOk ? scanData : null, authError);
 
       try {
         renderIndices(scanData.indices);
@@ -6702,7 +6987,7 @@
       const tbody = document.getElementById('adminEodHistoryBody');
       if (!tbody) return;
       if (!sessions.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="px-3 py-3 text-amber-400">No verified EOD archive found for the selected date (weekend or exchange holiday).</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="px-3 py-3 text-amber-400">No verified NSE EOD archive found locally for this date. Click "Fetch NSE EOD (Selected Date)" to download free official NSE BhavCopy files, or click "Import Local Archive" to restore an existing backup folder.</td></tr>';
         return;
       }
       const badge = (ok) => ok
@@ -6946,10 +7231,471 @@
       const d = getValidatedAdminDate();
       if (d) triggerAdminDownload(`/api/admin/eod/package?date=${encodeURIComponent(d)}&include_reports=1`);
     });
+    document.getElementById('btnAcquireEodDate')?.addEventListener('click', async () => {
+      const d = getValidatedAdminDate();
+      if (!d) return;
+      setAdminFeedback(`Fetching official NSE EOD archive for ${d}...`);
+      try {
+        const res = await apiAdminFetch(`/api/admin/eod/acquire?date=${encodeURIComponent(d)}`, { method: 'POST', body: '{}' });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setAdminFeedback(body.error || `EOD fetch failed (${res.status})`, true);
+          return;
+        }
+        setAdminFeedback(`Acquired ${body.session_date} (${body.validation_status}) — Index:${body.datasets?.nse_indices}, CM:${body.datasets?.nse_cm}, F&O:${body.datasets?.nse_fo}`);
+        await loadAdminResearchPanel();
+      } catch (e) {
+        setAdminFeedback(e.message || 'EOD fetch failed', true);
+      }
+    });
+    document.getElementById('btnToggleImportArchive')?.addEventListener('click', () => {
+      document.getElementById('adminImportBox')?.classList.toggle('hidden');
+    });
+    document.getElementById('btnRunImportArchive')?.addEventListener('click', async () => {
+      const src = (document.getElementById('adminImportPathInput')?.value || '').trim();
+      if (!src) {
+        setAdminFeedback('Enter a local archive folder path first.', true);
+        return;
+      }
+      setAdminFeedback('Importing & verifying local archive...');
+      try {
+        const res = await apiAdminFetch('/api/admin/eod/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ source_dir: src }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setAdminFeedback(body.error || `Archive import failed (${res.status})`, true);
+          return;
+        }
+        setAdminFeedback(`Imported ${body.files_copied} file(s), ${body.sessions_discovered} session(s) discovered.`);
+        await loadAdminResearchPanel();
+      } catch (e) {
+        setAdminFeedback(e.message || 'Archive import failed', true);
+      }
+    });
     document.getElementById('adminEodHistoryBody')?.addEventListener('click', (evt) => {
       const btn = evt.target?.closest('[data-eod-dl]');
       if (btn) triggerAdminDownload(btn.getAttribute('data-eod-dl'));
     });
+
+    // --- Multi-Timeframe Chart Study Workbench Controller ---
+    let chartInstrumentsLoaded = false;
+    let currentChartPayload = null;
+    let selectedCandleIdx = null;
+
+    async function initChartStudyPanel() {
+      if (!chartInstrumentsLoaded) {
+        try {
+          const res = await apiFetch('/api/charts/instruments');
+          if (res.ok) {
+            const data = await res.json();
+            const sel = document.getElementById('chartSymbolSelect');
+            if (sel && Array.isArray(data.instruments) && data.instruments.length > 0) {
+              const prev = sel.value || 'NIFTY 50';
+              sel.innerHTML = '';
+              data.instruments.forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = item.symbol;
+                opt.textContent = item.is_index ? `${item.symbol} (Index)` : `${item.symbol}`;
+                sel.appendChild(opt);
+              });
+              sel.value = prev;
+            }
+            chartInstrumentsLoaded = true;
+          }
+        } catch (e) {
+          console.error('Chart instrument load error:', e);
+        }
+      }
+      await loadChartData(false);
+    }
+
+    async function loadChartData(fetchBroker = false) {
+      const sym = document.getElementById('chartSymbolSelect')?.value || 'NIFTY 50';
+      const tf = document.getElementById('chartTimeframeSelect')?.value || '5m';
+      const sessionDate = document.getElementById('chartSessionSelect')?.value || '';
+      const badge = document.getElementById('chartStatusBadge');
+      const provEl = document.getElementById('chartProvenanceSummary');
+      if (badge) {
+        badge.textContent = 'LOADING...';
+        badge.className = 'text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-slate-500/15 text-slate-400 border border-slate-500/30';
+      }
+      try {
+        const qs = new URLSearchParams({
+          symbol: sym,
+          timeframe: tf,
+          limit: '260',
+          fetch_broker: fetchBroker ? '1' : '0',
+        });
+        if (sessionDate) qs.set('session_date', sessionDate);
+        const res = await apiFetch(`/api/charts/ohlcv?${qs.toString()}`);
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          if (badge) badge.textContent = `ERROR_${res.status}`;
+          if (provEl) provEl.textContent = err.error || 'Unable to load chart OHLCV dataset.';
+          currentChartPayload = null;
+          renderCandlestickChart();
+          return;
+        }
+        currentChartPayload = await res.json();
+        selectedCandleIdx = currentChartPayload.bars && currentChartPayload.bars.length > 0
+          ? currentChartPayload.bars.length - 1
+          : null;
+
+        // Populate session filter dropdown cleanly
+        const sessSel = document.getElementById('chartSessionSelect');
+        if (sessSel && Array.isArray(currentChartPayload.available_sessions)) {
+          const prevSess = sessionDate;
+          sessSel.innerHTML = '<option value="">All Available Sessions</option>';
+          currentChartPayload.available_sessions.slice().reverse().forEach(d => {
+            const opt = document.createElement('option');
+            opt.value = d;
+            opt.textContent = d;
+            sessSel.appendChild(opt);
+          });
+          sessSel.value = prevSess;
+        }
+
+        // Update badge strictly without pulsing animation when historical / non-live
+        const cst = currentChartPayload.chart_status || 'UNAVAILABLE';
+        if (badge) {
+          badge.textContent = cst === 'LAST_RECEIVED' ? 'MARKET CLOSED · LAST RECEIVED' : cst;
+          if (cst === 'LIVE' && currentChartPayload.is_live) {
+            badge.className = 'text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/40';
+          } else if (cst === 'HISTORICAL') {
+            badge.className = 'text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30';
+          } else if (cst === 'LAST_RECEIVED') {
+            badge.className = 'text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30';
+          } else {
+            badge.className = 'text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30';
+          }
+        }
+        if (provEl) {
+          provEl.textContent = `${currentChartPayload.symbol} · TF ${currentChartPayload.timeframe} · Source: ${currentChartPayload.data_source} · Bars: ${currentChartPayload.bar_count} · Session: ${currentChartPayload.market_session_status} · Live: ${currentChartPayload.is_live ? 'YES' : 'NO'}`;
+        }
+        updateChartStructureCards(currentChartPayload);
+        renderCandlestickChart();
+      } catch (e) {
+        if (badge) badge.textContent = 'UNAVAILABLE';
+        if (provEl) provEl.textContent = 'Chart API request failed.';
+      }
+    }
+
+    function updateChartStructureCards(payload) {
+      const studies = payload.studies || {};
+      const st = studies.structure_levels || {};
+      const prevEl = document.getElementById('chartPrevDaySummary');
+      const pivEl = document.getElementById('chartPivotsOrSummary');
+      const cmpEl = document.getElementById('chartCompletenessSummary');
+      const warmEl = document.getElementById('chartWarmupBadge');
+
+      if (prevEl) {
+        const pd = st.previous_day || {};
+        prevEl.textContent = pd.available
+          ? `${pd.session_date} · H ${pd.high} / L ${pd.low} / C ${pd.close}`
+          : 'UNAVAILABLE (Need >=2 sessions)';
+      }
+      if (pivEl) {
+        const pv = st.pivots || {};
+        const or = st.opening_range || {};
+        const pTxt = pv.available ? `PP ${pv.pp} · R1 ${pv.r1} · S1 ${pv.s1}` : 'Pivots N/A';
+        const oTxt = or.available ? `OR(15m) ${or.low}–${or.high}` : 'OR N/A';
+        pivEl.textContent = `${pTxt} | ${oTxt}`;
+      }
+      if (cmpEl) {
+        const qp = payload.quote_presentation;
+        const qpTxt = qp && qp.value !== null && qp.value !== undefined
+          ? `Quote ₹${Number(qp.value).toLocaleString()} (${qp.data_status})`
+          : 'No live quote snapshot';
+        cmpEl.textContent = `${payload.data_completeness_summary} (${payload.incomplete_bars_count} incomplete) | ${qpTxt}`;
+      }
+      if (warmEl) {
+        const notices = [];
+        ['9', '20', '50', '200'].forEach(p => {
+          const em = studies.ema?.[p];
+          if (em && !em.warmup_complete) notices.push(`EMA${p} <${p}b`);
+        });
+        if (studies.rsi && !studies.rsi.is_warmup_complete) notices.push(`RSI(${studies.rsi.status})`);
+        if (studies.macd && !studies.macd.warmup_complete) notices.push(`MACD(<34b)`);
+        if (studies.vwap && studies.vwap.status !== 'VALID_SESSION_VWAP') notices.push(studies.vwap.status);
+        warmEl.textContent = notices.join(' · ');
+      }
+    }
+
+    function inspectCandleAt(idx) {
+      const txtEl = document.getElementById('chartInspectorText');
+      if (!txtEl || !currentChartPayload || !currentChartPayload.bars || !currentChartPayload.bars.length) return;
+      const i = Math.max(0, Math.min(currentChartPayload.bars.length - 1, idx));
+      const b = currentChartPayload.bars[i];
+      const st = currentChartPayload.studies || {};
+      const parts = [
+        `${b.timestamp.slice(0, 16).replace('T', ' ')}`,
+        `O:${b.open} H:${b.high} L:${b.low} C:${b.close}`,
+        b.volume !== null && b.volume !== undefined ? `V:${b.volume}` : 'V:N/A(Idx)',
+        st.ema?.['9']?.series?.[i] != null ? `EMA9:${st.ema['9'].series[i]}` : null,
+        st.ema?.['20']?.series?.[i] != null ? `EMA20:${st.ema['20'].series[i]}` : null,
+        st.vwap?.series?.[i] != null ? `VWAP:${st.vwap.series[i]}` : null,
+        st.rsi?.series?.[i] != null ? `RSI:${st.rsi.series[i]}` : null,
+        st.macd?.macd_line?.[i] != null ? `MACD:${st.macd.macd_line[i]}/${st.macd.signal_line?.[i] ?? '--'}` : null,
+        `[${b.data_source} · ${b.data_completeness_status}]`,
+      ].filter(Boolean);
+      txtEl.textContent = parts.join(' | ');
+    }
+
+    function renderCandlestickChart() {
+      const canvas = document.getElementById('studyChartCanvas');
+      const emptyEl = document.getElementById('chartEmptyNotice');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const width = Math.max(640, Math.floor(rect.width || 900));
+      const height = 520;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+
+      const bars = currentChartPayload && Array.isArray(currentChartPayload.bars) ? currentChartPayload.bars : [];
+      if (bars.length === 0) {
+        if (emptyEl) {
+          emptyEl.textContent = currentChartPayload
+            ? `No candles stored locally for ${currentChartPayload.symbol} (${currentChartPayload.timeframe}). Click "Fetch Broker History" when authenticated, or switch to NIFTY 50 for verified historical archive.`
+            : 'No chart data loaded.';
+          emptyEl.classList.remove('hidden');
+        }
+        return;
+      }
+      if (emptyEl) emptyEl.classList.add('hidden');
+
+      const showVol = document.getElementById('chkChartVol')?.checked && !currentChartPayload.is_index;
+      const showRsi = document.getElementById('chkChartRsi')?.checked;
+      const showMacd = document.getElementById('chkChartMacd')?.checked;
+      const showLevels = document.getElementById('chkChartLevels')?.checked;
+
+      const padL = 14, padR = 72, padT = 16, padB = 22;
+      const subCount = (showVol ? 1 : 0) + (showRsi ? 1 : 0) + (showMacd ? 1 : 0);
+      const totalH = height - padT - padB;
+      const subH = subCount > 0 ? Math.min(72, Math.floor(totalH * 0.16)) : 0;
+      const mainH = totalH - subCount * (subH + 10);
+      const plotW = width - padL - padR;
+
+      let pMin = Math.min(...bars.map(b => b.low));
+      let pMax = Math.max(...bars.map(b => b.high));
+      const studies = currentChartPayload.studies || {};
+      if (showLevels && studies.structure_levels?.previous_day?.available) {
+        const pd = studies.structure_levels.previous_day;
+        pMin = Math.min(pMin, pd.low);
+        pMax = Math.max(pMax, pd.high);
+      }
+      const pSpan = Math.max(1e-6, pMax - pMin);
+      pMin -= pSpan * 0.04;
+      pMax += pSpan * 0.04;
+      const yOfPrice = (p) => padT + mainH - ((p - pMin) / (pMax - pMin)) * mainH;
+      const stepX = plotW / Math.max(1, bars.length);
+      const candleW = Math.max(2, Math.min(12, stepX * 0.65));
+      const xOfIdx = (i) => padL + (i + 0.5) * stepX;
+
+      // Grid & price axis
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.15)';
+      ctx.lineWidth = 1;
+      ctx.font = '10px monospace';
+      ctx.fillStyle = '#94a3b8';
+      for (let g = 0; g <= 4; g++) {
+        const p = pMin + ((pMax - pMin) * g) / 4;
+        const y = yOfPrice(p);
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(padL + plotW, y);
+        ctx.stroke();
+        ctx.fillText(p.toFixed(1), padL + plotW + 6, y + 3);
+      }
+
+      // Session open / close vertical boundaries
+      bars.forEach((b, i) => {
+        if (b.is_session_open || b.is_session_close) {
+          const x = xOfIdx(i);
+          ctx.save();
+          ctx.setLineDash([3, 3]);
+          ctx.strokeStyle = b.is_session_open ? 'rgba(56, 189, 248, 0.45)' : 'rgba(245, 158, 11, 0.45)';
+          ctx.beginPath();
+          ctx.moveTo(x, padT);
+          ctx.lineTo(x, padT + mainH);
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+
+      // Structural horizontal reference lines
+      if (showLevels) {
+        const pd = studies.structure_levels?.previous_day;
+        const or = studies.structure_levels?.opening_range;
+        const drawHLine = (val, color, label) => {
+          if (val == null || val < pMin || val > pMax) return;
+          const y = yOfPrice(val);
+          ctx.save();
+          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(padL + plotW, y);
+          ctx.stroke();
+          ctx.fillStyle = color;
+          ctx.fillText(`${label} ${val}`, padL + 4, y - 3);
+          ctx.restore();
+        };
+        if (pd?.available) {
+          drawHLine(pd.high, 'rgba(16, 185, 129, 0.7)', 'PDH');
+          drawHLine(pd.low, 'rgba(244, 63, 94, 0.7)', 'PDL');
+        }
+        if (or?.available) {
+          drawHLine(or.high, 'rgba(56, 189, 248, 0.6)', 'ORH');
+          drawHLine(or.low, 'rgba(56, 189, 248, 0.6)', 'ORL');
+        }
+      }
+
+      // Candlesticks
+      bars.forEach((b, i) => {
+        const x = xOfIdx(i);
+        const bull = b.close >= b.open;
+        const col = bull ? '#10b981' : '#f43f5e';
+        ctx.strokeStyle = col;
+        ctx.fillStyle = col;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x, yOfPrice(b.high));
+        ctx.lineTo(x, yOfPrice(b.low));
+        ctx.stroke();
+        const yO = yOfPrice(b.open);
+        const yC = yOfPrice(b.close);
+        const bodyY = Math.min(yO, yC);
+        const bodyH = Math.max(1.5, Math.abs(yO - yC));
+        ctx.fillRect(x - candleW / 2, bodyY, candleW, bodyH);
+      });
+
+      // Overlay line helper
+      const drawOverlay = (arr, color, widthPx = 1.4) => {
+        if (!Array.isArray(arr)) return;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = widthPx;
+        ctx.beginPath();
+        let started = false;
+        arr.forEach((v, i) => {
+          if (v == null) { started = false; return; }
+          const x = xOfIdx(i), y = yOfPrice(v);
+          if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+        });
+        ctx.stroke();
+      };
+      if (document.getElementById('chkChartEma9')?.checked) drawOverlay(studies.ema?.['9']?.series, '#38bdf8');
+      if (document.getElementById('chkChartEma20')?.checked) drawOverlay(studies.ema?.['20']?.series, '#f59e0b');
+      if (document.getElementById('chkChartEma50')?.checked) drawOverlay(studies.ema?.['50']?.series, '#a855f7');
+      if (document.getElementById('chkChartEma200')?.checked) drawOverlay(studies.ema?.['200']?.series, '#e2e8f0');
+      if (document.getElementById('chkChartVwap')?.checked) drawOverlay(studies.vwap?.series, '#ec4899', 1.6);
+      if (document.getElementById('chkChartBoll')?.checked) {
+        drawOverlay(studies.bollinger_20?.upper, 'rgba(56, 189, 248, 0.5)', 1.0);
+        drawOverlay(studies.bollinger_20?.lower, 'rgba(56, 189, 248, 0.5)', 1.0);
+      }
+
+      // Lower Subplots
+      let nextSubTop = padT + mainH + 10;
+      if (showVol) {
+        const maxVol = Math.max(1, ...bars.map(b => b.volume || 0));
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText('VOL', padL + plotW + 6, nextSubTop + 12);
+        bars.forEach((b, i) => {
+          const x = xOfIdx(i);
+          const h = ((b.volume || 0) / maxVol) * (subH - 6);
+          ctx.fillStyle = b.close >= b.open ? 'rgba(16, 185, 129, 0.5)' : 'rgba(244, 63, 94, 0.5)';
+          ctx.fillRect(x - candleW / 2, nextSubTop + subH - h, candleW, h);
+        });
+        nextSubTop += subH + 10;
+      }
+      if (showRsi) {
+        const yRsi = (r) => nextSubTop + subH - (r / 100.0) * subH;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+        [30, 70].forEach(lvl => {
+          ctx.beginPath(); ctx.moveTo(padL, yRsi(lvl)); ctx.lineTo(padL + plotW, yRsi(lvl)); ctx.stroke();
+        });
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText('RSI14', padL + plotW + 6, nextSubTop + 12);
+        const rsiArr = studies.rsi?.series || [];
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        let stR = false;
+        rsiArr.forEach((v, i) => {
+          if (v == null) { stR = false; return; }
+          const x = xOfIdx(i), y = yRsi(v);
+          if (!stR) { ctx.moveTo(x, y); stR = true; } else { ctx.lineTo(x, y); }
+        });
+        ctx.stroke();
+        nextSubTop += subH + 10;
+      }
+      if (showMacd) {
+        const macdArr = studies.macd?.macd_line || [];
+        const sigArr = studies.macd?.signal_line || [];
+        const histArr = studies.macd?.histogram || [];
+        const vals = [...macdArr, ...sigArr, ...histArr].filter(v => v != null);
+        const maxAbs = Math.max(0.5, ...vals.map(v => Math.abs(v)));
+        const yMacd = (v) => nextSubTop + subH / 2 - (v / maxAbs) * (subH * 0.44);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+        ctx.beginPath(); ctx.moveTo(padL, yMacd(0)); ctx.lineTo(padL + plotW, yMacd(0)); ctx.stroke();
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText('MACD', padL + plotW + 6, nextSubTop + 12);
+        histArr.forEach((v, i) => {
+          if (v == null) return;
+          const x = xOfIdx(i), y0 = yMacd(0), yv = yMacd(v);
+          ctx.fillStyle = v >= 0 ? 'rgba(16, 185, 129, 0.55)' : 'rgba(244, 63, 94, 0.55)';
+          ctx.fillRect(x - candleW / 2, Math.min(y0, yv), candleW, Math.max(1, Math.abs(yv - y0)));
+        });
+        const drawSubLine = (arr, color) => {
+          ctx.strokeStyle = color; ctx.lineWidth = 1.2; ctx.beginPath(); let s = false;
+          arr.forEach((v, i) => {
+            if (v == null) { s = false; return; }
+            const x = xOfIdx(i), y = yMacd(v);
+            if (!s) { ctx.moveTo(x, y); s = true; } else { ctx.lineTo(x, y); }
+          });
+          ctx.stroke();
+        };
+        drawSubLine(macdArr, '#38bdf8');
+        drawSubLine(sigArr, '#f97316');
+      }
+
+      if (selectedCandleIdx !== null && selectedCandleIdx >= 0 && selectedCandleIdx < bars.length) {
+        const sx = xOfIdx(selectedCandleIdx);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+        ctx.setLineDash([2, 2]);
+        ctx.beginPath(); ctx.moveTo(sx, padT); ctx.lineTo(sx, height - padB); ctx.stroke();
+        ctx.restore();
+        inspectCandleAt(selectedCandleIdx);
+      }
+    }
+
+    document.getElementById('chartSymbolSelect')?.addEventListener('change', () => {
+      const sSel = document.getElementById('chartSessionSelect');
+      if (sSel) sSel.value = '';
+      loadChartData(false);
+    });
+    document.getElementById('chartTimeframeSelect')?.addEventListener('change', () => loadChartData(false));
+    document.getElementById('chartSessionSelect')?.addEventListener('change', () => loadChartData(false));
+    document.getElementById('btnChartRefresh')?.addEventListener('click', () => loadChartData(false));
+    document.getElementById('btnChartFetchBroker')?.addEventListener('click', () => loadChartData(true));
+    ['chkChartEma9', 'chkChartEma20', 'chkChartEma50', 'chkChartEma200', 'chkChartVwap', 'chkChartBoll', 'chkChartLevels', 'chkChartVol', 'chkChartRsi', 'chkChartMacd']
+      .forEach(id => document.getElementById(id)?.addEventListener('change', renderCandlestickChart));
+    document.getElementById('studyChartCanvas')?.addEventListener('mousemove', (evt) => {
+      if (!currentChartPayload?.bars?.length) return;
+      const rect = evt.currentTarget.getBoundingClientRect();
+      const plotW = Math.max(1, rect.width - 14 - 72);
+      const relX = Math.max(0, Math.min(plotW, evt.clientX - rect.left - 14));
+      const idx = Math.floor((relX / plotW) * currentChartPayload.bars.length);
+      selectedCandleIdx = Math.max(0, Math.min(currentChartPayload.bars.length - 1, idx));
+      inspectCandleAt(selectedCandleIdx);
+    });
+    document.getElementById('studyChartCanvas')?.addEventListener('click', renderCandlestickChart);
 
     // Initialize and auto-refresh every 5 seconds
     refreshScan();

@@ -14,10 +14,14 @@ import io
 import json
 import os
 import re
+import shutil
+import time
+import urllib.error
+import urllib.request
 import zipfile
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from backend.app.runtime.canonical_daily_report import (
     _pdf_escape,
@@ -597,3 +601,266 @@ class ResearchExportService:
 
         suffix = "complete_research_eod" if include_reports else "daily_eod"
         return buf.getvalue(), "application/zip", f"tradelens_{suffix}_{d}.zip"
+
+    @staticmethod
+    def _default_nse_fetch(url: str, dest: Path) -> Dict[str, Any]:
+        """Download one official $0 NSE public EOD file idempotently with browser User-Agent."""
+        if dest.exists() and dest.stat().st_size > 0:
+            return {
+                "url": url,
+                "file": str(dest),
+                "status": "CACHED",
+                "http_code": 200,
+                "bytes": dest.stat().st_size,
+                "sha256": _sha256_file(dest),
+                "retrieved_at": datetime.fromtimestamp(dest.stat().st_mtime, tz=timezone.utc).isoformat(),
+            }
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            ),
+            "Accept": "*/*",
+        }
+        last_err = ""
+        for attempt in range(2):
+            if attempt > 0:
+                time.sleep(0.25)
+            req = urllib.request.Request(url, headers=headers)
+            try:
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    data = resp.read()
+                    code = getattr(resp, "status", 200)
+                    if code == 200 and len(data) > 0:
+                        dest.write_bytes(data)
+                        return {
+                            "url": url,
+                            "file": str(dest),
+                            "status": "DOWNLOADED",
+                            "http_code": code,
+                            "bytes": len(data),
+                            "sha256": _sha256_file(dest),
+                            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+                        }
+                    last_err = f"HTTP {code} empty response"
+            except urllib.error.HTTPError as he:
+                if he.code == 404:
+                    return {
+                        "url": url,
+                        "file": "",
+                        "status": "NOT_FOUND_404",
+                        "http_code": 404,
+                        "bytes": 0,
+                        "sha256": None,
+                        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+                    }
+                last_err = f"HTTP {he.code}: {he.reason}"
+            except Exception as exc:
+                last_err = str(exc)
+        return {
+            "url": url,
+            "file": "",
+            "status": "FAILED",
+            "http_code": 0,
+            "bytes": 0,
+            "sha256": None,
+            "error": last_err,
+            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+    def acquire_nse_eod_session(
+        self,
+        date_str: str,
+        fetcher: Optional[Callable[[str, Path], Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Acquire official public $0 NSE EOD artifacts (Index CSV, CM ZIP, optional F&O ZIP)
+        for a single trading session into persistent research storage without mutating ledgers.
+        """
+        d_clean = _validate_date(date_str)
+        d_obj = date.fromisoformat(d_clean)
+        if d_obj.weekday() >= 5:
+            raise ValueError(f"{d_clean} falls on a weekend ({d_obj.strftime('%A')}); NSE markets are closed.")
+
+        ddmmyyyy = d_obj.strftime("%d%m%Y")
+        yyyymmdd = d_obj.strftime("%Y%m%d")
+        sess_dir = self.prospective_sessions_dir / d_clean
+        sess_dir.mkdir(parents=True, exist_ok=True)
+        dl = fetcher or self._default_nse_fetch
+
+        urls_and_dests = {
+            "nse_indices": (
+                f"https://nsearchives.nseindia.com/content/indices/ind_close_all_{ddmmyyyy}.csv",
+                sess_dir / f"ind_close_all_{ddmmyyyy}.csv",
+            ),
+            "nse_cm": (
+                f"https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{yyyymmdd}_F_0000.csv.zip",
+                sess_dir / f"BhavCopy_NSE_CM_0_0_0_{yyyymmdd}_F_0000.csv.zip",
+            ),
+            "nse_fo": (
+                f"https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_{yyyymmdd}_F_0000.csv.zip",
+                sess_dir / f"BhavCopy_NSE_FO_0_0_0_{yyyymmdd}_F_0000.csv.zip",
+            ),
+        }
+
+        idx_meta = dl(*urls_and_dests["nse_indices"])
+        if idx_meta.get("status") == "NOT_FOUND_404":
+            raise FileNotFoundError(
+                f"Official NSE Index Close CSV returned HTTP 404 for {d_clean} (exchange holiday or EOD not yet published)."
+            )
+        if idx_meta.get("status") == "FAILED":
+            raise RuntimeError(
+                f"Failed to download NSE Index Close CSV for {d_clean}: {idx_meta.get('error', 'network error')}"
+            )
+
+        cm_meta = dl(*urls_and_dests["nse_cm"])
+        if cm_meta.get("status") == "NOT_FOUND_404":
+            raise FileNotFoundError(
+                f"Official NSE CM BhavCopy returned HTTP 404 for {d_clean} (EOD incomplete or exchange holiday)."
+            )
+        if cm_meta.get("status") == "FAILED":
+            raise RuntimeError(
+                f"Failed to download NSE CM BhavCopy for {d_clean}: {cm_meta.get('error', 'network error')}"
+            )
+
+        # Verify ZIP readability strictly
+        cm_path = Path(cm_meta["file"])
+        try:
+            with zipfile.ZipFile(cm_path, "r") as zf:
+                if not zf.namelist():
+                    raise ValueError("Empty CM BhavCopy ZIP archive.")
+        except Exception as exc:
+            raise ValueError(f"Downloaded CM BhavCopy archive is invalid for {d_clean}: {exc}") from exc
+
+        fo_meta = dl(*urls_and_dests["nse_fo"])
+        fo_ok = fo_meta.get("status") in ("DOWNLOADED", "CACHED") and bool(fo_meta.get("file"))
+        if fo_ok:
+            try:
+                with zipfile.ZipFile(Path(fo_meta["file"]), "r") as zf:
+                    if not zf.namelist():
+                        raise ValueError("Empty F&O ZIP.")
+            except Exception as exc:
+                fo_meta = {**fo_meta, "status": "FAILED", "file": "", "error": str(exc)}
+                fo_ok = False
+
+        sess_manifest = {
+            "manifest_version": "1.0.0",
+            "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+            "sessions": [
+                {
+                    "date": d_clean,
+                    "datasets": {
+                        "nse_indices": idx_meta,
+                        "nse_cm": cm_meta,
+                        "nse_fo": fo_meta,
+                    },
+                }
+            ],
+        }
+        (sess_dir / "dataset_manifest.json").write_text(json.dumps(sess_manifest, indent=2), encoding="utf-8")
+
+        v_status = "EOD_VALIDATED" if fo_ok else "EOD_VALIDATED (No F&O)"
+        return {
+            "status": "ACQUIRED",
+            "session_date": d_clean,
+            "validation_status": v_status,
+            "target_dir": str(sess_dir),
+            "datasets": {
+                "nse_indices": idx_meta.get("status"),
+                "nse_cm": cm_meta.get("status"),
+                "nse_fo": fo_meta.get("status"),
+            },
+            "fo_available": fo_ok,
+        }
+
+    def import_local_archive(self, source_dir: str | Path) -> Dict[str, Any]:
+        """
+        Non-destructively import an existing verified Track A research archive or prospective
+        backup folder from local disk into persistent Home Mac storage without duplicating ledger entries.
+        """
+        raw_src = str(source_dir or "").strip()
+        if not raw_src:
+            raise ValueError("Source archive directory path is required.")
+        src = Path(raw_src).expanduser().resolve()
+        if not src.exists() or not src.is_dir():
+            raise FileNotFoundError(f"Source directory does not exist: {raw_src}")
+
+        self.data_root.mkdir(parents=True, exist_ok=True)
+        files_copied = 0
+        skipped_existing = 0
+
+        def _copy_tree_safe(src_sub: Path, dst_sub: Path) -> None:
+            nonlocal files_copied, skipped_existing
+            if not src_sub.exists():
+                return
+            for item in src_sub.rglob("*"):
+                if item.is_dir():
+                    continue
+                rel = item.relative_to(src_sub)
+                target = dst_sub / rel
+                if rel.name == "paper_signals_ledger.jsonl":
+                    # Append-only merge with duplicate protection
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    existing_records = {}
+                    if target.exists():
+                        for line in target.read_text(encoding="utf-8").splitlines():
+                            if line.strip():
+                                rec = json.loads(line)
+                                if "session_date" in rec:
+                                    existing_records[rec["session_date"]] = rec
+                    new_lines = []
+                    for line in item.read_text(encoding="utf-8").splitlines():
+                        if not line.strip():
+                            continue
+                        rec = json.loads(line)
+                        sd = rec.get("session_date")
+                        if sd in existing_records:
+                            if existing_records[sd] != rec:
+                                raise ValueError(f"Conflicting ledger record for session {sd}; aborting import.")
+                            skipped_existing += 1
+                        else:
+                            new_lines.append(line)
+                    if new_lines:
+                        with target.open("a", encoding="utf-8") as fh:
+                            for ln in new_lines:
+                                fh.write(ln + "\n")
+                        files_copied += 1
+                    continue
+
+                if target.exists():
+                    if _sha256_file(target) == _sha256_file(item):
+                        skipped_existing += 1
+                        continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(item, target)
+                files_copied += 1
+
+        if (src / "archive_502").is_dir() or (src / "prospective").is_dir():
+            if (src / "archive_502").is_dir():
+                _copy_tree_safe(src / "archive_502", self.archive_dir)
+            if (src / "prospective" / "paper_tracking_final").is_dir():
+                _copy_tree_safe(src / "prospective" / "paper_tracking_final", self.paper_dir)
+            if (src / "prospective" / "sessions").is_dir():
+                _copy_tree_safe(src / "prospective" / "sessions", self.prospective_sessions_dir)
+            if (src / "prospective" / "archive").is_dir():
+                _copy_tree_safe(src / "prospective" / "archive", self.prospective_archive_dir)
+        elif (src / "dataset_manifest.json").exists():
+            # Direct daily_research archive root (contains raw/, normalized/, dataset_manifest.json)
+            _copy_tree_safe(src, self.archive_dir)
+        elif (src / "paper_signals_ledger.jsonl").exists():
+            _copy_tree_safe(src, self.paper_dir)
+        else:
+            raise ValueError(
+                "Unrecognized archive layout: expected 'archive_502/', 'prospective/', 'dataset_manifest.json', or 'paper_signals_ledger.jsonl'."
+            )
+
+        manifest = self._load_manifest()
+        return {
+            "status": "IMPORTED",
+            "source_dir": str(src),
+            "target_root": str(self.data_root),
+            "files_copied": files_copied,
+            "skipped_existing": skipped_existing,
+            "sessions_discovered": len(manifest.get("sessions", [])),
+        }

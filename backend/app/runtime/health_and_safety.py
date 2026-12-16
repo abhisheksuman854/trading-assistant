@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from backend.app.data.session_clock import IST_ZONE
+from backend.app.data.session_clock import IST_ZONE, IndianMarketSessionClock
 
 
 # Tailscale IPv4 CGNAT (100.64.0.0/10) and IPv6 ULA prefix (fd7a:115c:a1e0::/48)
@@ -222,6 +222,28 @@ class FeedState:
     UNINITIALIZED = "UNINITIALIZED"
 
 
+class TransportState:
+    SOCKET_CONNECTING = "SOCKET_CONNECTING"
+    SOCKET_CONNECTED = "SOCKET_CONNECTED"
+    SOCKET_DISCONNECTED = "SOCKET_DISCONNECTED"
+    SOCKET_RECONNECTING = "SOCKET_RECONNECTING"
+
+
+class SubscriptionState:
+    UNSUBSCRIBED = "UNSUBSCRIBED"
+    SUBSCRIBING = "SUBSCRIBING"
+    SUBSCRIBED = "SUBSCRIBED"
+    SUBSCRIPTION_FAILED = "SUBSCRIPTION_FAILED"
+
+
+class MarketDataDeliveryState:
+    WAITING_FOR_TICKS = "WAITING_FOR_TICKS"
+    RECEIVING_TICKS = "RECEIVING_TICKS"
+    STALE = "STALE"
+    FEED_API_OUTAGE = "FEED_API_OUTAGE"
+    OUTSIDE_TRADING_HOURS = "OUTSIDE_TRADING_HOURS"
+
+
 class FreshnessState:
     FRESH = "FRESH"
     STALE = "STALE"
@@ -268,13 +290,32 @@ class RuntimeHealthCoordinator:
         self.network_connectivity: str = NetworkState.UNKNOWN
         self.network_detail: str = "Internet reachability not yet verified."
 
-        # Signal 3: Feed connectivity
+        # Signal 3: Feed connectivity & explicit WS transport/subscription/delivery lifecycle
         self.feed_connectivity: str = FeedState.UNINITIALIZED
         self.feed_detail: str = "Market data feed has not streamed yet."
+        self.transport_status: str = TransportState.SOCKET_DISCONNECTED
+        self.transport_detail: str = "WebSocket V2 stream not connected."
+        self.subscription_status: str = SubscriptionState.UNSUBSCRIBED
+        self.subscription_detail: str = "No active WebSocket instrument subscriptions."
+        self.subscribed_instruments_count: int = 0
+        self.market_data_delivery_status: str = MarketDataDeliveryState.WAITING_FOR_TICKS
+        self.feed_source: str = "NONE"
 
-        # Signal 4 & 5: Last received market-data timestamp & freshness
+        # Signal 4 & 5: Last received market-data timestamp, exchange timestamp, & freshness
         self.last_market_data_timestamp: Optional[str] = None
         self._last_market_data_dt: Optional[datetime] = None
+        self._last_exchange_timestamp_dt: Optional[datetime] = None
+        self.last_exchange_timestamp: Optional[str] = None
+        self.exchange_timestamp_available: bool = False
+        self.exchange_time_limitation: Optional[str] = "No exchange market-data timestamp received yet."
+        self.last_traded_timestamp: Optional[str] = None
+        self.last_rest_snapshot_timestamp: Optional[str] = None
+        self.last_heartbeat_pong_timestamp: Optional[str] = None
+        self.valid_tick_count: int = 0
+        self.stale_exchange_tick_count: int = 0
+        self.rejected_packet_count: int = 0
+        self._active_ws_gen: int = 0
+        self._session_clock = IndianMarketSessionClock()
         self._sleep_invalidated_feed: bool = False
 
         # Signal 6: Calculation & local DB/storage health
@@ -439,8 +480,26 @@ class RuntimeHealthCoordinator:
         self.broker_auth_status = BrokerAuthState.EXPLICIT_AUTH_REQUIRED
         self.broker_auth_detail = "Post-reboot explicit Angel One authentication or approved session required."
         self.feed_connectivity = FeedState.UNINITIALIZED
+        self.transport_status = TransportState.SOCKET_DISCONNECTED
+        self.transport_detail = "WebSocket V2 stream not connected."
+        self.subscription_status = SubscriptionState.UNSUBSCRIBED
+        self.subscription_detail = "No active WebSocket instrument subscriptions."
+        self.subscribed_instruments_count = 0
+        self.market_data_delivery_status = MarketDataDeliveryState.WAITING_FOR_TICKS
+        self.feed_source = "NONE"
         self.last_market_data_timestamp = None
         self._last_market_data_dt = None
+        self._last_exchange_timestamp_dt = None
+        self.last_exchange_timestamp = None
+        self.exchange_timestamp_available = False
+        self.exchange_time_limitation = "No exchange market-data timestamp received yet."
+        self.last_traded_timestamp = None
+        self.last_rest_snapshot_timestamp = None
+        self.last_heartbeat_pong_timestamp = None
+        self.valid_tick_count = 0
+        self.stale_exchange_tick_count = 0
+        self.rejected_packet_count = 0
+        self._active_ws_gen = 0
         self.network_connectivity = NetworkState.ONLINE if internet_ok else NetworkState.UNKNOWN
         self.network_detail = "Internet connectivity reachable." if internet_ok else "Network probe pending."
         steps.append(
@@ -500,6 +559,10 @@ class RuntimeHealthCoordinator:
             self.broker_auth_detail = reason or "Angel One authentication session expired."
             self.feed_connectivity = FeedState.DISCONNECTED
             self.feed_detail = "Market feed stopped: broker auth expired."
+            self.transport_status = TransportState.SOCKET_DISCONNECTED
+            self.transport_detail = "WebSocket disconnected: broker auth expired."
+            self.subscription_status = SubscriptionState.UNSUBSCRIBED
+            self.market_data_delivery_status = MarketDataDeliveryState.WAITING_FOR_TICKS
         elif success:
             self.broker_auth_status = BrokerAuthState.AUTHENTICATED
             self.broker_auth_detail = reason or "Angel One SmartAPI session authenticated."
@@ -508,9 +571,12 @@ class RuntimeHealthCoordinator:
             self.broker_auth_status = BrokerAuthState.AUTH_FAILED
             self.broker_auth_detail = reason or "Angel One authentication failed."
             self.feed_connectivity = FeedState.DISCONNECTED
+            self.transport_status = TransportState.SOCKET_DISCONNECTED
+            self.subscription_status = SubscriptionState.UNSUBSCRIBED
 
     def mark_broker_api_outage(self, rate_limited: bool = False, reason: str = "") -> None:
         self.feed_connectivity = FeedState.RATE_LIMITED if rate_limited else FeedState.API_OUTAGE
+        self.market_data_delivery_status = MarketDataDeliveryState.FEED_API_OUTAGE
         self.feed_detail = reason or (
             "Angel One API rate-limit or upstream error." if rate_limited else "Angel One broker API unreachable or returning errors."
         )
@@ -518,11 +584,99 @@ class RuntimeHealthCoordinator:
     def mark_sleep_interruption(self, sleep_duration_sec: float, detected_at_iso: str) -> None:
         self._sleep_invalidated_feed = True
         self.feed_connectivity = FeedState.DISCONNECTED
+        self.transport_status = TransportState.SOCKET_DISCONNECTED
+        self.transport_detail = "WebSocket disconnected due to Home Mac sleep interruption."
+        self.subscription_status = SubscriptionState.UNSUBSCRIBED
+        self.market_data_delivery_status = MarketDataDeliveryState.STALE
         self.feed_detail = (
             f"Home Mac woke from unexpected sleep ({sleep_duration_sec:.1f}s gap at {detected_at_iso}); "
-            "cached quotes invalidated pending fresh broker poll."
+            "cached quotes invalidated pending fresh broker stream."
         )
         self.recovery_notes.append(self.feed_detail)
+
+    def set_active_ws_generation(self, conn_gen: int) -> None:
+        self._active_ws_gen = max(self._active_ws_gen, int(conn_gen))
+
+    def _is_stale_gen(self, conn_gen: Optional[int]) -> bool:
+        return conn_gen is not None and int(conn_gen) < self._active_ws_gen
+
+    def mark_ws_transport(
+        self,
+        state: str,
+        detail: str = "",
+        conn_gen: Optional[int] = None,
+    ) -> None:
+        """Record WebSocket transport lifecycle state without advancing tick freshness."""
+        if self._is_stale_gen(conn_gen):
+            return
+        if conn_gen is not None and int(conn_gen) > self._active_ws_gen:
+            self._active_ws_gen = int(conn_gen)
+        self.transport_status = state
+        self.transport_detail = detail or state
+        if state in {TransportState.SOCKET_DISCONNECTED, TransportState.SOCKET_RECONNECTING}:
+            if self.feed_connectivity == FeedState.CONNECTED:
+                self.feed_connectivity = FeedState.DISCONNECTED
+            if state == TransportState.SOCKET_DISCONNECTED:
+                self.subscription_status = SubscriptionState.UNSUBSCRIBED
+                self.subscribed_instruments_count = 0
+            if self.market_data_delivery_status == MarketDataDeliveryState.RECEIVING_TICKS:
+                self.market_data_delivery_status = MarketDataDeliveryState.WAITING_FOR_TICKS
+            self.feed_detail = self.transport_detail
+        elif state in {TransportState.SOCKET_CONNECTING, TransportState.SOCKET_CONNECTED}:
+            if self.feed_connectivity == FeedState.UNINITIALIZED:
+                self.feed_detail = self.transport_detail
+
+    def mark_ws_subscription(
+        self,
+        state: str,
+        count: int = 0,
+        detail: str = "",
+        conn_gen: Optional[int] = None,
+    ) -> None:
+        """Record subscription handshake state without advancing tick freshness."""
+        if self._is_stale_gen(conn_gen):
+            return
+        self.subscription_status = state
+        self.subscribed_instruments_count = max(0, int(count))
+        self.subscription_detail = detail or state
+        if state == SubscriptionState.SUBSCRIPTION_FAILED:
+            self.feed_detail = self.subscription_detail
+
+    def mark_ws_heartbeat_pong(
+        self,
+        now_utc: Optional[datetime] = None,
+        conn_gen: Optional[int] = None,
+    ) -> None:
+        """Record heartbeat pong strictly for transport health; never refreshes data freshness."""
+        if self._is_stale_gen(conn_gen):
+            return
+        dt = now_utc or self._now()
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        self.last_heartbeat_pong_timestamp = dt.astimezone(IST_ZONE).isoformat()
+
+    def mark_ws_packet_rejected(self, reason: str = "", conn_gen: Optional[int] = None) -> None:
+        if self._is_stale_gen(conn_gen):
+            return
+        self.rejected_packet_count += 1
+        if reason:
+            self.feed_detail = f"Rejected malformed WS packet: {reason}"
+
+    def mark_rest_snapshot(
+        self,
+        has_data: bool,
+        timestamp_utc: Optional[datetime] = None,
+        detail: str = "",
+    ) -> None:
+        """Record REST quote snapshot explicitly separate from WebSocket LIVE streaming."""
+        dt = timestamp_utc or self._now()
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        self.last_rest_snapshot_timestamp = dt.astimezone(IST_ZONE).isoformat()
+        if self.feed_source != "WEBSOCKET_V2":
+            self.feed_source = "REST_SNAPSHOT" if has_data else "NONE"
+            if has_data and self.transport_status != TransportState.SOCKET_CONNECTED:
+                self.feed_detail = detail or "REST quote snapshot cached (WebSocket V2 not streaming)."
 
     def mark_frontend_status(self, healthy: bool, detail: str = "") -> None:
         self.frontend_healthy = healthy
@@ -575,40 +729,97 @@ class RuntimeHealthCoordinator:
         self,
         tick_timestamp: Optional[datetime] = None,
         now_utc: Optional[datetime] = None,
-    ) -> None:
+        exchange_timestamp: Optional[datetime] = None,
+        last_traded_timestamp: Optional[datetime] = None,
+        source: str = "WEBSOCKET_V2",
+        conn_gen: Optional[int] = None,
+    ) -> bool:
+        """
+        Record arrival of a genuine market-data tick packet.
+        Requires authenticated broker, online network, and non-stale exchange timestamp.
+        Never fabricates exchange timestamps or accepts heartbeats/REST as WS streaming.
+        """
         if self.broker_auth_status != BrokerAuthState.AUTHENTICATED:
-            return
+            return False
         if self.network_connectivity != NetworkState.ONLINE:
-            return
-        dt = tick_timestamp or now_utc or self._now()
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        self._last_market_data_dt = dt
-        self.last_market_data_timestamp = dt.astimezone(IST_ZONE).isoformat()
+            return False
+        if self._is_stale_gen(conn_gen):
+            return False
+        if source != "WEBSOCKET_V2":
+            self.mark_rest_snapshot(has_data=True, timestamp_utc=tick_timestamp or now_utc)
+            return False
+
+        received_at = tick_timestamp or now_utc or self._now()
+        if received_at.tzinfo is None:
+            received_at = received_at.replace(tzinfo=timezone.utc)
+
+        if exchange_timestamp is None:
+            self.exchange_timestamp_available = False
+            self.exchange_time_limitation = "Exchange timestamp missing on incoming packet; refusing LIVE freshness."
+            self.rejected_packet_count += 1
+            return False
+
+        exch_dt = exchange_timestamp
+        if exch_dt.tzinfo is None:
+            exch_dt = exch_dt.replace(tzinfo=timezone.utc)
+
+        exch_age = (received_at - exch_dt).total_seconds()
+        if exch_age > self.freshness_ttl_seconds:
+            self.stale_exchange_tick_count += 1
+            self.last_exchange_timestamp = exch_dt.astimezone(IST_ZONE).isoformat()
+            self.exchange_timestamp_available = True
+            self.exchange_time_limitation = (
+                f"Rejected stale exchange timestamp ({round(exch_age, 2)}s old > {self.freshness_ttl_seconds}s TTL)."
+            )
+            return False
+        if exch_age < -60.0:
+            self.rejected_packet_count += 1
+            self.exchange_time_limitation = "Rejected packet with invalid future exchange timestamp."
+            return False
+
+        self._last_market_data_dt = received_at
+        self.last_market_data_timestamp = received_at.astimezone(IST_ZONE).isoformat()
+        self._last_exchange_timestamp_dt = exch_dt
+        self.last_exchange_timestamp = exch_dt.astimezone(IST_ZONE).isoformat()
+        self.exchange_timestamp_available = True
+        self.exchange_time_limitation = None
+        if last_traded_timestamp is not None:
+            ltt = last_traded_timestamp if last_traded_timestamp.tzinfo else last_traded_timestamp.replace(tzinfo=timezone.utc)
+            self.last_traded_timestamp = ltt.astimezone(IST_ZONE).isoformat()
+
+        self.valid_tick_count += 1
+        self.feed_source = "WEBSOCKET_V2"
         self.feed_connectivity = FeedState.CONNECTED
-        self.feed_detail = "Streaming verified quotes from Angel One."
+        self.feed_detail = "Receiving live ticks via Angel One SmartWebSocket V2."
+        self.market_data_delivery_status = MarketDataDeliveryState.RECEIVING_TICKS
         self._sleep_invalidated_feed = False
+        return True
 
     def compute_freshness(self, now_utc: Optional[datetime] = None) -> Dict[str, Any]:
-        if self._last_market_data_dt is None:
+        if self._last_market_data_dt is None or self._last_exchange_timestamp_dt is None:
             return {
                 "market_data_freshness": FreshnessState.UNAVAILABLE,
                 "age_seconds": None,
+                "exchange_age_seconds": None,
                 "ttl_seconds": self.freshness_ttl_seconds,
             }
         now = now_utc or self._now()
         if now.tzinfo is None:
             now = now.replace(tzinfo=timezone.utc)
-        age = max(0.0, (now - self._last_market_data_dt).total_seconds())
-        if self._sleep_invalidated_feed or age > self.freshness_ttl_seconds:
+        receipt_age = max(0.0, (now - self._last_market_data_dt).total_seconds())
+        exchange_age = max(0.0, (now - self._last_exchange_timestamp_dt).total_seconds())
+        effective_age = max(receipt_age, exchange_age)
+        if self._sleep_invalidated_feed or effective_age > self.freshness_ttl_seconds:
             return {
                 "market_data_freshness": FreshnessState.STALE,
-                "age_seconds": round(age, 2),
+                "age_seconds": round(effective_age, 2),
+                "exchange_age_seconds": round(exchange_age, 2),
                 "ttl_seconds": self.freshness_ttl_seconds,
             }
         return {
             "market_data_freshness": FreshnessState.FRESH,
-            "age_seconds": round(age, 2),
+            "age_seconds": round(effective_age, 2),
+            "exchange_age_seconds": round(exchange_age, 2),
             "ttl_seconds": self.freshness_ttl_seconds,
         }
 
@@ -618,8 +829,12 @@ class RuntimeHealthCoordinator:
         power_status: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         now = now_utc or self._now()
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
         freshness = self.compute_freshness(now_utc=now)
         freshness_state = freshness["market_data_freshness"]
+        in_trading_hours = self._session_clock.is_market_open(now)
+        market_session_state = self._session_clock.get_session_state(now)
 
         # Ensure fresh or cached VPN status
         self.check_vpn_status()
@@ -641,6 +856,7 @@ class RuntimeHealthCoordinator:
         remote_summary["proves_live_market_data"] = False  # Enforced invariant
 
         failure_reasons: List[str] = []
+        warnings: List[str] = []
         critical_fail = False
         degraded = False
 
@@ -670,9 +886,28 @@ class RuntimeHealthCoordinator:
         }:
             critical_fail = True
             failure_reasons.append(f"BROKER_AUTH_{self.broker_auth_status}: {self.broker_auth_detail}")
-        if self.feed_connectivity in {FeedState.API_OUTAGE, FeedState.RATE_LIMITED, FeedState.DISCONNECTED}:
+        if self.feed_connectivity in {FeedState.API_OUTAGE, FeedState.RATE_LIMITED}:
             degraded = True
             failure_reasons.append(f"FEED_{self.feed_connectivity}: {self.feed_detail}")
+        elif self.feed_connectivity == FeedState.DISCONNECTED and self.broker_auth_status == BrokerAuthState.AUTHENTICATED:
+            degraded = True
+            failure_reasons.append(f"FEED_DISCONNECTED: {self.feed_detail}")
+
+        if self.broker_auth_status == BrokerAuthState.AUTHENTICATED:
+            if self.transport_status in {TransportState.SOCKET_DISCONNECTED, TransportState.SOCKET_RECONNECTING}:
+                degraded = True
+                failure_reasons.append(f"{self.transport_status}: {self.transport_detail}")
+            elif self.transport_status == TransportState.SOCKET_CONNECTING:
+                degraded = True
+                failure_reasons.append("SOCKET_CONNECTING: Establishing Angel One SmartWebSocket V2 stream.")
+
+            if self.subscription_status == SubscriptionState.SUBSCRIPTION_FAILED:
+                degraded = True
+                failure_reasons.append(f"SUBSCRIPTION_FAILED: {self.subscription_detail}")
+            elif self.subscription_status in {SubscriptionState.UNSUBSCRIBED, SubscriptionState.SUBSCRIBING} and self.transport_status == TransportState.SOCKET_CONNECTED:
+                degraded = True
+                failure_reasons.append(f"{self.subscription_status}: {self.subscription_detail}")
+
         if freshness_state == FreshnessState.STALE:
             degraded = True
             failure_reasons.append(
@@ -680,7 +915,14 @@ class RuntimeHealthCoordinator:
             )
         elif freshness_state == FreshnessState.UNAVAILABLE and self.broker_auth_status == BrokerAuthState.AUTHENTICATED:
             degraded = True
-            failure_reasons.append("NO_MARKET_TICKS_YET: Authenticated with broker but no live tick timestamp received yet.")
+            if not in_trading_hours:
+                warnings.append("OUTSIDE_TRADING_HOURS: NSE market is closed; WebSocket ticks unavailable.")
+            else:
+                failure_reasons.append("WAITING_FOR_TICKS: Authenticated with broker; awaiting valid SmartWebSocket V2 tick.")
+
+        if not in_trading_hours and freshness_state == FreshnessState.FRESH:
+            degraded = True
+            warnings.append("OUTSIDE_TRADING_HOURS: Refusing LIVE status outside verified NSE trading hours.")
 
         if power_status:
             if power_status.get("unexpected_sleep_detected") and self._sleep_invalidated_feed:
@@ -689,20 +931,47 @@ class RuntimeHealthCoordinator:
             if power_status.get("unexpected_shutdown_detected") and self.broker_auth_status != BrokerAuthState.AUTHENTICATED:
                 failure_reasons.append("RECOVERED_FROM_UNEXPECTED_SHUTDOWN: Explicit verification required.")
             if power_status.get("power_source") == "BATTERY_POWER":
-                degraded = True
-                failure_reasons.append("BATTERY_POWER_WARNING: Home Mac unplugged; sleep/power loss risk.")
+                # Battery power is advisory only: do not degrade healthy LIVE status or block broker auth.
+                warnings.append("BATTERY_POWER_WARNING: Home Mac unplugged; sleep/power loss risk.")
+                battery_pct = power_status.get("battery_pct")
+                if isinstance(battery_pct, (int, float)) and battery_pct <= 20:
+                    warnings.append(
+                        f"LOW_BATTERY_WARNING: Home Mac battery low ({int(battery_pct)}%); connect AC power soon to avoid unexpected shutdown."
+                    )
 
         if remote_mode_enabled and not self.vpn_connected:
             failure_reasons.append(f"VPN_DISCONNECTED: {self.vpn_detail}")
 
-        # Engine state classification
+        if self.feed_connectivity in {FeedState.API_OUTAGE, FeedState.RATE_LIMITED}:
+            delivery_status = MarketDataDeliveryState.FEED_API_OUTAGE
+        elif not in_trading_hours:
+            delivery_status = MarketDataDeliveryState.OUTSIDE_TRADING_HOURS
+        elif freshness_state == FreshnessState.STALE:
+            delivery_status = MarketDataDeliveryState.STALE
+        elif (
+            freshness_state == FreshnessState.FRESH
+            and self.transport_status == TransportState.SOCKET_CONNECTED
+            and self.subscription_status == SubscriptionState.SUBSCRIBED
+            and self.exchange_timestamp_available
+        ):
+            delivery_status = MarketDataDeliveryState.RECEIVING_TICKS
+        else:
+            delivery_status = MarketDataDeliveryState.WAITING_FOR_TICKS
+        self.market_data_delivery_status = delivery_status
+
+        # Engine state classification: LIVE strictly requires verified WS connect + sub + fresh exchange tick + trading hours
         all_live_ok = (
             not critical_fail
             and not degraded
+            and in_trading_hours
             and self.broker_auth_status == BrokerAuthState.AUTHENTICATED
             and self.network_connectivity == NetworkState.ONLINE
+            and self.transport_status == TransportState.SOCKET_CONNECTED
+            and self.subscription_status == SubscriptionState.SUBSCRIBED
+            and delivery_status == MarketDataDeliveryState.RECEIVING_TICKS
             and self.feed_connectivity == FeedState.CONNECTED
             and freshness_state == FreshnessState.FRESH
+            and self.exchange_timestamp_available
             and self.calculation_health == CalculationState.HEALTHY
         )
 
@@ -717,7 +986,12 @@ class RuntimeHealthCoordinator:
             data_status = "STALE" if freshness_state == FreshnessState.STALE else "UNAVAILABLE"
         else:
             engine_status = EngineState.DEGRADED
-            data_status = "STALE" if freshness_state == FreshnessState.STALE else "UNAVAILABLE"
+            if freshness_state == FreshnessState.STALE:
+                data_status = "STALE"
+            elif self.feed_source == "REST_SNAPSHOT":
+                data_status = "REST_SNAPSHOT"
+            else:
+                data_status = "UNAVAILABLE"
 
         tls_enabled = (
             bool(getattr(self.remote_access_manager, "tls_enabled", False))
@@ -752,10 +1026,29 @@ class RuntimeHealthCoordinator:
                 "network_detail": self.network_detail,
                 "feed_connectivity": self.feed_connectivity,
                 "feed_detail": self.feed_detail,
+                "transport_status": self.transport_status,
+                "transport_detail": self.transport_detail,
+                "subscription_status": self.subscription_status,
+                "subscription_detail": self.subscription_detail,
+                "subscribed_instruments_count": self.subscribed_instruments_count,
+                "market_data_delivery_status": delivery_status,
+                "feed_source": self.feed_source,
                 "last_market_data_timestamp": self.last_market_data_timestamp,
+                "last_exchange_timestamp": self.last_exchange_timestamp,
+                "exchange_timestamp_available": self.exchange_timestamp_available,
+                "exchange_time_limitation": self.exchange_time_limitation,
+                "last_traded_timestamp": self.last_traded_timestamp,
+                "last_rest_snapshot_timestamp": self.last_rest_snapshot_timestamp,
+                "last_heartbeat_pong_timestamp": self.last_heartbeat_pong_timestamp,
                 "market_data_freshness": freshness_state,
                 "market_data_age_seconds": freshness["age_seconds"],
+                "exchange_data_age_seconds": freshness.get("exchange_age_seconds"),
                 "freshness_ttl_seconds": freshness["ttl_seconds"],
+                "valid_tick_count": self.valid_tick_count,
+                "stale_exchange_tick_count": self.stale_exchange_tick_count,
+                "rejected_packet_count": self.rejected_packet_count,
+                "in_trading_hours": in_trading_hours,
+                "market_session_state": market_session_state,
                 "calculation_health": self.calculation_health,
                 "calculation_detail": self.calculation_detail,
                 "remote_client_connectivity": remote_summary,
@@ -768,6 +1061,7 @@ class RuntimeHealthCoordinator:
             },
             "startup_steps": [asdict(s) for s in self.startup_steps],
             "failure_reasons": failure_reasons,
+            "warnings": warnings,
             "recovery_notes": list(self.recovery_notes[-10:]),
             "power": power_status,
         }

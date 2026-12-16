@@ -24,7 +24,13 @@ if str(_BACKEND_DIR) not in sys.path:
 
 from backend.app.data.angel_one import AngelOneSmartAPIProvider, TOKEN_MAP
 from backend.app.main import TradeLensAppRuntime, make_api_handler
-from backend.app.runtime.health_and_safety import BrokerAuthState, EngineState, RuntimeHealthCoordinator
+from backend.app.runtime.health_and_safety import (
+    BrokerAuthState,
+    EngineState,
+    RuntimeHealthCoordinator,
+    SubscriptionState,
+    TransportState,
+)
 from backend.app.runtime.power_policy import PowerAndSleepMonitor
 from backend.app.runtime.security import RemoteAccessManager
 from backend.app.runtime.supervisor import (
@@ -223,10 +229,12 @@ def _make_runtime(tmp_dir: Path, provider, probe_secret: str = "probe_secret_123
     ledger_path = tmp_dir / "ledger.json"
     ledger_path.write_text(json.dumps({"initial_capital": 50000.0, "trades": []}), encoding="utf-8")
 
-    health = RuntimeHealthCoordinator(freshness_ttl_seconds=30.0)
+    trading_clock = lambda: datetime(2026, 12, 15, 5, 0, 0, tzinfo=timezone.utc)  # 10:30 IST
+    health = RuntimeHealthCoordinator(freshness_ttl_seconds=30.0, clock=trading_clock)
     health.mark_vpn_status(False, "Tailscale disabled in unit test.")
     power = PowerAndSleepMonitor(
         state_dir / "heartbeat.json",
+        wall_clock=trading_clock,
         cmd_runner=lambda _c: (0, "AC Power\nNow drawing from 'AC Power'\n100%", ""),
     )
     mgr = RemoteAccessManager(
@@ -255,6 +263,18 @@ def _make_runtime(tmp_dir: Path, provider, probe_secret: str = "probe_secret_123
     )
 
 
+def _simulate_ws_live(rt: TradeLensAppRuntime) -> None:
+    now = rt.health._now()
+    rt.health.mark_ws_transport(TransportState.SOCKET_CONNECTED, "Mock WS connected.")
+    rt.health.mark_ws_subscription(SubscriptionState.SUBSCRIBED, count=12, detail="Mock WS subscribed.")
+    rt.health.record_market_data_tick(
+        tick_timestamp=now,
+        now_utc=now,
+        exchange_timestamp=now,
+        source="WEBSOCKET_V2",
+    )
+
+
 class TestHealthProbeStarvationRegression(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -277,6 +297,7 @@ class TestHealthProbeStarvationRegression(unittest.TestCase):
         self.assertEqual(boot_health["signals"]["broker_auth_status"], BrokerAuthState.EXPLICIT_AUTH_REQUIRED)
 
         rt.authenticate_broker(verify_fresh_tick=True)
+        _simulate_ws_live(rt)
 
         scan_result = {}
 
@@ -383,6 +404,7 @@ class TestHealthProbeStarvationRegression(unittest.TestCase):
         probe_secret = "probe_secret_regression_02"
         rt = _make_runtime(self.tmp_path, provider, probe_secret=probe_secret)
         rt.authenticate_broker(verify_fresh_tick=True)
+        _simulate_ws_live(rt)
         handler_cls = make_api_handler(rt)
 
         def _in_memory_urlopen(req, timeout=2.0, context=None):
@@ -455,6 +477,7 @@ class TestHealthProbeStarvationRegression(unittest.TestCase):
         provider = _BlockingStubProvider(release_event=release)
         rt = _make_runtime(self.tmp_path, provider)
         rt.authenticate_broker(verify_fresh_tick=True)
+        _simulate_ws_live(rt)
 
         results = []
         errors = []
@@ -535,6 +558,7 @@ class TestHealthProbeStarvationRegression(unittest.TestCase):
         provider = _BlockingStubProvider(release_event=release)
         rt = _make_runtime(self.tmp_path, provider)
         rt.authenticate_broker(verify_fresh_tick=True)
+        _simulate_ws_live(rt)
 
         scan_thread = threading.Thread(target=rt.get_scan_payload, daemon=True)
         scan_thread.start()

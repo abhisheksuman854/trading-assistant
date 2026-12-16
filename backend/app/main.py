@@ -94,13 +94,20 @@ from app.core.shortlist_engine import (
     scan_and_shortlist_universe,
 )
 from app.core.tip_verifier import verify_tip_setup
-from app.data.angel_one import AngelOneSmartAPIProvider
+from app.data.angel_one import AngelOneSmartAPIProvider, TOKEN_TO_SYMBOL
+from app.data.angel_one_ws import AngelOneSmartWebSocketFeed, MODE_QUOTE
+from app.data.chart_ohlcv_service import ChartOHLCVService, SUPPORTED_CHART_TIMEFRAMES
+from app.data.fno_tokens import FNO_TOKEN_MAP
+from app.data.session_clock import IndianMarketSessionClock
 from app.data.sample_universe import SampleUniverseProvider
 from backend.app.runtime.health_and_safety import (
     BrokerAuthState,
     FeedState,
+    MarketDataDeliveryState,
     NetworkState,
     RuntimeHealthCoordinator,
+    SubscriptionState,
+    TransportState,
 )
 from backend.app.runtime.power_policy import PowerAndSleepMonitor
 from backend.app.runtime.security import (
@@ -120,7 +127,7 @@ from backend.app.runtime.security import (
     wrap_server_tls,
 )
 from backend.app.runtime.stage_b_setup import StageBSetupCoordinator
-from backend.app.runtime.supervisor import TradeLensSupervisor
+from backend.app.runtime.supervisor import TradeLensSupervisor, build_redacted_logger
 from backend.app.core.historical_research_service import HistoricalResearchService
 
 
@@ -149,6 +156,10 @@ class TradeLensAppRuntime:
         environ: Optional[Dict[str, str]] = None,
         allowed_peer_ips: Optional[List[str]] = None,
         stage_b_progress_path: Optional[Path | str] = None,
+        ws_feed: Optional[AngelOneSmartWebSocketFeed] = None,
+        ws_transport_factory: Optional[Callable[..., Any]] = None,
+        ws_clock: Optional[Callable[[], datetime]] = None,
+        ws_mono_clock: Optional[Callable[[], float]] = None,
     ) -> None:
         self.environ = dict(environ) if environ is not None else read_env_dict()
         self.state_dir = Path(
@@ -220,6 +231,8 @@ class TradeLensAppRuntime:
             heartbeat_path=self.state_dir / "heartbeat.json",
             on_unexpected_sleep=self._handle_unexpected_sleep,
         )
+        if getattr(self.power_monitor, "_on_unexpected_sleep", None) is None:
+            self.power_monitor._on_unexpected_sleep = self._handle_unexpected_sleep
 
         if allow_sample_fallback is None:
             self.allow_sample_fallback = self.environ.get("TRADELENS_ALLOW_SIMULATED_FALLBACK", "0") == "1"
@@ -243,6 +256,11 @@ class TradeLensAppRuntime:
             environ=self.environ,
         )
         self.research_service = HistoricalResearchService()
+        self.chart_service = ChartOHLCVService(
+            state_dir=self.state_dir,
+            historical_store=self.research_service.store,
+            clock=lambda: IndianMarketSessionClock.to_ist(self.health._now()),
+        )
         from backend.app.runtime.research_exports import ResearchExportService
         self.research_exports = ResearchExportService(
             repo_root=REPO_ROOT,
@@ -251,6 +269,24 @@ class TradeLensAppRuntime:
         )
         self.httpd: Optional[ThreadingTradeLensServer] = None
         self.logger = self._setup_logger()
+        self.ws_logger = build_redacted_logger(
+            f"tradelens.ws_feed.{id(self)}",
+            self.state_dir / "feed_diagnostics.log",
+            extra_secrets_provider=self._collect_all_secrets,
+        )
+        self._ws_transport_factory = ws_transport_factory
+        self.ws_feed = ws_feed or AngelOneSmartWebSocketFeed(
+            on_transport_state=self._on_ws_transport_state,
+            on_subscription_state=self._on_ws_subscription_state,
+            on_tick=self._on_ws_tick,
+            on_heartbeat_pong=self._on_ws_heartbeat_pong,
+            on_auth_expired=self._on_ws_auth_expired,
+            on_packet_rejected=self._on_ws_packet_rejected,
+            transport_factory=ws_transport_factory,
+            logger=self.ws_logger,
+            clock=ws_clock or (lambda: self.health._now()),
+            mono_clock=ws_mono_clock,
+        )
         if self.remote_access.remote_mode_enabled and not self.remote_access.allowed_peer_ips:
             self.logger.warning(
                 "SECURITY_ADVISORY: remote mode enabled without TRADELENS_ALLOWED_PEER_IPS; "
@@ -263,6 +299,19 @@ class TradeLensAppRuntime:
         """Order execution is permanently disabled in TradeLens AI."""
         return False
 
+    def _collect_all_secrets(self) -> List[str]:
+        secrets_list = list(
+            collect_known_secrets(
+                environ=self.environ,
+                extra_secrets=self.remote_access.active_ephemeral_secrets(),
+            )
+        )
+        for attr in ("jwt_token", "feed_token", "refresh_token", "api_key", "password", "totp_secret"):
+            val = getattr(self.provider, attr, None)
+            if isinstance(val, str) and val:
+                secrets_list.append(val)
+        return secrets_list
+
     def _setup_logger(self) -> logging.Logger:
         logger = logging.getLogger(f"tradelens.api.{id(self)}")
         logger.setLevel(logging.INFO)
@@ -270,17 +319,132 @@ class TradeLensAppRuntime:
         for h in list(logger.handlers):
             logger.removeHandler(h)
         handler = logging.StreamHandler(sys.stderr)
-        handler.addFilter(
-            RedactingLogFilter(
-                extra_secrets_provider=lambda: collect_known_secrets(
-                    environ=self.environ,
-                    extra_secrets=self.remote_access.active_ephemeral_secrets(),
-                )
-            )
-        )
+        handler.addFilter(RedactingLogFilter(extra_secrets_provider=self._collect_all_secrets))
         handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s"))
         logger.addHandler(handler)
         return logger
+
+    _VALID_TRANSPORT_STATES = {
+        TransportState.SOCKET_CONNECTING,
+        TransportState.SOCKET_CONNECTED,
+        TransportState.SOCKET_DISCONNECTED,
+        TransportState.SOCKET_RECONNECTING,
+    }
+    _VALID_SUBSCRIPTION_STATES = {
+        SubscriptionState.UNSUBSCRIBED,
+        SubscriptionState.SUBSCRIBING,
+        SubscriptionState.SUBSCRIBED,
+        SubscriptionState.SUBSCRIPTION_FAILED,
+    }
+
+    def _on_ws_transport_state(self, state_str: str, detail: str, conn_gen: int) -> None:
+        safe_detail = redact_runtime_text(detail, environ=self.environ, extra_secrets=self._collect_all_secrets())
+        if state_str not in self._VALID_TRANSPORT_STATES:
+            return
+        with self._health_lock:
+            self.health.mark_ws_transport(state_str, detail=safe_detail, conn_gen=conn_gen)
+
+    def _on_ws_subscription_state(self, state_str: str, count: int, detail: str, conn_gen: int) -> None:
+        safe_detail = redact_runtime_text(detail, environ=self.environ, extra_secrets=self._collect_all_secrets())
+        if state_str not in self._VALID_SUBSCRIPTION_STATES:
+            return
+        with self._health_lock:
+            self.health.mark_ws_subscription(state_str, count=count, detail=safe_detail, conn_gen=conn_gen)
+
+    def _on_ws_heartbeat_pong(self, now_utc: datetime, conn_gen: int) -> None:
+        with self._health_lock:
+            self.health.mark_ws_heartbeat_pong(now_utc=now_utc, conn_gen=conn_gen)
+
+    def _on_ws_packet_rejected(self, reason: str, conn_gen: int) -> None:
+        safe_reason = redact_runtime_text(reason, environ=self.environ, extra_secrets=self._collect_all_secrets())
+        with self._health_lock:
+            self.health.mark_ws_packet_rejected(reason=safe_reason, conn_gen=conn_gen)
+
+    def _on_ws_auth_expired(self, reason: str, conn_gen: int) -> None:
+        safe_reason = redact_runtime_text(reason, environ=self.environ, extra_secrets=self._collect_all_secrets())
+        with self._health_lock:
+            if conn_gen < self.health._active_ws_gen:
+                return
+            if hasattr(self.provider, "is_authenticated"):
+                self.provider.is_authenticated = False
+            self.invalidate_universe_cache()
+            self.health.mark_broker_auth_result(False, expired=True, reason=safe_reason)
+
+    def _on_ws_tick(self, packet: Dict[str, Any], received_at_utc: datetime, conn_gen: int) -> None:
+        with self._health_lock:
+            if conn_gen < self.health._active_ws_gen:
+                return
+            now_utc = self.health._now()
+        apply_fn = getattr(self.provider, "apply_ws_tick", None)
+        resolved_sym: Optional[str] = None
+        if callable(apply_fn):
+            try:
+                resolved_sym = apply_fn(packet, received_at_utc=received_at_utc)
+            except Exception as exc:
+                self.ws_logger.warning(
+                    "Failed to apply WS tick to provider cache: %s",
+                    redact_runtime_text(str(exc), environ=self.environ, extra_secrets=self._collect_all_secrets()),
+                )
+        exch_ts = packet.get("exchange_timestamp_utc")
+        ltt_ts = packet.get("last_traded_timestamp_utc")
+        with self._health_lock:
+            tick_ok = self.health.record_market_data_tick(
+                tick_timestamp=received_at_utc,
+                now_utc=now_utc,
+                exchange_timestamp=exch_ts,
+                last_traded_timestamp=ltt_ts,
+                source="WEBSOCKET_V2",
+                conn_gen=conn_gen,
+            )
+        if tick_ok:
+            chart_sym = resolved_sym or TOKEN_TO_SYMBOL.get(str(packet.get("token") or "").strip())
+            if chart_sym and packet.get("last_traded_price"):
+                try:
+                    self.chart_service.record_ws_packet(
+                        symbol=chart_sym,
+                        ltp=float(packet["last_traded_price"]),
+                        exchange_dt_utc=exch_ts,
+                        volume=packet.get("volume_trade_for_the_day"),
+                        is_index=bool(FNO_TOKEN_MAP.get(chart_sym, {}).get("is_index", False)),
+                        exchange="NSE",
+                    )
+                except Exception:
+                    pass
+
+    def _start_ws_feed_locked(self) -> None:
+        jwt_token = getattr(self.provider, "jwt_token", None) or ""
+        feed_token = getattr(self.provider, "feed_token", None) or ""
+        api_key = getattr(self.provider, "api_key", None) or ""
+        client_code = getattr(self.provider, "client_code", None) or ""
+        if not (jwt_token and feed_token):
+            with self._health_lock:
+                self.health.mark_ws_transport(
+                    TransportState.SOCKET_DISCONNECTED,
+                    detail="WebSocket V2 feed token missing after broker login.",
+                )
+                self.health.mark_ws_subscription(
+                    SubscriptionState.UNSUBSCRIBED,
+                    count=0,
+                    detail="WebSocket subscriptions inactive without feed token.",
+                )
+            return
+
+        sub_fn = getattr(self.provider, "get_ws_subscriptions", None)
+        token_list = (
+            list(sub_fn())
+            if callable(sub_fn)
+            else [{"exchangeType": 1, "tokens": ["99926000", "99926009", "99926037", "99919000"]}]
+        )
+        conn_gen = self.ws_feed.start(
+            jwt_token=jwt_token,
+            api_key=api_key,
+            client_code=client_code,
+            feed_token=feed_token,
+            token_list=token_list,
+            mode=MODE_QUOTE,
+        )
+        with self._health_lock:
+            self.health.set_active_ws_generation(conn_gen)
 
     def invalidate_universe_cache(self) -> None:
         """Clear any cached stock-universe snapshot on sleep, outage, or auth change."""
@@ -292,6 +456,7 @@ class TradeLensAppRuntime:
             inv_fn()
 
     def _handle_unexpected_sleep(self, drift_seconds: float, detected_at_iso: str) -> None:
+        self.ws_feed.stop(reason="HOME_MAC_SLEEP", wait=False)
         with self._health_lock:
             self.health.mark_sleep_interruption(drift_seconds, detected_at_iso)
             # Invalidate cached quotes after unexpected Home Mac sleep
@@ -299,7 +464,7 @@ class TradeLensAppRuntime:
                 self.provider.cached_quotes = {}
             self.invalidate_universe_cache()
         self.logger.warning(
-            "Home Mac sleep interruption detected (%.1fs); broker feed invalidated until refreshed.",
+            "Home Mac sleep interruption detected (%.1fs); broker WebSocket feed stopped and invalidated until refreshed.",
             drift_seconds,
         )
 
@@ -329,6 +494,7 @@ class TradeLensAppRuntime:
             try:
                 ok = bool(self.provider.connect())
             except Exception as exc:
+                self.ws_feed.stop(reason="AUTH_EXCEPTION", wait=False)
                 with self._health_lock:
                     self.invalidate_universe_cache()
                     self.health.mark_broker_auth_result(
@@ -337,6 +503,7 @@ class TradeLensAppRuntime:
                     return self.health.evaluate(power_status=self.power_monitor.get_status())
 
             if not ok or not getattr(self.provider, "is_authenticated", False):
+                self.ws_feed.stop(reason="AUTH_FAILED", wait=False)
                 with self._health_lock:
                     self.invalidate_universe_cache()
                     self.health.mark_broker_auth_result(
@@ -348,7 +515,8 @@ class TradeLensAppRuntime:
             with self._health_lock:
                 self.invalidate_universe_cache()
                 self.health.mark_broker_auth_result(True, reason="Angel One session authenticated explicitly by owner.")
-            if verify_fresh_tick:
+            self._start_ws_feed_locked()
+            if verify_fresh_tick and not self.ws_feed.is_running:
                 self._refresh_live_quotes_locked()
             with self._health_lock:
                 return self.health.evaluate(power_status=self.power_monitor.get_status())
@@ -357,7 +525,11 @@ class TradeLensAppRuntime:
     def _call_provider_no_reconnect(fn: Any, *args: Any, **kwargs: Any) -> Any:
         try:
             sig = inspect.signature(fn)
-            if "_allow_reconnect" in sig.parameters:
+            params = sig.parameters
+            accepts_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+            if not accepts_var_kw:
+                kwargs = {k: v for k, v in kwargs.items() if k in params}
+            if "_allow_reconnect" in params:
                 kwargs = {**kwargs, "_allow_reconnect": False}
         except (TypeError, ValueError):
             pass
@@ -373,6 +545,7 @@ class TradeLensAppRuntime:
                 quotes = self._call_provider_no_reconnect(self.provider.fetch_live_quotes)
                 # Detect if provider internally downgraded due to 401/403 expiry
                 if not getattr(self.provider, "is_authenticated", False):
+                    self.ws_feed.stop(reason="AUTH_EXPIRED", wait=False)
                     with self._health_lock:
                         self.invalidate_universe_cache()
                         self.health.mark_broker_auth_result(
@@ -395,7 +568,11 @@ class TradeLensAppRuntime:
                     return False
                 if quotes:
                     with self._health_lock:
-                        self.health.record_market_data_tick()
+                        # REST snapshot is strictly separate from continuous WebSocket V2 LIVE readiness.
+                        self.health.mark_rest_snapshot(
+                            has_data=True,
+                            detail="REST snapshot fetched explicitly (does not substitute for continuous WebSocket V2 stream).",
+                        )
                     return True
                 with self._health_lock:
                     self.invalidate_universe_cache()
@@ -405,6 +582,7 @@ class TradeLensAppRuntime:
                 with self._health_lock:
                     self.invalidate_universe_cache()
                     if he.code in (401, 403):
+                        self.ws_feed.stop(reason=f"AUTH_HTTP_{he.code}", wait=False)
                         self.health.mark_broker_auth_result(False, expired=True, reason=f"Angel One HTTP {he.code} expired.")
                     elif he.code == 429:
                         self.health.mark_broker_api_outage(rate_limited=True, reason="Angel One rate limit HTTP 429.")
@@ -486,15 +664,14 @@ class TradeLensAppRuntime:
                 self.invalidate_universe_cache()
                 snap = self.health.evaluate(power_status=power_status)
                 fallback_on = self.allow_sample_fallback
-                need_refresh = False
+                need_rest_snapshot = False
             else:
-                fresh = self.health.compute_freshness()
-                need_refresh = not (
-                    fresh["market_data_freshness"] == "FRESH"
-                    and self.health.feed_connectivity == FeedState.CONNECTED
-                )
+                snap = self.health.evaluate(power_status=power_status)
                 fallback_on = False
-                snap = {}
+                need_rest_snapshot = (
+                    snap["data_status"] != "LIVE"
+                    and not self.ws_feed.is_running
+                )
 
         if not eligible:
             if fallback_on:
@@ -503,18 +680,20 @@ class TradeLensAppRuntime:
                 return stocks, snap
             return [], snap
 
-        if need_refresh:
+        if need_rest_snapshot:
             self._refresh_live_quotes_locked()
             with self._health_lock:
                 power_status = self.check_clock_and_power()
                 snap = self.health.evaluate(power_status=power_status)
-                if snap["data_status"] != "LIVE":
-                    self.invalidate_universe_cache()
-                    return [], snap
+
+        if snap["data_status"] != "LIVE":
+            self.invalidate_universe_cache()
+            return [], snap
 
         stocks = self._fetch_live_universe_cached()
         with self._health_lock:
             if not getattr(self.provider, "is_authenticated", False):
+                self.ws_feed.stop(reason="AUTH_EXPIRED", wait=False)
                 self.invalidate_universe_cache()
                 self.health.mark_broker_auth_result(
                     False, expired=True, reason="Angel One HTTP 401/403 token expired."
@@ -524,39 +703,89 @@ class TradeLensAppRuntime:
             snap = self.health.evaluate(power_status=self.check_clock_and_power())
             return stocks, snap
 
+    @staticmethod
+    def _describe_data_source(data_status: str) -> str:
+        if data_status == "LIVE":
+            return "LIVE Angel One SmartWebSocket V2"
+        if data_status == "REST_SNAPSHOT":
+            return "Angel One REST Snapshot (Not Continuous Stream)"
+        if data_status == "STALE":
+            return "STALE Angel One Feed (Last Packet Exceeded TTL)"
+        if data_status == "SIMULATED":
+            return "SIMULATED Benchmark Universe"
+        return "UNAVAILABLE (Fail-Closed Safety Mode)"
+
     def get_health_payload(self) -> Dict[str, Any]:
         with self._health_lock:
             power_status = self.check_clock_and_power()
             eval_snap = self.health.evaluate(power_status=power_status)
+            ws_diag = dict(self.ws_feed.get_diagnostics())
+            ws_diag["rest_snapshot_timestamp"] = eval_snap["signals"].get("last_rest_snapshot_timestamp")
             eval_snap.update(
                 {
                     "status": "ok" if eval_snap["engine_status"] == "LIVE" else eval_snap["engine_status"].lower(),
                     "service": "TradeLens AI Home Market Engine",
-                    "data_source": (
-                        "LIVE Angel One SmartAPI"
-                        if eval_snap["data_status"] == "LIVE"
-                        else "SIMULATED Benchmark Universe"
-                        if eval_snap["data_status"] == "SIMULATED"
-                        else "UNAVAILABLE (Fail-Closed Safety Mode)"
-                    ),
+                    "data_source": self._describe_data_source(eval_snap["data_status"]),
                     "order_execution_enabled": False,
                     "proves_live_market_data": False,
+                    "feed_diagnostics": ws_diag,
                     "server_time": datetime.now(timezone.utc).isoformat(),
                     "version": "1.1.0",
                 }
             )
             return redact_payload(
                 eval_snap,
-                extra_secrets=self.remote_access.active_ephemeral_secrets(),
+                extra_secrets=self._collect_all_secrets(),
                 environ=self.environ,
             )
 
+    def _resolve_indices_for_status(self, snap: Dict[str, Any]) -> List[Dict[str, Any]]:
+        data_status = snap.get("data_status", "UNAVAILABLE")
+        signals = snap.get("signals") or {}
+        in_hours = signals.get("in_trading_hours")
+        session_state = signals.get("market_session_state") or "UNKNOWN"
+        freshness_state = signals.get("market_data_freshness") or "UNAVAILABLE"
+        age_seconds = signals.get("market_data_age_seconds")
+
+        if data_status == "LIVE":
+            return self._call_provider_no_reconnect(
+                self.provider.get_indices,
+                allow_rest_fetch=not self.ws_feed.is_running,
+                market_data_status="LIVE",
+                market_session_status=session_state,
+                freshness_status=freshness_state,
+                age_seconds=age_seconds,
+            )
+        if data_status == "SIMULATED":
+            return self.fallback_provider.get_indices()
+        has_cached = bool(getattr(self.provider, "cached_quotes", None))
+        if getattr(self.provider, "is_authenticated", False) or has_cached:
+            if not in_hours:
+                pres_status = "LAST_RECEIVED"
+            elif data_status == "STALE":
+                pres_status = "STALE"
+            elif data_status == "REST_SNAPSHOT":
+                pres_status = "LAST_RECEIVED"
+            else:
+                pres_status = "LAST_RECEIVED" if has_cached else "UNAVAILABLE"
+            return self._call_provider_no_reconnect(
+                self.provider.get_indices,
+                allow_rest_fetch=False,
+                market_data_status=pres_status,
+                market_session_status=session_state,
+                freshness_status=freshness_state,
+                age_seconds=age_seconds,
+            )
+        return []
+
     def get_scan_payload(self, sentiment: str = "BULLISH", top_n: int = 5) -> Dict[str, Any]:
         stocks, snap = self._active_stock_universe()
+        data_status = snap["data_status"]
+        indices = self._resolve_indices_for_status(snap)
+
         if stocks:
             result = scan_and_shortlist_universe(stocks, top_n=top_n, market_sentiment=sentiment)
-            active_prov = self.provider if snap["data_status"] == "LIVE" else self.fallback_provider
-            result["indices"] = self._call_provider_no_reconnect(active_prov.get_indices)
+            active_prov = self.provider if data_status == "LIVE" else self.fallback_provider
             pos_fn = getattr(active_prov, "get_live_positions", None)
             result["live_portfolio"] = self._call_provider_no_reconnect(pos_fn) if pos_fn else {}
             all_watch = []
@@ -576,10 +805,11 @@ class TradeLensAppRuntime:
                         "score": s.get("composite_score", 76.5),
                         "swing": "Active Setup",
                         "opt": atm_label,
-                        "data_status": snap["data_status"],
+                        "data_status": data_status,
                     }
                 )
             result["all_watchlist_stocks"] = all_watch
+            empty_universe_reason: Optional[str] = None
         else:
             result = {
                 "market_sentiment": "UNAVAILABLE",
@@ -587,31 +817,56 @@ class TradeLensAppRuntime:
                 "top_swing_setups": [],
                 "top_options_setups": [],
                 "avoid_or_vetoed": [],
-                "indices": [],
                 "live_portfolio": {},
                 "all_watchlist_stocks": [],
             }
+            delivery_st = (snap.get("signals") or {}).get("market_data_delivery_status")
+            in_hours = (snap.get("signals") or {}).get("in_trading_hours")
+            auth_st = (snap.get("signals") or {}).get("broker_auth_status")
+            if snap["failure_reasons"]:
+                empty_universe_reason = snap["failure_reasons"][0]
+            elif delivery_st == MarketDataDeliveryState.OUTSIDE_TRADING_HOURS or (
+                auth_st == BrokerAuthState.AUTHENTICATED and in_hours is False
+            ):
+                empty_universe_reason = MarketDataDeliveryState.OUTSIDE_TRADING_HOURS
+            elif data_status != "LIVE":
+                empty_universe_reason = f"UNIVERSE_SKIPPED_NOT_LIVE:{data_status}"
+            else:
+                empty_universe_reason = "LIVE_EQUITY_CANDLE_FETCH_EMPTY"
 
-        result["data_source"] = (
-            "LIVE Angel One SmartAPI"
-            if snap["data_status"] == "LIVE"
-            else "SIMULATED Benchmark Universe"
-            if snap["data_status"] == "SIMULATED"
-            else "UNAVAILABLE"
-        )
-        result["data_status"] = snap["data_status"]
+        result["indices"] = indices
+        diag_fn = getattr(self.provider, "get_instrument_diagnostics", None)
+        inst_diag = diag_fn() if callable(diag_fn) and getattr(self.provider, "is_authenticated", False) else {}
+        ws_diag = dict(self.ws_feed.get_diagnostics())
+        ws_diag["rest_snapshot_timestamp"] = snap["signals"].get("last_rest_snapshot_timestamp")
+        ws_diag["instrument_diagnostics"] = inst_diag
+
+        result["data_source"] = self._describe_data_source(data_status)
+        result["data_status"] = data_status
         result["engine_status"] = snap["engine_status"]
         result["failure_reasons"] = snap["failure_reasons"]
+        result["warnings"] = list(snap.get("warnings") or [])
         result["signals"] = snap["signals"]
         result["remote_available"] = snap["remote_available"]
+        result["empty_universe_reason"] = empty_universe_reason
+        result["missing_instruments"] = (
+            list(inst_diag.get("missing_instruments") or [])
+            or (list(inst_diag.get("missing_indices") or []) + list(inst_diag.get("missing_equities") or []))
+        )
+        result["feed_diagnostics"] = ws_diag
         result["server_time"] = datetime.now(timezone.utc).isoformat()
         return redact_payload(
             result,
-            extra_secrets=self.remote_access.active_ephemeral_secrets(),
+            extra_secrets=self._collect_all_secrets(),
             environ=self.environ,
         )
 
     def request_owner_shutdown(self, reason: str = "OWNER_API_SHUTDOWN") -> Dict[str, Any]:
+        self.ws_feed.stop(reason=reason, wait=False)
+        try:
+            self.chart_service.flush_all()
+        except Exception:
+            pass
         with self._health_lock:
             self.health.owner_shutdown_requested = True
             self.power_monitor.mark_clean_shutdown(reason=reason)
@@ -805,22 +1060,29 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
 
             if path == "/api/indices":
                 _, snap = runtime._active_stock_universe()
-                if snap["data_status"] == "LIVE":
-                    indices = runtime._call_provider_no_reconnect(runtime.provider.get_indices)
-                elif runtime.allow_sample_fallback:
-                    indices = runtime.fallback_provider.get_indices()
-                else:
-                    indices = []
-                self._send_json(
-                    200,
+                indices = runtime._resolve_indices_for_status(snap)
+                diag_fn = getattr(runtime.provider, "get_instrument_diagnostics", None)
+                inst_diag = diag_fn() if callable(diag_fn) and getattr(runtime.provider, "is_authenticated", False) else {}
+                ws_diag = dict(runtime.ws_feed.get_diagnostics())
+                ws_diag["rest_snapshot_timestamp"] = snap["signals"].get("last_rest_snapshot_timestamp")
+                ws_diag["instrument_diagnostics"] = inst_diag
+                payload = redact_payload(
                     {
                         "indices": indices,
                         "data_status": snap["data_status"],
                         "engine_status": snap["engine_status"],
                         "failure_reasons": snap["failure_reasons"],
+                        "signals": snap["signals"],
+                        "missing_instruments": (
+                            list(inst_diag.get("missing_instruments") or [])
+                            or (list(inst_diag.get("missing_indices") or []) + list(inst_diag.get("missing_equities") or []))
+                        ),
+                        "feed_diagnostics": ws_diag,
                     },
-                    allowed_origin=dec.allowed_origin,
+                    extra_secrets=runtime._collect_all_secrets(),
+                    environ=runtime.environ,
                 )
+                self._send_json(200, payload, allowed_origin=dec.allowed_origin)
                 return
 
             if path.startswith("/api/stock/"):
@@ -867,6 +1129,51 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                     remote_device_id=dec.device_id,
                 )
                 self._send_json(200, setup_state, allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/charts/instruments":
+                self._send_json(
+                    200,
+                    {
+                        "instruments": runtime.chart_service.list_supported_instruments(),
+                        "timeframes": list(SUPPORTED_CHART_TIMEFRAMES),
+                    },
+                    allowed_origin=dec.allowed_origin,
+                )
+                return
+
+            if path == "/api/charts/ohlcv":
+                symbol = query.get("symbol", ["NIFTY 50"])[0]
+                timeframe = query.get("timeframe", ["5m"])[0]
+                session_date = query.get("session_date", [None])[0]
+                fetch_broker = query.get("fetch_broker", ["0"])[0] == "1"
+                try:
+                    limit = int(query.get("limit", ["240"])[0])
+                except ValueError:
+                    limit = 240
+                try:
+                    with runtime._health_lock:
+                        health_snap = runtime.health.evaluate(power_status=runtime.power_monitor.get_status())
+                    payload = runtime.chart_service.get_chart_payload(
+                        symbol=symbol,
+                        timeframe=timeframe,
+                        session_date=session_date if session_date else None,
+                        limit=limit,
+                        provider=runtime.provider,
+                        allow_broker_fetch=fetch_broker,
+                        health_snapshot=health_snap,
+                    )
+                    self._send_json(
+                        200,
+                        redact_payload(
+                            payload,
+                            extra_secrets=runtime._collect_all_secrets(),
+                            environ=runtime.environ,
+                        ),
+                        allowed_origin=dec.allowed_origin,
+                    )
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)}, allowed_origin=dec.allowed_origin)
                 return
 
             if path == "/api/research/sessions":
@@ -1366,6 +1673,43 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                     self._send_json(404, {"error": str(exc)}, allowed_origin=decision.allowed_origin)
                 return
 
+            if path == "/api/admin/eod/acquire":
+                principal = "HOME_OWNER" if decision.is_owner_verified else (decision.device_id or "ADMIN")
+                q_params = parse_qs(parsed.query)
+                d_arg = str(q_params.get("date", [payload.get("date", "")])[0])
+                try:
+                    acq = runtime.research_exports.acquire_nse_eod_session(d_arg)
+                    runtime.research_exports.record_audit(principal, "POST:/api/admin/eod/acquire", d_arg, "nse_bhavcopy", "SUCCESS")
+                    self._send_json(200, acq, allowed_origin=decision.allowed_origin)
+                except ValueError as exc:
+                    runtime.research_exports.record_audit(principal, "POST:/api/admin/eod/acquire", d_arg or "INVALID", "nse_bhavcopy", "ERROR", "INVALID_ARGUMENT")
+                    self._send_json(400, {"error": str(exc)}, allowed_origin=decision.allowed_origin)
+                except FileNotFoundError as exc:
+                    runtime.research_exports.record_audit(principal, "POST:/api/admin/eod/acquire", d_arg or "MISSING", "nse_bhavcopy", "ERROR", "NOT_FOUND")
+                    self._send_json(404, {"error": str(exc)}, allowed_origin=decision.allowed_origin)
+                except Exception as exc:
+                    runtime.research_exports.record_audit(principal, "POST:/api/admin/eod/acquire", d_arg or "ERROR", "nse_bhavcopy", "ERROR", type(exc).__name__)
+                    self._send_json(502, {"error": redact_runtime_text(str(exc), environ=runtime.environ)}, allowed_origin=decision.allowed_origin)
+                return
+
+            if path == "/api/admin/eod/import":
+                principal = "HOME_OWNER" if decision.is_owner_verified else (decision.device_id or "ADMIN")
+                src_arg = str(payload.get("source_dir", "") or "").strip()
+                try:
+                    imp = runtime.research_exports.import_local_archive(src_arg)
+                    runtime.research_exports.record_audit(principal, "POST:/api/admin/eod/import", src_arg or "LOCAL", "archive_import", "SUCCESS")
+                    self._send_json(200, imp, allowed_origin=decision.allowed_origin)
+                except ValueError as exc:
+                    runtime.research_exports.record_audit(principal, "POST:/api/admin/eod/import", src_arg or "INVALID", "archive_import", "ERROR", "INVALID_ARGUMENT")
+                    self._send_json(400, {"error": str(exc)}, allowed_origin=decision.allowed_origin)
+                except FileNotFoundError as exc:
+                    runtime.research_exports.record_audit(principal, "POST:/api/admin/eod/import", src_arg or "MISSING", "archive_import", "ERROR", "NOT_FOUND")
+                    self._send_json(404, {"error": str(exc)}, allowed_origin=decision.allowed_origin)
+                except Exception as exc:
+                    runtime.research_exports.record_audit(principal, "POST:/api/admin/eod/import", src_arg or "ERROR", "archive_import", "ERROR", type(exc).__name__)
+                    self._send_json(500, {"error": redact_runtime_text(str(exc), environ=runtime.environ)}, allowed_origin=decision.allowed_origin)
+                return
+
             if path == "/api/verify-tip":
                 try:
                     symbol = str(payload.get("symbol", "")).strip().upper()
@@ -1607,6 +1951,8 @@ def run_server(port: int = 8000, bind_host: Optional[str] = None) -> None:
     except KeyboardInterrupt:
         rt.logger.info("Received KeyboardInterrupt; shutting down cleanly.")
     finally:
+        rt.ws_feed.stop(reason="SERVER_EXIT")
+        rt.chart_service.flush_all()
         rt.power_monitor.mark_clean_shutdown(reason="SERVER_EXIT")
         if admin_httpd is not None:
             admin_httpd.shutdown()

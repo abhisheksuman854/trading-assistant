@@ -40,6 +40,11 @@ def generate_totp_code(secret: str) -> str:
 
 # 50-Stock Dynamic High-Liquidity F&O Universe on NSE
 TOKEN_MAP = FNO_TOKEN_MAP
+TOKEN_TO_SYMBOL = {
+    str(meta["token"]): sym
+    for sym, meta in TOKEN_MAP.items()
+    if meta.get("token")
+}
 
 
 class _InflightUniverseFetch:
@@ -80,12 +85,101 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
         self._universe_cache_at: float = 0.0
         self._universe_cache_ttl_sec: float = 15.0
         self._universe_inflight: Optional[_InflightUniverseFetch] = None
+        self._daily_candle_cache: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
+        self._daily_candle_ttl_sec: float = 300.0
 
     def invalidate_universe_cache(self) -> None:
         """Clear any cached stock-universe snapshot."""
         with self._universe_lock:
             self._universe_cache = None
             self._universe_cache_at = 0.0
+
+    def get_ws_subscriptions(self) -> List[Dict[str, Any]]:
+        """Return SmartAPI WebSocket V2 NSE_CM subscription groups for indices and equities."""
+        tokens = [
+            str(meta["token"])
+            for meta in TOKEN_MAP.values()
+            if meta.get("token")
+        ]
+        if not tokens:
+            return []
+        return [{"exchangeType": 1, "tokens": tokens}]
+
+    def apply_ws_tick(self, packet: Dict[str, Any], received_at_utc: datetime) -> Optional[str]:
+        """Update cached_quotes safely from a decoded SmartAPI V2 binary packet."""
+        if int(packet.get("exchange_type", 0)) != 1:
+            return None
+        token = str(packet.get("token") or "").strip()
+        sym = TOKEN_TO_SYMBOL.get(token)
+        if not sym:
+            return None
+
+        ltp = packet.get("last_traded_price")
+        if ltp is None or float(ltp) <= 0:
+            return None
+        ltp_val = float(ltp)
+        closed_px = packet.get("closed_price")
+        pct_chg: Optional[float] = None
+        if closed_px is not None and float(closed_px) > 0:
+            pct_chg = round(((ltp_val - float(closed_px)) / float(closed_px)) * 100.0, 2)
+
+        exch_dt = packet.get("exchange_timestamp_utc")
+        quote_entry: Dict[str, Any] = {
+            "tradingSymbol": sym if TOKEN_MAP[sym].get("is_index") else f"{sym}-EQ",
+            "symbolToken": token,
+            "ltp": ltp_val,
+            "open": packet.get("open_price_of_the_day"),
+            "high": packet.get("high_price_of_the_day"),
+            "low": packet.get("low_price_of_the_day"),
+            "close": float(closed_px) if closed_px is not None else None,
+            "tradeVolume": packet.get("volume_trade_for_the_day"),
+            "percentChange": pct_chg,
+            "exchange_timestamp_utc": exch_dt.isoformat() if isinstance(exch_dt, datetime) else None,
+            "received_at_utc": received_at_utc.isoformat(),
+            "data_source": "WEBSOCKET_V2",
+            "sequence_number": packet.get("sequence_number"),
+        }
+
+        with self._quotes_lock:
+            prev = self.cached_quotes.get(sym, {})
+            # Preserve prior close/OHLC if packet was LTP-only (mode=1)
+            for k in ("open", "high", "low", "close", "tradeVolume", "percentChange"):
+                if quote_entry.get(k) is None and prev.get(k) is not None:
+                    quote_entry[k] = prev[k]
+            self.cached_quotes[sym] = quote_entry
+            if not TOKEN_MAP[sym].get("is_index"):
+                self.cached_quotes[f"{sym}-EQ"] = quote_entry
+            self.last_fetch_time = time.time()
+        return sym
+
+    def get_instrument_diagnostics(self) -> Dict[str, Any]:
+        """Report missing/unavailable indices and equities independently."""
+        with self._quotes_lock:
+            quotes_snap = dict(self.cached_quotes)
+        missing_equities: List[str] = []
+        missing_indices: List[str] = []
+        eq_ok = 0
+        idx_ok = 0
+        for sym, meta in TOKEN_MAP.items():
+            q = quotes_snap.get(sym) or quotes_snap.get(f"{sym}-EQ")
+            has_q = bool(q and q.get("ltp"))
+            if meta.get("is_index"):
+                if has_q:
+                    idx_ok += 1
+                else:
+                    missing_indices.append(sym)
+            else:
+                if has_q:
+                    eq_ok += 1
+                else:
+                    missing_equities.append(sym)
+        return {
+            "subscribed_count": len(TOKEN_MAP),
+            "indices_available_count": idx_ok,
+            "equities_available_count": eq_ok,
+            "missing_indices": missing_indices,
+            "missing_equities": missing_equities,
+        }
 
     def _retire_session_secrets(self) -> None:
         for val in (self.jwt_token, self.feed_token):
@@ -365,55 +459,128 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
             print(f"[!] Error fetching historical candles from Angel One for token {token}: {self._redact(e)}")
             return []
 
-    def get_indices(self, _allow_reconnect: bool = True) -> List[Dict[str, Any]]:
-        """Fetch live index levels for all major indices from Angel One."""
-        self.fetch_live_quotes(_allow_reconnect=_allow_reconnect)
+    def get_indices(
+        self,
+        _allow_reconnect: bool = True,
+        allow_rest_fetch: bool = True,
+        market_data_status: Optional[str] = None,
+        market_session_status: Optional[str] = None,
+        freshness_status: Optional[str] = None,
+        age_seconds: Optional[float] = None,
+    ) -> List[Dict[str, Any]]:
+        """
+        Return index levels with explicit market-data presentation metadata:
+        LIVE, LAST_RECEIVED, LAST_CLOSE, STALE, or UNAVAILABLE.
+        Never fabricates prices or promotes closed/last-received prices to LIVE.
+        """
+        if allow_rest_fetch:
+            with self._quotes_lock:
+                has_recent = bool(self.cached_quotes) and (time.time() - self.last_fetch_time) < 2.0
+            if not has_recent:
+                self.fetch_live_quotes(_allow_reconnect=_allow_reconnect)
+
+        with self._quotes_lock:
+            quotes_snap = dict(self.cached_quotes)
+
         now_iso = datetime.now().isoformat()
-        
-        def _build_idx(key: str, default_val: float, default_chg_pts: float, default_chg_pct: float, is_vix: bool = False) -> Dict[str, Any]:
-            q = self.cached_quotes.get(key, {})
-            ltp = float(q.get("ltp") or default_val)
-            close = float(q.get("close") or (ltp - default_chg_pts))
-            pct = float(q.get("percentChange") if q.get("percentChange") is not None else round(((ltp - close) / close) * 100, 2))
-            pts = round(ltp - close, 2)
-            has_live = bool(q.get("ltp"))
-            res = {
+
+        def _build_idx(key: str, is_vix: bool = False) -> Dict[str, Any]:
+            q = quotes_snap.get(key, {})
+            has_val = bool(q and q.get("ltp") is not None and float(q.get("ltp") or 0) > 0)
+            if not has_val:
+                return {
+                    "symbol": key,
+                    "value": None,
+                    "previous_close": None,
+                    "change_pts": None,
+                    "change_pct": None,
+                    "is_positive": None,
+                    "data_status": DataStatus.UNAVAILABLE,
+                    "presentation_status": DataStatus.UNAVAILABLE,
+                    "price_classification": "UNAVAILABLE",
+                    "data_source": "NONE",
+                    "source": "NONE",
+                    "source_timestamp": None,
+                    "receipt_timestamp": None,
+                    "market_session_status": market_session_status or "UNKNOWN",
+                    "freshness_status": "UNAVAILABLE",
+                    "age_seconds": None,
+                    "is_live": False,
+                    "volume": None,
+                    "volume_status": "NOT_APPLICABLE_FOR_SPOT_INDEX",
+                    "last_updated_at": now_iso,
+                }
+
+            ltp = float(q["ltp"])
+            close_raw = q.get("close")
+            prev_close = float(close_raw) if close_raw is not None and float(close_raw) > 0 else None
+            if prev_close is not None:
+                pts: Optional[float] = round(ltp - prev_close, 2)
+                pct: Optional[float] = round(((ltp - prev_close) / prev_close) * 100.0, 2)
+            elif q.get("percentChange") is not None:
+                pct = float(q["percentChange"])
+                pts = None
+            else:
+                pts = None
+                pct = None
+
+            raw_source = q.get("data_source") or "REST_SNAPSHOT"
+            if market_data_status == DataStatus.LIVE and raw_source == "WEBSOCKET_V2":
+                pres_status = DataStatus.LIVE
+                classification = "LIVE"
+            elif market_data_status == "LAST_CLOSE":
+                pres_status = "LAST_CLOSE"
+                classification = "LAST_KNOWN_SNAPSHOT"
+            elif market_data_status in ("LAST_RECEIVED", "OUTSIDE_TRADING_HOURS", "REST_SNAPSHOT"):
+                pres_status = "LAST_RECEIVED"
+                classification = "LAST_KNOWN_SNAPSHOT"
+            elif market_data_status == "STALE":
+                pres_status = "STALE"
+                classification = "LAST_KNOWN_SNAPSHOT"
+            elif raw_source == "WEBSOCKET_V2" and market_data_status is None:
+                pres_status = "LAST_RECEIVED"
+                classification = "LAST_KNOWN_SNAPSHOT"
+            else:
+                pres_status = market_data_status or "LAST_RECEIVED"
+                classification = "LAST_KNOWN_SNAPSHOT" if pres_status != DataStatus.LIVE else "LIVE"
+
+            source_ts = q.get("exchange_timestamp_utc") or q.get("rest_timestamp_utc")
+            receipt_ts = q.get("received_at_utc")
+            res: Dict[str, Any] = {
                 "symbol": key,
                 "value": ltp,
+                "previous_close": prev_close,
                 "change_pts": pts,
                 "change_pct": pct,
-                "is_positive": pct >= 0,
-                "data_status": DataStatus.LIVE if has_live else DataStatus.UNAVAILABLE,
+                "is_positive": (pct >= 0) if pct is not None else None,
+                "data_status": pres_status,
+                "presentation_status": pres_status,
+                "price_classification": classification,
+                "data_source": raw_source,
+                "source": raw_source,
+                "source_timestamp": source_ts,
+                "receipt_timestamp": receipt_ts,
+                "exchange_timestamp_utc": q.get("exchange_timestamp_utc"),
+                "received_at_utc": receipt_ts,
+                "market_session_status": market_session_status or "UNKNOWN",
+                "freshness_status": freshness_status or ("FRESH" if pres_status == DataStatus.LIVE else "UNAVAILABLE"),
+                "age_seconds": age_seconds,
+                "is_live": pres_status == DataStatus.LIVE,
                 "volume": None,
                 "volume_status": "NOT_APPLICABLE_FOR_SPOT_INDEX",
-                "last_updated_at": now_iso
+                "last_updated_at": now_iso,
             }
             if is_vix:
                 res["status"] = "Normal Volatility" if ltp < 18 else "Elevated Volatility"
             return res
 
-        nifty = _build_idx("NIFTY 50", 24396.00, 435.40, 1.82)
-        bank = _build_idx("BANKNIFTY", 57046.55, 1132.95, 2.03)
-        fin = _build_idx("FINNIFTY", 26274.75, 694.15, 2.71)
-        mid = _build_idx("MIDCPNIFTY", 13909.65, 197.00, 1.44)
-        vix = _build_idx("INDIA VIX", 15.24, 0.05, 0.33, is_vix=True)
-        
-        sensex_pct = round(nifty["change_pct"] * 0.98, 2)
-        sensex_val = round(78850.10 * (1 + sensex_pct / 100), 1)
-        sensex_pts = round(sensex_val - 78850.10, 1)
-        sensex = {
-            "symbol": "SENSEX",
-            "value": sensex_val,
-            "change_pts": sensex_pts,
-            "change_pct": sensex_pct,
-            "is_positive": sensex_pct >= 0,
-            "data_status": nifty["data_status"],
-            "volume": None,
-            "volume_status": "NOT_APPLICABLE_FOR_SPOT_INDEX",
-            "last_updated_at": now_iso
-        }
-        
-        return [nifty, bank, fin, mid, sensex, vix]
+        return [
+            _build_idx("NIFTY 50"),
+            _build_idx("BANKNIFTY"),
+            _build_idx("FINNIFTY"),
+            _build_idx("MIDCPNIFTY"),
+            _build_idx("INDIA VIX", is_vix=True),
+        ]
 
     def get_all_stocks(self, _allow_reconnect: bool = True) -> List[Dict[str, Any]]:
         """
@@ -492,18 +659,27 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
                 stock_record["days_to_earnings"] = stock_record.get("days_to_earnings", 35)
                 stock_record["days_to_expiry"] = 18
 
-                # Genuine historical candles fetched if available
+                # Genuine historical candles fetched/cached if available
                 token = meta.get("token")
-                real_candles = (
-                    self.fetch_historical_candles(
-                        token=token,
-                        exchange="NSE",
-                        interval="ONE_DAY",
-                        _allow_reconnect=_allow_reconnect,
-                    )
-                    if token
-                    else []
-                )
+                real_candles = []
+                if token:
+                    now_mono_c = time.monotonic()
+                    cached_entry = self._daily_candle_cache.get(str(token))
+                    if cached_entry and (now_mono_c - cached_entry[0]) < self._daily_candle_ttl_sec:
+                        real_candles = [dict(c) for c in cached_entry[1]]
+                    else:
+                        fetched_candles = self.fetch_historical_candles(
+                            token=token,
+                            exchange="NSE",
+                            interval="ONE_DAY",
+                            _allow_reconnect=_allow_reconnect,
+                        )
+                        if fetched_candles:
+                            self._daily_candle_cache[str(token)] = (
+                                now_mono_c,
+                                [dict(c) for c in fetched_candles],
+                            )
+                            real_candles = fetched_candles
                 if real_candles:
                     real_candles.append({
                         "timestamp": now_iso,

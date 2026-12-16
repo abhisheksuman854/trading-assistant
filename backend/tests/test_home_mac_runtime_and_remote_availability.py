@@ -640,11 +640,24 @@ class TestFailureScenariosSecurityAndSafety(unittest.TestCase):
         self.assertEqual(snap_boot["signals"]["remote_client_connectivity"]["active_remote_sessions"], 1)
         self.assertFalse(snap_boot["signals"]["remote_client_connectivity"]["proves_live_market_data"])
 
-        # Explicit owner broker auth with valid credentials + fresh tick -> LIVE
+        def _simulate_ws_tick() -> None:
+            from backend.app.runtime.health_and_safety import SubscriptionState, TransportState
+            now = self.clock.now_utc()
+            health.mark_ws_transport(TransportState.SOCKET_CONNECTED, "Mock WS connected.")
+            health.mark_ws_subscription(SubscriptionState.SUBSCRIBED, count=12, detail="Mock WS subscribed.")
+            health.record_market_data_tick(
+                tick_timestamp=now,
+                now_utc=now,
+                exchange_timestamp=now,
+                source="WEBSOCKET_V2",
+            )
+
+        # Explicit owner broker auth with valid credentials + REST snapshot only -> not LIVE until WS tick
         provider.connect_should_succeed = True
         rt.authenticate_broker(verify_fresh_tick=True)
-        # Ensure tick recorded under mock clock
-        health.record_market_data_tick(now_utc=self.clock.now_utc())
+        self.assertEqual(rt.get_health_payload()["data_status"], "REST_SNAPSHOT")
+        # Deliver genuine WebSocket V2 packet with exchange timestamp -> LIVE
+        _simulate_ws_tick()
         snap_live = rt.get_health_payload()
         self.assertEqual(snap_live["engine_status"], EngineState.LIVE)
         self.assertEqual(snap_live["data_status"], "LIVE")
@@ -659,7 +672,7 @@ class TestFailureScenariosSecurityAndSafety(unittest.TestCase):
         self.assertTrue(any("STALE_MARKET_DATA" in r for r in snap_stale["failure_reasons"]))
 
         # Restore fresh tick before sleep test
-        health.record_market_data_tick(now_utc=self.clock.now_utc())
+        _simulate_ws_tick()
 
         # 3. Home Mac unexpected sleep -> cache cleared & feed invalidated
         self.clock.advance(wall_sec=180.0, mono_sec=1.0)
@@ -678,7 +691,7 @@ class TestFailureScenariosSecurityAndSafety(unittest.TestCase):
         snap_net_recover_pending = rt.get_health_payload()
         self.assertNotEqual(snap_net_recover_pending["engine_status"], EngineState.LIVE)
         rt.authenticate_broker(verify_fresh_tick=True)
-        health.record_market_data_tick(now_utc=self.clock.now_utc())
+        _simulate_ws_tick()
         self.assertEqual(rt.get_health_payload()["engine_status"], EngineState.LIVE)
 
         # 5. Angel One auth expiry -> immediately drops out of LIVE
@@ -701,7 +714,7 @@ class TestFailureScenariosSecurityAndSafety(unittest.TestCase):
         # 7 & 8. Frontend crash surfaced cleanly; VPN disconnect surfaced cleanly
         provider.quote_behavior = "SUCCESS"
         rt.authenticate_broker(verify_fresh_tick=True)
-        health.record_market_data_tick(now_utc=self.clock.now_utc())
+        _simulate_ws_tick()
         health.mark_frontend_status(False, "Frontend static HTTP exited 1.")
         snap_fe = rt.get_health_payload()
         self.assertEqual(snap_fe["engine_status"], EngineState.DEGRADED)
