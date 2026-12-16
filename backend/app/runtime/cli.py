@@ -1262,6 +1262,61 @@ def _cmd_serve_frontend(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_daily_briefing(args: argparse.Namespace) -> int:
+    """Run the read-only Daily EOD Research Briefing workflow."""
+    from backend.app.runtime.research_exports import ResearchExportService
+    from backend.app.workflows.daily_eod_briefing import run_daily_eod_briefing
+    from backend.app.workflows.local_narrator import LocalResearchNarrator
+
+    repo_root = Path(__file__).resolve().parents[3]
+    service = ResearchExportService(repo_root=repo_root)
+    narrator = LocalResearchNarrator(enabled=True) if getattr(args, "narrate", False) else LocalResearchNarrator()
+    state = run_daily_eod_briefing(
+        service=service,
+        requested_date=args.date,
+        expected_strategy_hash=args.expected_hash,
+        narrator=narrator,
+        structured_narration=getattr(args, "structured", False),
+    )
+    briefing = state.get("briefing") or {}
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "workflow_status": state.get("workflow_status"),
+                    "session_date": state.get("session_date"),
+                    "eod_status": state.get("eod_status"),
+                    "briefing": briefing,
+                    "narration_status": state.get("narration_status"),
+                    "narration_model": state.get("narration_model"),
+                    "narration_latency_ms": state.get("narration_latency_ms"),
+                    "narration_error": state.get("narration_error"),
+                    "llm_narrative": state.get("llm_narrative"),
+                    "narration_evaluation": state.get("narration_evaluation"),
+                    "trace": state.get("trace"),
+                },
+                indent=2,
+            )
+        )
+    else:
+        print(briefing.get("rendered_text") or "")
+        if state.get("llm_narrative"):
+            print(f"\n--- Local LLM Commentary ({state.get('narration_model')}, Non-Authoritative) ---")
+            print(state["llm_narrative"])
+            ev = state.get("narration_evaluation")
+            if isinstance(ev, dict):
+                print(f"Narration Evaluation : {ev.get('evaluation_status')} (review_required={ev.get('review_required')})")
+        elif getattr(args, "narrate", False):
+            print(f"\nNarration Status     : {state.get('narration_status')} ({state.get('narration_error') or 'none'})")
+
+    status = state.get("workflow_status")
+    if status == "VALIDATED_BRIEFING":
+        return 0
+    if status in ("INCOMPLETE_OR_UNAVAILABLE", "PROVENANCE_INVALID"):
+        return 2
+    return 1
+
+
 def _add_supervisor_args(subparser: argparse.ArgumentParser, *, use_suppress_defaults: bool = False) -> None:
     d = (lambda val: argparse.SUPPRESS) if use_suppress_defaults else (lambda val: val)
     subparser.add_argument("--bind-host", default=d("127.0.0.1"))
@@ -1513,6 +1568,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_sb.add_argument("--remote-access", action="store_true")
     _add_owner_secret_args(p_sb)
     p_sb.set_defaults(func=cmd_stage_b)
+
+    p_db = sub.add_parser(
+        "daily-briefing",
+        help="Run the read-only Daily EOD Research Briefing workflow on persisted artifacts",
+    )
+    p_db.add_argument("--date", default=None, help="Optional YYYY-MM-DD session date (defaults to latest research date)")
+    p_db.add_argument("--expected-hash", default=None, help="Optional expected frozen strategy SHA-256")
+    p_db.add_argument("--narrate", action="store_true", help="Enable optional local Ollama narration for validated briefings")
+    p_db.add_argument("--structured", action="store_true", help="Use evidence-grounded JSON narration schema")
+    p_db.add_argument("--json", action="store_true", help="Output structured JSON including state trace")
+    p_db.set_defaults(func=cmd_daily_briefing)
 
     return parser
 

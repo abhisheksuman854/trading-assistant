@@ -375,6 +375,11 @@ class ResearchExportService:
         pdf_bytes = render_canonical_pdf(canonical, md_text.splitlines())
         return d, rep, canonical, md_text, pdf_bytes
 
+    def get_canonical_report(self, date_str: str) -> Dict[str, Any]:
+        """Read-only accessor returning the canonical daily report dict for a persisted session."""
+        _, _, canonical, _, _ = self._build_canonical_for_date(date_str)
+        return canonical
+
     def export_daily_report(self, date_str: str, fmt: str) -> Tuple[bytes, str, str]:
         clean_fmt = (fmt or "md").strip().lower()
         if clean_fmt not in ("md", "pdf"):
