@@ -23,6 +23,13 @@ from backend.app.workflows.intent_requirements import (
     validate_requirement_coverage,
 )
 from backend.app.workflows.local_narrator import LocalResearchNarrator
+from backend.app.workflows.narration_evaluator import _HEX64_RE, _REGIME_WORDS
+from backend.app.workflows.research_agent import (
+    _NUM_RE,
+    _REGIME_REASON_RE,
+    _SIGNAL_COUNT_RE,
+    _WORD_TO_INT,
+)
 from backend.app.workflows.research_tools import ResearchToolRegistry
 
 MAX_ORCHESTRATION_TOOLS = 2
@@ -746,77 +753,350 @@ def aggregate_multi_tool_evidence(
     }
 
 
+_ISO_DATE_TOKEN_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+_TIME_TOKEN_RE = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b")
+_HTTP_STATUS_TOKEN_RE = re.compile(r"\b(?:http\s*(?:status\s*)?)(?P<code>\d{3})\b", re.IGNORECASE)
+_SIGNAL_KV_RE = re.compile(r"\b(?P<kind>accepted|rejected)_(?:count|signals)\s*[:=]\s*(?P<num>\d+)\b", re.IGNORECASE)
+_PERCENT_CLAIM_RE = re.compile(
+    r"\b(?P<val>\d+(?:\.\d+)?|no|none|zero|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:%|percent)\b",
+    re.IGNORECASE,
+)
+_WORD_METRIC_CLAIM_RE = re.compile(
+    r"(?:\b(?:score|probability|prob|confidence|chance|target|stop|return|win\s+rate)\s*(?:of|is|was|:|=)?\s*"
+    r"(?P<val1>no|none|zero|one|two|three|four|five|six|seven|eight|nine|ten)\b"
+    r"|\b(?P<val2>no|none|zero|one|two|three|four|five|six|seven|eight|nine|ten)\s+"
+    r"(?:additional\s+)?(?:stocks?|sectors?|points?|bps|trades?|days?|sessions?|times?)\b)",
+    re.IGNORECASE,
+)
+
+
+def normalize_multi_tool_evidence(aggregated: Dict[str, Any]) -> Dict[str, Any]:
+    """Normalize successful multi-tool results into structured metrics, dates, and HTTP status codes."""
+    facts: Dict[str, Dict[str, Any]] = {}
+    allowed_dates: set[str] = set()
+    allowed_http_codes: set[str] = set()
+
+    question = str(aggregated.get("question") or "")
+    for d_tok in _ISO_DATE_TOKEN_RE.findall(question):
+        allowed_dates.add(d_tok)
+
+    for item in aggregated.get("missing_data") or []:
+        for m in _HTTP_STATUS_TOKEN_RE.finditer(str(item)):
+            allowed_http_codes.add(m.group("code"))
+    for ft in aggregated.get("failed_tools") or []:
+        if isinstance(ft, dict):
+            for m in _HTTP_STATUS_TOKEN_RE.finditer(str(ft.get("error") or "")):
+                allowed_http_codes.add(m.group("code"))
+
+    for t_name, entry in (aggregated.get("tool_results") or {}).items():
+        if not isinstance(entry, dict) or entry.get("execution_status") != "SUCCESS":
+            continue
+        res = entry.get("result")
+        if not isinstance(res, dict):
+            continue
+
+        for d_key in ("session_date", "latest_eod_date", "latest_research_date"):
+            d_val = res.get(d_key)
+            if isinstance(d_val, str):
+                for d_tok in _ISO_DATE_TOKEN_RE.findall(d_val):
+                    allowed_dates.add(d_tok)
+
+        if t_name == "get_market_regime":
+            reg = res.get("regime")
+            if isinstance(reg, str) and reg and reg != "UNAVAILABLE":
+                facts["market_regime"] = {
+                    "metric_id": "market_regime",
+                    "value": reg,
+                    "unit": "category",
+                    "source": t_name,
+                    "type": "categorical",
+                }
+            dec = res.get("decision")
+            if isinstance(dec, str) and dec and dec != "UNAVAILABLE":
+                facts["market_decision"] = {
+                    "metric_id": "market_decision",
+                    "value": dec,
+                    "unit": "category",
+                    "source": t_name,
+                    "type": "categorical",
+                }
+
+        elif t_name == "get_signal_summary":
+            for src_key, norm_key in (("accepted_count", "accepted_signals"), ("rejected_count", "rejected_signals")):
+                val = res.get(src_key)
+                if isinstance(val, int) and not isinstance(val, bool):
+                    facts[norm_key] = {
+                        "metric_id": norm_key,
+                        "value": val,
+                        "unit": "signals",
+                        "source": t_name,
+                        "type": "count",
+                    }
+            raw_c = res.get("raw_count")
+            if isinstance(raw_c, int) and not isinstance(raw_c, bool):
+                facts["raw_signals"] = {
+                    "metric_id": "raw_signals",
+                    "value": raw_c,
+                    "unit": "signals",
+                    "source": t_name,
+                    "type": "count",
+                }
+            rej_list = res.get("rejected")
+            if isinstance(rej_list, list):
+                reasons = sorted({
+                    str(item.get("rejected_reason")).strip()
+                    for item in rej_list
+                    if isinstance(item, dict) and item.get("rejected_reason") not in (None, "", "UNAVAILABLE")
+                })
+                if reasons:
+                    facts["rejection_reasons"] = {
+                        "metric_id": "rejection_reasons",
+                        "value": reasons,
+                        "unit": "reason_codes",
+                        "source": t_name,
+                        "type": "list",
+                    }
+
+        elif t_name == "get_data_freshness":
+            eod_st = res.get("eod_status")
+            if isinstance(eod_st, str) and eod_st and eod_st != "UNAVAILABLE":
+                facts["eod_status"] = {
+                    "metric_id": "eod_status",
+                    "value": eod_st,
+                    "unit": "status",
+                    "source": t_name,
+                    "type": "categorical",
+                }
+
+    return {
+        "facts": facts,
+        "dates": sorted(allowed_dates),
+        "http_codes": sorted(allowed_http_codes),
+    }
+
+
 def evaluate_multi_tool_synthesis(
     aggregated: Dict[str, Any],
     synthesis_obj: Any,
 ) -> Dict[str, Any]:
-    """Deterministically validate AI synthesis against aggregated multi-tool evidence."""
+    """Deterministically validate AI synthesis against normalized multi-tool evidence."""
     if not isinstance(synthesis_obj, dict):
-        return {"evaluation_status": "FAIL", "review_required": True, "errors": ["Synthesis must be a JSON object."]}
+        return {
+            "evaluation_status": "FAIL",
+            "review_required": True,
+            "unknown_evidence_keys": [],
+            "contradictions": [],
+            "unsupported_claims": [],
+            "errors": ["Synthesis must be a JSON object."],
+        }
 
     req = ("explanation", "referenced_evidence_keys", "observations", "interpretations", "limitations")
     missing_keys = [k for k in req if k not in synthesis_obj]
     if missing_keys:
-        return {"evaluation_status": "FAIL", "review_required": True, "errors": [f"Missing synthesis keys: {missing_keys}"]}
+        return {
+            "evaluation_status": "FAIL",
+            "review_required": True,
+            "unknown_evidence_keys": [],
+            "contradictions": [],
+            "unsupported_claims": [],
+            "errors": [f"Missing synthesis keys: {missing_keys}"],
+        }
 
     explanation = str(synthesis_obj.get("explanation") or "").strip()
     if not explanation:
-        return {"evaluation_status": "FAIL", "review_required": True, "errors": ["Empty explanation."]}
+        return {
+            "evaluation_status": "FAIL",
+            "review_required": True,
+            "unknown_evidence_keys": [],
+            "contradictions": [],
+            "unsupported_claims": [],
+            "errors": ["Empty explanation."],
+        }
 
     refs = synthesis_obj.get("referenced_evidence_keys")
     if not isinstance(refs, list):
-        return {"evaluation_status": "FAIL", "review_required": True, "errors": ["referenced_evidence_keys must be a list."]}
+        return {
+            "evaluation_status": "FAIL",
+            "review_required": True,
+            "unknown_evidence_keys": [],
+            "contradictions": [],
+            "unsupported_claims": [],
+            "errors": ["referenced_evidence_keys must be a list."],
+        }
 
-    allowed_refs = set(aggregated["tool_results"].keys()) | {"overall_status", "missing_data", "failed_tools"}
+    allowed_refs = set((aggregated.get("tool_results") or {}).keys()) | {"overall_status", "missing_data", "failed_tools"}
     unknown_refs = [str(r) for r in refs if str(r) not in allowed_refs]
 
+    norm = normalize_multi_tool_evidence(aggregated)
+    facts = norm["facts"]
+    allowed_dates = set(norm["dates"])
+    allowed_http_codes = set(norm["http_codes"])
+
     errors: List[str] = []
+    contradictions: List[str] = []
+    unsupported_claims: List[str] = []
+
+    obs_list = synthesis_obj.get("observations") if isinstance(synthesis_obj.get("observations"), list) else []
+    interp_list = synthesis_obj.get("interpretations") if isinstance(synthesis_obj.get("interpretations"), list) else []
+    claim_text = " ".join([explanation] + [str(x) for x in obs_list] + [str(x) for x in interp_list])
+    claim_lower = claim_text.lower()
     combined_lower = json.dumps(synthesis_obj).lower()
 
-    # Every failed tool must be disclosed
+    # 1. Failed-tool disclosure
     for ft in aggregated.get("failed_tools") or []:
         t_name = ft["tool_name"].lower()
         if t_name not in combined_lower or not any(w in combined_lower for w in ("fail", "error", "unavailable")):
             errors.append(f"Synthesis omits failure disclosure for tool '{ft['tool_name']}'.")
 
-    # Key facts from successful tools must not be omitted
-    for t_name, entry in (aggregated.get("tool_results") or {}).items():
-        if entry["execution_status"] != "SUCCESS" or not isinstance(entry.get("result"), dict):
-            continue
-        res = entry["result"]
-        if t_name == "get_signal_summary":
-            for k in ("accepted_count", "rejected_count"):
-                if isinstance(res.get(k), int) and str(res[k]) not in combined_lower:
-                    errors.append(f"Synthesis omits {t_name}.{k}={res[k]}.")
-        if t_name == "get_market_regime":
-            reg = res.get("regime")
-            if isinstance(reg, str) and reg != "UNAVAILABLE" and reg.lower() not in combined_lower:
-                errors.append(f"Synthesis omits get_market_regime.regime='{reg}'.")
+    # 2. Metric/value association & omission check for signal counts
+    acc_fact = facts.get("accepted_signals")
+    rej_fact = facts.get("rejected_signals")
+    acc_auth = acc_fact["value"] if acc_fact else None
+    rej_auth = rej_fact["value"] if rej_fact else None
 
+    seen_acc: List[int] = []
+    seen_rej: List[int] = []
+    for m in _SIGNAL_COUNT_RE.finditer(claim_text):
+        kind = (m.group("kind1") or m.group("kind2") or "").lower()
+        tok = (m.group("num1") or m.group("num2") or "").lower()
+        val: Optional[int] = int(tok) if tok.isdigit() else _WORD_TO_INT.get(tok)
+        if val is None:
+            continue
+        if kind == "accepted":
+            seen_acc.append(val)
+            if acc_auth is not None and val != acc_auth:
+                contradictions.append(f"accepted_signals mismatch: AI claimed {val}, authoritative={acc_auth}.")
+        elif kind == "rejected":
+            seen_rej.append(val)
+            if rej_auth is not None and val != rej_auth:
+                contradictions.append(f"rejected_signals mismatch: AI claimed {val}, authoritative={rej_auth}.")
+    for m in _SIGNAL_KV_RE.finditer(claim_text):
+        kind = m.group("kind").lower()
+        val = int(m.group("num"))
+        if kind == "accepted":
+            seen_acc.append(val)
+            if acc_auth is not None and val != acc_auth:
+                contradictions.append(f"accepted_signals mismatch: AI claimed {val}, authoritative={acc_auth}.")
+        elif kind == "rejected":
+            seen_rej.append(val)
+            if rej_auth is not None and val != rej_auth:
+                contradictions.append(f"rejected_signals mismatch: AI claimed {val}, authoritative={rej_auth}.")
+
+    if acc_auth is not None and not seen_acc and str(acc_auth) not in combined_lower:
+        errors.append(f"Synthesis omits get_signal_summary.accepted_count={acc_auth}.")
+    if rej_auth is not None and not seen_rej and str(rej_auth) not in combined_lower:
+        errors.append(f"Synthesis omits get_signal_summary.rejected_count={rej_auth}.")
+
+    # 3. Market regime contradiction vs. omission
+    reg_fact = facts.get("market_regime")
+    if reg_fact:
+        auth_reg = str(reg_fact["value"])
+        auth_reg_lower = auth_reg.lower()
+        if auth_reg_lower not in combined_lower:
+            errors.append(f"Synthesis omits get_market_regime.regime='{auth_reg}'.")
+        for other_reg in _REGIME_WORDS:
+            if other_reg != auth_reg_lower and re.search(rf"\b{other_reg}\b", claim_lower):
+                contradictions.append(
+                    f"Contradictory market regime claim '{other_reg.upper()}' against authoritative '{auth_reg}'."
+                )
+
+    # 4. Unsupported REGIME_* rejection reason tokens
+    reasons_fact = facts.get("rejection_reasons")
+    if reasons_fact:
+        auth_reasons = reasons_fact["value"]
+        for r_tok in _REGIME_REASON_RE.findall(claim_text):
+            if r_tok not in auth_reasons:
+                contradictions.append(f"Unsupported rejection reason '{r_tok}' not in {auth_reasons}.")
+
+    # 5. Missing-data disclosure
     if aggregated.get("missing_data") and not any(w in combined_lower for w in ("unavailable", "missing", "404")):
         errors.append("Synthesis omits missing_data disclosure.")
 
-    for m in _UNSUPPORTED_CAUSAL_OR_PRED_RE.finditer(explanation):
-        errors.append(f"Unsupported causal/predictive claim: '{m.group(0)}'.")
+    # 6. Causal or predictive language
+    for m in _UNSUPPORTED_CAUSAL_OR_PRED_RE.finditer(claim_text):
+        unsupported_claims.append(f"Unsupported causal/predictive claim: '{m.group(0)}'.")
 
-    if unknown_refs:
+    # 7. Context-aware numerical validation (scrub hashes, verified ISO dates, timestamps, and verified HTTP codes)
+    scrubbed = _HEX64_RE.sub("", claim_text)
+    scrubbed = _ISO_DATE_TOKEN_RE.sub(
+        lambda m: "" if m.group(0) in allowed_dates else m.group(0),
+        scrubbed,
+    )
+    scrubbed = _TIME_TOKEN_RE.sub("", scrubbed)
+    scrubbed = _HTTP_STATUS_TOKEN_RE.sub(
+        lambda m: "" if m.group("code") in allowed_http_codes else m.group(0),
+        scrubbed,
+    )
+
+    grounded_spans: List[tuple[int, int]] = []
+    for m in _SIGNAL_COUNT_RE.finditer(scrubbed):
+        kind = (m.group("kind1") or m.group("kind2") or "").lower()
+        tok = (m.group("num1") or m.group("num2") or "").lower()
+        val = int(tok) if tok.isdigit() else _WORD_TO_INT.get(tok)
+        if val is None:
+            continue
+        if (kind == "accepted" and acc_auth is not None) or (kind == "rejected" and rej_auth is not None):
+            grounded_spans.append((m.start(), m.end()))
+    for m in _SIGNAL_KV_RE.finditer(scrubbed):
+        kind = m.group("kind").lower()
+        if (kind == "accepted" and acc_auth is not None) or (kind == "rejected" and rej_auth is not None):
+            grounded_spans.append((m.start(), m.end()))
+
+    def _in_grounded_span(start: int, end: int) -> bool:
+        return any(gs <= start and end <= ge for gs, ge in grounded_spans)
+
+    flagged_spans: List[tuple[int, int]] = []
+    for m in _PERCENT_CLAIM_RE.finditer(scrubbed):
+        if not _in_grounded_span(m.start(), m.end()):
+            flagged_spans.append((m.start(), m.end()))
+            unsupported_claims.append(
+                f"Unsupported percentage claim '{m.group(0)}' not grounded in tool evidence."
+            )
+
+    for m in _WORD_METRIC_CLAIM_RE.finditer(scrubbed):
+        if not _in_grounded_span(m.start(), m.end()) and not any(
+            fs <= m.start() and m.end() <= fe for fs, fe in flagged_spans
+        ):
+            flagged_spans.append((m.start(), m.end()))
+            unsupported_claims.append(
+                f"Unsupported numerical metric claim '{m.group(0)}' not grounded in tool evidence."
+            )
+
+    for m in _NUM_RE.finditer(scrubbed):
+        if _in_grounded_span(m.start(), m.end()):
+            continue
+        if any(fs <= m.start() and m.end() <= fe for fs, fe in flagged_spans):
+            continue
+        unsupported_claims.append(
+            f"Unsupported numerical claim '{m.group(0)}' not grounded in tool evidence."
+        )
+
+    all_errors = ([f"Unknown evidence keys: {unknown_refs}"] if unknown_refs else []) + contradictions + errors + unsupported_claims
+
+    if unknown_refs or contradictions:
         return {
             "evaluation_status": "FAIL",
             "review_required": True,
             "unknown_evidence_keys": unknown_refs,
-            "errors": [f"Unknown evidence keys: {unknown_refs}"] + errors,
+            "contradictions": contradictions,
+            "unsupported_claims": unsupported_claims,
+            "errors": all_errors,
         }
-    if errors:
+    if errors or unsupported_claims:
         return {
             "evaluation_status": "REVIEW_REQUIRED",
             "review_required": True,
             "unknown_evidence_keys": [],
-            "errors": errors,
+            "contradictions": [],
+            "unsupported_claims": unsupported_claims,
+            "errors": all_errors,
         }
     return {
         "evaluation_status": "PASS",
         "review_required": False,
         "unknown_evidence_keys": [],
+        "contradictions": [],
+        "unsupported_claims": [],
         "errors": [],
     }
 

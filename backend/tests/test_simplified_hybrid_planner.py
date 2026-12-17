@@ -148,9 +148,28 @@ class TestSimplifiedHybridPlanner(unittest.TestCase):
         self.assertEqual(self.svc.calls, [])
 
     def test_12_three_tool_requirement_rejected(self) -> None:
-        v = parse_and_build_plan_from_flat_output("All three?", _flat(None, None, clar=True, more2=True), self.reg)
+        v = parse_and_build_plan_from_flat_output(
+            "Give me market regime, signal summary, and data freshness.",
+            _flat(None, None, clar=True, more2=True),
+            self.reg,
+        )
         self.assertFalse(v["plan_valid"])
         self.assertTrue(v["exceeds_tool_limit"])
+        self.assertTrue(v["needs_clarification"])
+
+    def test_12b_ambiguous_all_three_triggers_clarification_without_tool_limit(self) -> None:
+        v = parse_and_build_plan_from_flat_output(
+            "All three?",
+            _flat(None, None, clar=True, more2=True),
+            self.reg,
+        )
+        self.assertFalse(v["plan_valid"])
+        self.assertTrue(v["needs_clarification"])
+        self.assertFalse(v["exceeds_tool_limit"])
+        ex = execute_multi_tool_plan(v, self.reg)
+        self.assertEqual(ex["overall_status"], "REJECTED")
+        self.assertEqual(ex["calls_executed"], 0)
+        self.assertEqual(self.svc.calls, [])
 
     def test_13_inconsistent_clarification_flags_rejected(self) -> None:
         v = parse_and_build_plan_from_flat_output("Regime?", _flat("get_market_regime", None, clar=True), self.reg)
