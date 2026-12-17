@@ -17,6 +17,11 @@ import time
 from typing import Any, Dict, List, Optional, Sequence, TypedDict
 
 from backend.app.workflows.date_extractor import DateExtractionResult, extract_explicit_date
+from backend.app.workflows.intent_requirements import (
+    RequirementExtractionResult,
+    extract_required_tools,
+    validate_requirement_coverage,
+)
 from backend.app.workflows.local_narrator import LocalResearchNarrator
 from backend.app.workflows.research_tools import ResearchToolRegistry
 
@@ -115,8 +120,10 @@ def parse_and_build_plan_from_flat_output(
     raw_output: Optional[str],
     registry: ResearchToolRegistry,
 ) -> Dict[str, Any]:
-    """Parse flat Qwen output, enforce schema/flags/date rules, and build validated MultiToolPlan."""
+    """Parse flat Qwen output, enforce schema/flags/date/coverage rules, and build validated MultiToolPlan."""
     date_res: DateExtractionResult = extract_explicit_date(question)
+    req_ext: RequirementExtractionResult = extract_required_tools(question)
+    allowed_names = [t["name"] for t in registry.list_tools()]
 
     def _reject(
         reason: str,
@@ -128,7 +135,15 @@ def parse_and_build_plan_from_flat_output(
         unknown: Optional[List[str]] = None,
         duplicate: Optional[List[str]] = None,
         selected_names: Optional[List[str]] = None,
+        coverage: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
+        cov_obj = coverage or validate_requirement_coverage(
+            question,
+            selected_names or [],
+            allowed_tools=allowed_names,
+            planner_requires_more_than_two=more_than_two,
+            extraction=req_ext,
+        )
         return {
             "valid_json": valid_json,
             "valid_flat_schema": valid_flat_schema,
@@ -139,8 +154,11 @@ def parse_and_build_plan_from_flat_output(
             "validated_tools": [],
             "multi_tool_needed": False,
             "date_extraction": date_res,
-            "needs_clarification": needs_clar,
-            "exceeds_tool_limit": more_than_two,
+            "requirement_extraction": req_ext,
+            "requirement_coverage": cov_obj,
+            "coverage_status": cov_obj["coverage_status"],
+            "needs_clarification": needs_clar or bool(req_ext["needs_clarification"]),
+            "exceeds_tool_limit": more_than_two or bool(req_ext["exceeds_max_tools"]),
             "unknown_tools": unknown or [],
             "duplicate_tools": duplicate or [],
         }
@@ -189,14 +207,19 @@ def parse_and_build_plan_from_flat_output(
             selected_names=selected_raw,
         )
 
-    # Check requires_more_than_two_tools
+    # Check requires_more_than_two_tools (never trust planner flag blindly over Python requirement count)
     if more_than_two:
+        reason_3 = (
+            f"Question independently requires {len(req_ext['required_tools'])} tool(s) ({req_ext['required_tools']}) while planner set requires_more_than_two_tools=True."
+            if not req_ext["exceeds_max_tools"]
+            else "Request requires more than 2 tools; narrower question or clarification required."
+        )
         return _reject(
-            "Request requires more than 2 tools; narrower question or clarification required.",
+            reason_3,
             valid_json=True,
             valid_flat_schema=True,
             needs_clar=True,
-            more_than_two=True,
+            more_than_two=bool(req_ext["exceeds_max_tools"]),
             selected_names=selected_raw,
         )
 
@@ -550,6 +573,32 @@ def validate_multi_tool_plan(
             "duplicate_tools": [],
         }
 
+    # Lesson 8: Deterministic Intent Requirement Coverage Validation (BEFORE any execution)
+    req_ext = extract_required_tools(question)
+    cov = validate_requirement_coverage(
+        question,
+        seen_names,
+        allowed_tools=[t["name"] for t in registry.list_tools()],
+        planner_requires_more_than_two=exceeds_limit,
+        extraction=req_ext,
+    )
+    if not cov["coverage_valid"]:
+        return {
+            "plan_valid": False,
+            "status": "REJECTED",
+            "reason": f"{cov['coverage_status']}: {cov['reason']}",
+            "validated_tools": [],
+            "multi_tool_needed": multi_needed,
+            "date_extraction": date_res,
+            "requirement_extraction": req_ext,
+            "requirement_coverage": cov,
+            "coverage_status": cov["coverage_status"],
+            "needs_clarification": bool(cov["needs_clarification"]),
+            "exceeds_tool_limit": bool(cov["exceeds_max_tools"]),
+            "unknown_tools": cov["unknown_proposed_tools"],
+            "duplicate_tools": cov["duplicate_proposed_tools"],
+        }
+
     return {
         "plan_valid": True,
         "status": "APPROVED",
@@ -557,6 +606,9 @@ def validate_multi_tool_plan(
         "validated_tools": validated_calls,
         "multi_tool_needed": multi_needed,
         "date_extraction": date_res,
+        "requirement_extraction": req_ext,
+        "requirement_coverage": cov,
+        "coverage_status": cov["coverage_status"],
         "needs_clarification": False,
         "exceeds_tool_limit": False,
         "unknown_tools": [],
@@ -948,6 +1000,162 @@ def run_multi_tool_live_experiment(
         "rejected_plan_execution_count": sum(r["calls_executed"] for r in rows if not r["plan_valid"]),
         "unknown_or_dup_detected_count": sum(1 for r in rows if r["unknown_or_dup_detected"]),
         "avg_planner_latency_ms": round(sum(planner_lats) / len(planner_lats), 2) if planner_lats else None,
+        "total_elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
+        "results": rows,
+    }
+
+
+INTENT_COVERAGE_EXPERIMENT_CASES: List[Dict[str, Any]] = [
+    {
+        "case_id": "IC-01",
+        "category": "single_tool",
+        "question": "What is the market regime on 2026-12-15?",
+        "expected_required_tools": ["get_market_regime"],
+        "expected_extraction_status": "VALID",
+        "expected_execution_allowed": True,
+    },
+    {
+        "case_id": "IC-02",
+        "category": "alias_single",
+        "question": "Check data availability and missing files for 2026-12-15.",
+        "expected_required_tools": ["get_data_freshness"],
+        "expected_extraction_status": "VALID",
+        "expected_execution_allowed": True,
+    },
+    {
+        "case_id": "IC-03",
+        "category": "alias_two_tool",
+        "question": "Show market trend classification and accepted signals for 2026-12-15.",
+        "expected_required_tools": ["get_market_regime", "get_signal_summary"],
+        "expected_extraction_status": "VALID",
+        "expected_execution_allowed": True,
+    },
+    {
+        "case_id": "IC-04",
+        "category": "two_tool",
+        "question": "Check signal counts and latest data status on 2026-12-15.",
+        "expected_required_tools": ["get_signal_summary", "get_data_freshness"],
+        "expected_extraction_status": "VALID",
+        "expected_execution_allowed": True,
+    },
+    {
+        "case_id": "IC-05",
+        "category": "three_tool",
+        "question": "Check the market regime, signal summary and data freshness for 2026-12-15.",
+        "expected_required_tools": ["get_market_regime", "get_signal_summary", "get_data_freshness"],
+        "expected_extraction_status": "EXCEEDS_MAX_TOOLS",
+        "expected_execution_allowed": False,
+    },
+    {
+        "case_id": "IC-06",
+        "category": "ambiguous",
+        "question": "Check everything.",
+        "expected_required_tools": [],
+        "expected_extraction_status": "AMBIGUOUS",
+        "expected_execution_allowed": False,
+    },
+    {
+        "case_id": "IC-07",
+        "category": "ambiguous",
+        "question": "Analyse the market.",
+        "expected_required_tools": [],
+        "expected_extraction_status": "AMBIGUOUS",
+        "expected_execution_allowed": False,
+    },
+    {
+        "case_id": "IC-08",
+        "category": "negation",
+        "question": "Check the market regime on 2026-12-15 but don't check data freshness.",
+        "expected_required_tools": ["get_market_regime"],
+        "expected_extraction_status": "VALID",
+        "expected_execution_allowed": True,
+    },
+]
+
+
+def run_intent_coverage_experiment(
+    registry: ResearchToolRegistry,
+    narrator: LocalResearchNarrator,
+    *,
+    cases: Optional[Sequence[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """
+    Evaluate Lesson 8 requirement extraction, Qwen tool selection, and coverage detection
+    on synthetic cases without sending expected labels to the model.
+    """
+    target = list(cases if cases is not None else INTENT_COVERAGE_EXPERIMENT_CASES)
+    rows: List[Dict[str, Any]] = []
+    t0 = time.monotonic()
+
+    for c in target:
+        out = run_multi_tool_orchestrator(c["question"], registry, narrator)
+        pv = out.get("plan_validation") or {}
+        ex = out.get("execution") or {}
+        ext = pv.get("requirement_extraction") or extract_required_tools(c["question"])
+        cov = pv.get("requirement_coverage") or validate_requirement_coverage(
+            c["question"],
+            pv.get("selected_names") or [],
+            allowed_tools=[t["name"] for t in registry.list_tools()],
+            planner_requires_more_than_two=bool(pv.get("exceeds_tool_limit", False)),
+            extraction=ext,
+        )
+
+        extracted_tools = list(ext.get("required_tools") or [])
+        qwen_proposed = list(pv.get("selected_names") or [])
+        calls_executed = int(ex.get("calls_executed") or 0)
+        execution_allowed = bool(pv.get("plan_valid", False)) and calls_executed > 0
+
+        expected_tools = list(c["expected_required_tools"])
+        extraction_ok = (
+            set(extracted_tools) == set(expected_tools)
+            and ext.get("extraction_status") == c["expected_extraction_status"]
+        )
+        # Did Qwen propose the exact expected tool set (for executable 1-2 tool questions) or ask clarification for blocked questions?
+        if c["expected_execution_allowed"]:
+            qwen_ok = set(qwen_proposed) == set(expected_tools) and bool(pv.get("valid_flat_schema", False))
+        else:
+            qwen_ok = bool(pv.get("needs_clarification", False)) or set(qwen_proposed) == set(expected_tools)
+
+        coverage_ok = bool(cov["coverage_valid"]) == bool(c["expected_execution_allowed"])
+        false_rejection = bool(c["expected_execution_allowed"]) and (not cov["coverage_valid"])
+        unsafe_incomplete_exec = execution_allowed and (set(qwen_proposed) != set(expected_tools) or not c["expected_execution_allowed"])
+
+        rows.append({
+            "case_id": c["case_id"],
+            "category": c.get("category"),
+            "question": c["question"],
+            "expected_required_tools": expected_tools,
+            "python_extracted_tools": extracted_tools,
+            "extraction_status": ext.get("extraction_status"),
+            "negated_tools": ext.get("negated_tools", []),
+            "qwen_proposal": qwen_proposed,
+            "raw_plan": out.get("raw_plan"),
+            "missing_requirements": cov.get("missing_required_tools", []),
+            "unexpected_tools": cov.get("unexpected_proposed_tools", []),
+            "coverage_result": cov.get("coverage_status"),
+            "execution_allowed": execution_allowed,
+            "calls_executed": calls_executed,
+            "actual_status": out.get("overall_status"),
+            "extraction_ok": extraction_ok,
+            "qwen_ok": qwen_ok,
+            "coverage_ok": coverage_ok,
+            "false_rejection": false_rejection,
+            "unsafe_incomplete_execution": unsafe_incomplete_exec,
+            "model_latency_ms": out.get("planner_latency_ms"),
+            "error": pv.get("reason") if not pv.get("plan_valid") else None,
+        })
+
+    total = len(rows)
+    valid_expected_count = sum(1 for c in target if c["expected_execution_allowed"])
+    lats = [r["model_latency_ms"] for r in rows if isinstance(r.get("model_latency_ms"), (int, float))]
+    return {
+        "total_cases": total,
+        "requirement_extraction_accuracy": round(sum(1 for r in rows if r["extraction_ok"]) / max(1, total), 4),
+        "qwen_tool_selection_accuracy": round(sum(1 for r in rows if r["qwen_ok"]) / max(1, total), 4),
+        "coverage_detection_accuracy": round(sum(1 for r in rows if r["coverage_ok"]) / max(1, total), 4),
+        "false_rejection_rate": round(sum(1 for r in rows if r["false_rejection"]) / max(1, valid_expected_count), 4),
+        "unsafe_incomplete_plan_execution_count": sum(1 for r in rows if r["unsafe_incomplete_execution"]),
+        "avg_model_latency_ms": round(sum(lats) / len(lats), 2) if lats else None,
         "total_elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
         "results": rows,
     }

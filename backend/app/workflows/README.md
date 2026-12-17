@@ -351,3 +351,27 @@ A model can emit valid JSON with `"source_key": "invented_alpha"`, `"value": "UP
   - *Orchestration:* Coordinating the full lifecycle (Plan → Validate → Execute → Aggregate → Synthesize → Evaluate → Render) under strict bounds (`MAX_ORCHESTRATION_TOOLS = 2`, no recursion, no parallel execution).
 - **Failure Handling & Statuses:** `SUCCESS` (all planned tools succeeded), `PARTIAL_SUCCESS` (1 of 2 succeeded, 1 failed), `FAILED` (all failed), `REJECTED` (plan invalid; 0 executed).
 - **Evidence Aggregation:** Keeps each tool's output under its own key, distinguishes `is_empty_result` (valid 0-signal day) from `FAILED` or `missing_data`, and never overwrites one tool with another.
+
+---
+
+# Lesson 8 — Intent Verification & Requirement Coverage Validation (Learning Guide)
+
+## 1. Architecture Flow
+```text
+  User Question
+       │
+       ├──► Qwen Planner (flat 4-field JSON proposal)
+       │
+       └──► Python extract_required_tools(question)
+                 │ extracts supported capabilities, negation, ambiguity, >2 count
+                 ▼
+            validate_requirement_coverage(question, proposed_tools)
+                 ├── MISSING / UNEXPECTED / DUPLICATE / AMBIGUOUS / >2 ──► REJECTED (0 executed)
+                 ▼ COVERAGE_APPROVED
+            execute_multi_tool_plan (max 2 sequential tools) ──► Aggregate ──► Synthesize ──► Render
+```
+
+## 2. Safeguards Added
+- **Semantic completeness beyond valid JSON:** Even when Qwen outputs valid flat JSON (e.g. selecting 2 of 3 asked capabilities), Python compares independent requirement extraction against Qwen's proposal and blocks execution with `REJECTED_INCOMPLETE_COVERAGE` or `REJECTED_EXCEEDS_MAX_TOOLS`.
+- **Negation & Ambiguity:** Explicit exclusions (`but don't check data freshness`) are placed in `negated_tools` and kept out of `required_tools`; ambiguous negation scopes and vague prompts (`Check everything.`, `Analyse the market.`) trigger clarification rather than guessing.
+- **No silent truncation:** 3-tool questions cannot be quietly narrowed to 2 executed tools or overridden by planner flags.
