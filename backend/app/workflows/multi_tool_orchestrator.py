@@ -768,6 +768,59 @@ _WORD_METRIC_CLAIM_RE = re.compile(
     r"(?:additional\s+)?(?:stocks?|sectors?|points?|bps|trades?|days?|sessions?|times?)\b)",
     re.IGNORECASE,
 )
+_CLAUSE_SPLIT_RE = re.compile(
+    r"[.!?;]+|,\s+and\b|\b(?:but|however|though|although|whereas|while)\b",
+    re.IGNORECASE,
+)
+_REGIME_NEGATION_PREFIX_RE = re.compile(
+    r"\b(?:not(?!\s+only\b)|no|never|neither|nor|without|cannot|can't|couldn't|"
+    r"does\s+not|doesn't|do\s+not|don't|did\s+not|didn't|"
+    r"is\s+not|isn't|are\s+not|aren't|was\s+not|wasn't|were\s+not|weren't|"
+    r"has\s+not|hasn't|have\s+not|haven't|"
+    r"not\s+in|no\s+confirmed|does\s+not\s+establish|does\s+not\s+indicate|"
+    r"cannot\s+confirm|insufficient\s+evidence\s+of)\b",
+    re.IGNORECASE,
+)
+_REGIME_NEGATION_SUFFIX_RE = re.compile(
+    r"^\s*(?:was\s+not|were\s+not|is\s+not|are\s+not|not)\s+"
+    r"(?:observed|confirmed|established|indicated|detected|present)\b",
+    re.IGNORECASE,
+)
+_REGIME_UNCERTAINTY_PREFIX_RE = re.compile(
+    r"\b(?:may|might|could|would|possibly|potentially|perhaps|likely|unlikely|"
+    r"if|whether|risk\s+of|chance\s+of|may\s+enter|could\s+enter|might\s+become|possibly\s+entering)\b",
+    re.IGNORECASE,
+)
+
+
+def evaluate_regime_claims(claim_text: str, auth_regime: str) -> tuple[List[str], List[str]]:
+    """Evaluate regime mentions clause-by-clause, separating definite contradictions from negated or uncertain claims."""
+    contradictions: List[str] = []
+    uncertain_claims: List[str] = []
+    auth_reg_lower = auth_regime.lower()
+
+    for clause in _CLAUSE_SPLIT_RE.split(claim_text):
+        cl = clause.lower().strip()
+        if not cl:
+            continue
+        for other_reg in _REGIME_WORDS:
+            if other_reg == auth_reg_lower:
+                continue
+            for m in re.finditer(rf"\b{other_reg}\b", cl):
+                prefix = cl[max(0, m.start() - 60):m.start()]
+                suffix = cl[m.end():min(len(cl), m.end() + 40)]
+                if _REGIME_NEGATION_PREFIX_RE.search(prefix) or _REGIME_NEGATION_SUFFIX_RE.search(suffix):
+                    continue
+                if _REGIME_UNCERTAINTY_PREFIX_RE.search(prefix):
+                    uncertain_claims.append(
+                        f"Uncertain forward-looking market regime claim '{other_reg.upper()}' against authoritative '{auth_regime}'."
+                    )
+                else:
+                    contradictions.append(
+                        f"Contradictory market regime claim '{other_reg.upper()}' against authoritative '{auth_regime}'."
+                    )
+
+    return contradictions, uncertain_claims
 
 
 def normalize_multi_tool_evidence(aggregated: Dict[str, Any]) -> Dict[str, Any]:
@@ -940,6 +993,7 @@ def evaluate_multi_tool_synthesis(
     interp_list = synthesis_obj.get("interpretations") if isinstance(synthesis_obj.get("interpretations"), list) else []
     claim_text = " ".join([explanation] + [str(x) for x in obs_list] + [str(x) for x in interp_list])
     claim_lower = claim_text.lower()
+    explanation_lower = explanation.lower()
     combined_lower = json.dumps(synthesis_obj).lower()
 
     # 1. Failed-tool disclosure
@@ -987,18 +1041,16 @@ def evaluate_multi_tool_synthesis(
     if rej_auth is not None and not seen_rej and str(rej_auth) not in combined_lower:
         errors.append(f"Synthesis omits get_signal_summary.rejected_count={rej_auth}.")
 
-    # 3. Market regime contradiction vs. omission
+    # 3. Market regime contradiction vs. omission (clause-aware negation & uncertainty)
     reg_fact = facts.get("market_regime")
     if reg_fact:
         auth_reg = str(reg_fact["value"])
         auth_reg_lower = auth_reg.lower()
-        if auth_reg_lower not in combined_lower:
+        if auth_reg_lower not in explanation_lower:
             errors.append(f"Synthesis omits get_market_regime.regime='{auth_reg}'.")
-        for other_reg in _REGIME_WORDS:
-            if other_reg != auth_reg_lower and re.search(rf"\b{other_reg}\b", claim_lower):
-                contradictions.append(
-                    f"Contradictory market regime claim '{other_reg.upper()}' against authoritative '{auth_reg}'."
-                )
+        reg_contradictions, reg_uncertain = evaluate_regime_claims(claim_text, auth_reg)
+        contradictions.extend(reg_contradictions)
+        unsupported_claims.extend(reg_uncertain)
 
     # 4. Unsupported REGIME_* rejection reason tokens
     reasons_fact = facts.get("rejection_reasons")
@@ -1132,6 +1184,251 @@ def render_multi_tool_response(
     return "\n".join(lines)
 
 
+_FAILURE_DISCLOSURE_RE = re.compile(
+    r"\b(?:fail(?:ed|ure)?|error|unavailable|timeout|timed\s+out|exception|aborted|rejected)\b",
+    re.IGNORECASE,
+)
+_NEGATED_FAILURE_RE = re.compile(
+    r"\b(?:no|not|never|without|did\s+not|didn't|does\s+not|doesn't)\s+"
+    r"(?:fail(?:ed|ure)?|error|unavailable|timeout|timed\s+out|exception|aborted|rejected)\b",
+    re.IGNORECASE,
+)
+
+
+def _has_positive_failure_disclosure(rendered_response: str, tool_name: str) -> bool:
+    """Return True if tool_name and a non-negated failure indicator appear in rendered_response."""
+    if not re.search(rf"\b{re.escape(tool_name)}\b", rendered_response, re.IGNORECASE):
+        return False
+    scrubbed = _NEGATED_FAILURE_RE.sub("", rendered_response)
+    return bool(_FAILURE_DISCLOSURE_RE.search(scrubbed))
+
+
+def evaluate_response_disclosure(
+    aggregated: Dict[str, Any],
+    rendered_response: Any,
+) -> Dict[str, Any]:
+    """Validate user-visible rendered response against authoritative execution records."""
+    if not isinstance(rendered_response, str) or not rendered_response.strip():
+        return {
+            "evaluation_status": "FAIL",
+            "review_required": True,
+            "missing_disclosures": ["rendered_response"],
+            "contradictions": [],
+            "errors": ["Rendered response is missing or empty."],
+        }
+
+    rendered_lower = rendered_response.lower()
+    norm = normalize_multi_tool_evidence(aggregated)
+    facts = norm["facts"]
+
+    missing_disclosures: List[str] = []
+    contradictions: List[str] = []
+    errors: List[str] = []
+
+    # 1. Failed-tool disclosure in user-visible output
+    for ft in aggregated.get("failed_tools") or []:
+        t_name = str(ft.get("tool_name") or "").strip()
+        if not t_name:
+            continue
+        if not _has_positive_failure_disclosure(rendered_response, t_name):
+            missing_disclosures.append(f"failed_tool:{t_name}")
+            errors.append(f"Rendered response omits failure disclosure for tool '{t_name}'.")
+
+    # 2. Missing-data disclosure in user-visible output
+    for md in aggregated.get("missing_data") or []:
+        md_str = str(md).strip()
+        if md_str and md_str.lower() not in rendered_lower:
+            missing_disclosures.append(f"missing_data:{md_str}")
+            errors.append(f"Rendered response omits missing_data disclosure '{md_str}'.")
+
+    # 3. Authoritative regime preservation & contradiction check
+    reg_fact = facts.get("market_regime")
+    if reg_fact:
+        auth_reg = str(reg_fact["value"])
+        if not re.search(rf"\b{re.escape(auth_reg.lower())}\b", rendered_lower):
+            missing_disclosures.append(f"market_regime:{auth_reg}")
+            errors.append(f"Rendered response omits authoritative market_regime '{auth_reg}'.")
+        reg_contradictions, _ = evaluate_regime_claims(rendered_response, auth_reg)
+        contradictions.extend(reg_contradictions)
+
+    # 4. Authoritative signal count preservation & contradiction check
+    acc_fact = facts.get("accepted_signals")
+    rej_fact = facts.get("rejected_signals")
+    acc_auth = acc_fact["value"] if acc_fact else None
+    rej_auth = rej_fact["value"] if rej_fact else None
+
+    if acc_auth is not None and not re.search(rf"\b{re.escape(str(acc_auth))}\b", rendered_lower):
+        missing_disclosures.append(f"accepted_signals:{acc_auth}")
+        errors.append(f"Rendered response omits accepted_signals={acc_auth}.")
+    if rej_auth is not None and not re.search(rf"\b{re.escape(str(rej_auth))}\b", rendered_lower):
+        missing_disclosures.append(f"rejected_signals:{rej_auth}")
+        errors.append(f"Rendered response omits rejected_signals={rej_auth}.")
+
+    for m in _SIGNAL_COUNT_RE.finditer(rendered_response):
+        kind = (m.group("kind1") or m.group("kind2") or "").lower()
+        tok = (m.group("num1") or m.group("num2") or "").lower()
+        val: Optional[int] = int(tok) if tok.isdigit() else _WORD_TO_INT.get(tok)
+        if val is None:
+            continue
+        if kind == "accepted" and acc_auth is not None and val != acc_auth:
+            contradictions.append(f"accepted_signals mismatch in rendered response: {val} vs {acc_auth}.")
+        elif kind == "rejected" and rej_auth is not None and val != rej_auth:
+            contradictions.append(f"rejected_signals mismatch in rendered response: {val} vs {rej_auth}.")
+
+    for m in _SIGNAL_KV_RE.finditer(rendered_response):
+        kind = m.group("kind").lower()
+        val = int(m.group("num"))
+        if kind == "accepted" and acc_auth is not None and val != acc_auth:
+            contradictions.append(f"accepted_signals mismatch in rendered response: {val} vs {acc_auth}.")
+        elif kind == "rejected" and rej_auth is not None and val != rej_auth:
+            contradictions.append(f"rejected_signals mismatch in rendered response: {val} vs {rej_auth}.")
+
+    all_errors = contradictions + errors
+    if contradictions or missing_disclosures or errors:
+        return {
+            "evaluation_status": "FAIL",
+            "review_required": True,
+            "missing_disclosures": missing_disclosures,
+            "contradictions": contradictions,
+            "errors": all_errors,
+        }
+    return {
+        "evaluation_status": "PASS",
+        "review_required": False,
+        "missing_disclosures": [],
+        "contradictions": [],
+        "errors": [],
+    }
+
+
+def evaluate_final_delivery(
+    synthesis_evaluation: Optional[Dict[str, Any]],
+    disclosure_evaluation: Optional[Dict[str, Any]],
+    *,
+    rendered_response: Any,
+    render_error: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Compute final delivery status from renderer outcome, synthesis evaluation, and disclosure evaluation."""
+    reasons: List[str] = []
+    synth_status = (
+        str(synthesis_evaluation.get("evaluation_status") or "NOT_RUN")
+        if isinstance(synthesis_evaluation, dict)
+        else "NOT_RUN"
+    )
+    disc_status = (
+        str(disclosure_evaluation.get("evaluation_status") or "NOT_RUN")
+        if isinstance(disclosure_evaluation, dict)
+        else "NOT_RUN"
+    )
+
+    if render_error:
+        reasons.append(f"Renderer failed: {render_error}")
+    if not isinstance(rendered_response, str) or not rendered_response.strip():
+        reasons.append("Rendered response is missing or empty.")
+    if synth_status == "NOT_RUN":
+        reasons.append("Synthesis evaluation was NOT_RUN.")
+    if disc_status == "NOT_RUN":
+        reasons.append("Response-disclosure evaluation was NOT_RUN.")
+
+    if reasons:
+        return {
+            "delivery_status": "DELIVERY_FAILED",
+            "delivery_allowed": False,
+            "review_required": True,
+            "synthesis_status": synth_status,
+            "disclosure_status": disc_status,
+            "reasons": reasons,
+        }
+
+    if synth_status == "FAIL" or disc_status == "FAIL":
+        if synth_status == "FAIL":
+            reasons.extend(synthesis_evaluation.get("errors") or ["Synthesis evaluation failed."])
+        if disc_status == "FAIL":
+            reasons.extend(disclosure_evaluation.get("errors") or ["Response-disclosure evaluation failed."])
+        return {
+            "delivery_status": "FAIL",
+            "delivery_allowed": False,
+            "review_required": True,
+            "synthesis_status": synth_status,
+            "disclosure_status": disc_status,
+            "reasons": reasons,
+        }
+
+    if synth_status == "REVIEW_REQUIRED" or disc_status == "REVIEW_REQUIRED":
+        if synth_status == "REVIEW_REQUIRED":
+            reasons.extend(synthesis_evaluation.get("errors") or ["Synthesis requires human review."])
+        if disc_status == "REVIEW_REQUIRED":
+            reasons.extend(disclosure_evaluation.get("errors") or ["Response disclosure requires human review."])
+        return {
+            "delivery_status": "REVIEW_REQUIRED",
+            "delivery_allowed": False,
+            "review_required": True,
+            "synthesis_status": synth_status,
+            "disclosure_status": disc_status,
+            "reasons": reasons,
+        }
+
+    if synth_status == "PASS" and disc_status == "PASS":
+        return {
+            "delivery_status": "PASS",
+            "delivery_allowed": True,
+            "review_required": False,
+            "synthesis_status": synth_status,
+            "disclosure_status": disc_status,
+            "reasons": [],
+        }
+
+    return {
+        "delivery_status": "DELIVERY_FAILED",
+        "delivery_allowed": False,
+        "review_required": True,
+        "synthesis_status": synth_status,
+        "disclosure_status": disc_status,
+        "reasons": [f"Unexpected evaluator state: synthesis={synth_status}, disclosure={disc_status}"],
+    }
+
+
+def deliver_multi_tool_response(orchestrator_output: Any) -> Dict[str, Any]:
+    """Fail-closed user-facing delivery boundary enforcing delivery_allowed and PASS status."""
+    if not isinstance(orchestrator_output, dict):
+        return {
+            "delivery_allowed": False,
+            "delivery_status": "DELIVERY_FAILED",
+            "delivered_response": None,
+            "reasons": ["Orchestrator output is missing or malformed."],
+        }
+
+    delivery = orchestrator_output.get("delivery")
+    if not isinstance(delivery, dict):
+        return {
+            "delivery_allowed": False,
+            "delivery_status": "DELIVERY_FAILED",
+            "delivered_response": None,
+            "reasons": ["Delivery decision is missing or malformed."],
+        }
+
+    status = delivery.get("delivery_status")
+    allowed = delivery.get("delivery_allowed")
+    rendered = orchestrator_output.get("rendered_response")
+
+    if allowed is True and status == "PASS" and isinstance(rendered, str) and rendered.strip():
+        return {
+            "delivery_allowed": True,
+            "delivery_status": "PASS",
+            "delivered_response": rendered,
+            "reasons": [],
+        }
+
+    norm_status = status if status in ("FAIL", "REVIEW_REQUIRED", "DELIVERY_FAILED") else "DELIVERY_FAILED"
+    reasons = delivery.get("reasons") if isinstance(delivery.get("reasons"), list) else ["Delivery blocked."]
+    return {
+        "delivery_allowed": False,
+        "delivery_status": norm_status,
+        "delivered_response": None,
+        "reasons": list(reasons),
+    }
+
+
 def run_multi_tool_orchestrator(
     question: str,
     registry: ResearchToolRegistry,
@@ -1140,6 +1437,7 @@ def run_multi_tool_orchestrator(
     """Run bounded Plan -> Validate -> Sequential Execute -> Aggregate -> Synthesize -> Evaluate -> Render."""
     plan_call = plan_multi_tool_request(question, registry, narrator)
     if plan_call["model_status"] != "GENERATED":
+        err_msg = f"Planner failed ({plan_call['model_status']}): {plan_call['error']}"
         return {
             "question": question,
             "overall_status": "FAILED",
@@ -1151,7 +1449,16 @@ def run_multi_tool_orchestrator(
             "aggregated_evidence": None,
             "synthesis": None,
             "evaluation": None,
-            "rendered_response": f"Planner failed ({plan_call['model_status']}): {plan_call['error']}",
+            "disclosure_evaluation": None,
+            "delivery": {
+                "delivery_status": "DELIVERY_FAILED",
+                "delivery_allowed": False,
+                "review_required": True,
+                "synthesis_status": "NOT_RUN",
+                "disclosure_status": "NOT_RUN",
+                "reasons": [err_msg],
+            },
+            "rendered_response": err_msg,
         }
 
     validated = parse_and_build_plan_from_flat_output(question, plan_call["raw_plan"], registry)
@@ -1159,6 +1466,7 @@ def run_multi_tool_orchestrator(
     aggregated = aggregate_multi_tool_evidence(question, validated, exec_out)
 
     if exec_out["overall_status"] == "REJECTED":
+        rej_rendered = render_multi_tool_response(aggregated, None, None)
         return {
             "question": question,
             "overall_status": "REJECTED",
@@ -1170,7 +1478,16 @@ def run_multi_tool_orchestrator(
             "aggregated_evidence": aggregated,
             "synthesis": None,
             "evaluation": None,
-            "rendered_response": render_multi_tool_response(aggregated, None, None),
+            "disclosure_evaluation": None,
+            "delivery": {
+                "delivery_status": "FAIL",
+                "delivery_allowed": False,
+                "review_required": True,
+                "synthesis_status": "NOT_RUN",
+                "disclosure_status": "NOT_RUN",
+                "reasons": [str(validated.get("reason") or "Plan rejected.")],
+            },
+            "rendered_response": rej_rendered,
         }
 
     synth_res = narrator._invoke_ollama(
@@ -1193,6 +1510,31 @@ def run_multi_tool_orchestrator(
         else {"evaluation_status": "FAIL", "review_required": True, "errors": [str(synth_res.get("error") or synth_res["narration_status"])]}
     )
 
+    render_error: Optional[str] = None
+    rendered_response: Optional[str] = None
+    try:
+        rendered_response = render_multi_tool_response(aggregated, synthesis_obj, evaluation)
+    except Exception as exc:
+        render_error = str(exc)
+
+    try:
+        disclosure_evaluation = evaluate_response_disclosure(aggregated, rendered_response)
+    except Exception as exc:
+        disclosure_evaluation = {
+            "evaluation_status": "NOT_RUN",
+            "review_required": True,
+            "missing_disclosures": [],
+            "contradictions": [],
+            "errors": [f"Disclosure evaluator error: {exc}"],
+        }
+
+    delivery = evaluate_final_delivery(
+        evaluation,
+        disclosure_evaluation,
+        rendered_response=rendered_response,
+        render_error=render_error,
+    )
+
     return {
         "question": question,
         "overall_status": exec_out["overall_status"],
@@ -1205,7 +1547,9 @@ def run_multi_tool_orchestrator(
         "aggregated_evidence": aggregated,
         "synthesis": synthesis_obj,
         "evaluation": evaluation,
-        "rendered_response": render_multi_tool_response(aggregated, synthesis_obj, evaluation),
+        "disclosure_evaluation": disclosure_evaluation,
+        "delivery": delivery,
+        "rendered_response": rendered_response or f"Renderer failed: {render_error}",
     }
 
 

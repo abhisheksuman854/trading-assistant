@@ -290,6 +290,89 @@ class TestAdminResearchExports(unittest.TestCase):
         self.assertEqual(fname, "ind_close_all_14122026.csv")
         self.assertEqual(data, self.idx_bytes)
 
+    def _build_prospective_service(self, tmp_root: Path, *, with_hist: bool = False) -> ResearchExportService:
+        svc = ResearchExportService(
+            repo_root=self.runtime.research_exports.repo_root,
+            environ={"TRADELENS_RESEARCH_DATA_ROOT": str(tmp_root)},
+        )
+        if with_hist:
+            (svc.archive_dir / "normalized").mkdir(parents=True, exist_ok=True)
+            (svc.archive_dir / "benchmark").mkdir(parents=True, exist_ok=True)
+            (svc.archive_dir / "normalized/indices_daily.csv").write_text("date,index_name,close\n2026-12-14,Nifty 50,25931.5\n")
+            (svc.archive_dir / "benchmark/cm_eq_isin_502.csv").write_text("date,isin,symbol,close\n2026-12-14,INE002A01018,RELIANCE,1283.7\n")
+            (svc.archive_dir / "dataset_manifest.json").write_text(json.dumps({"sessions": []}))
+
+        sess_dir = svc.prospective_sessions_dir / "2026-12-17"
+        sess_dir.mkdir(parents=True, exist_ok=True)
+        idx_p = sess_dir / "ind_close_all_17122026.csv"
+        cm_p = sess_dir / "BhavCopy_NSE_CM_0_0_0_20261217_F_0000.csv.zip"
+        deliv_p = sess_dir / "sec_bhavdata_full_17122026.csv"
+        idx_p.write_bytes(self.idx_bytes)
+        cm_p.write_bytes(self.cm_bytes)
+        deliv_p.write_text("SYMBOL,SERIES,DATE1,TTL_TRD_QNTY,DELIV_QTY,DELIV_PER\nRELIANCE,EQ,17-Dec-2026,100,50,50.0\n")
+
+        manifest = {
+            "sessions": [{
+                "date": "2026-12-17",
+                "datasets": {
+                    "nse_indices": {"status": "COPIED_PILOT", "file": str(idx_p), "sha256": hashlib.sha256(self.idx_bytes).hexdigest()},
+                    "nse_cm": {"status": "COPIED_PILOT", "file": str(cm_p), "sha256": hashlib.sha256(self.cm_bytes).hexdigest()},
+                    "nse_delivery": {"status": "COPIED_PILOT", "file": str(deliv_p), "sha256": hashlib.sha256(deliv_p.read_bytes()).hexdigest()},
+                },
+            }]
+        }
+        (sess_dir / "dataset_manifest.json").write_text(json.dumps(manifest))
+
+        norm_dir = svc.prospective_archive_dir / "normalized"
+        norm_dir.mkdir(parents=True, exist_ok=True)
+        (norm_dir / "indices_daily.csv").write_text("date,index_name,close\n2026-12-17,Nifty 50,25931.5\n")
+        (norm_dir / "cm_eq_isin_prospective.csv").write_text("date,isin,symbol,close\n2026-12-17,INE002A01018,RELIANCE,1283.7\n")
+        (norm_dir / "delivery_prospective.csv").write_text("session_date,symbol,series,traded_qty,deliverable_qty\n2026-12-17,RELIANCE,EQ,100,50\n")
+        return svc
+
+    def test_prospective_pilot_valid_without_historical_502_archive(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            svc = self._build_prospective_service(Path(td), with_hist=False)
+            st = svc.get_research_status()
+            self.assertFalse(st["historical_archive_available"])
+            self.assertEqual(st["prospective_eod_status"], "EOD_VALIDATED")
+            self.assertEqual(st["latest_prospective_eod_through"], "2026-12-17")
+            self.assertEqual(st["prospective_normalization_status"], "VALIDATED")
+            self.assertEqual(st["eod_status"], "EOD_VALIDATED")
+            self.assertEqual(st["fo_oi_unit_status"], "UNAVAILABLE_UNVERIFIED_UNITS")
+            self.assertEqual(st["analysis_status"], "ANALYSIS_NOT_YET_GENERATED")
+
+            # Historical + prospective both available
+            svc_both = self._build_prospective_service(Path(td) / "both", with_hist=True)
+            st_both = svc_both.get_research_status()
+            self.assertTrue(st_both["historical_archive_available"])
+            self.assertEqual(st_both["prospective_eod_status"], "EOD_VALIDATED")
+
+    def test_prospective_validation_blocks_missing_norm_bad_hash_or_missing_source(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            # 1. Raw present, normalized absent -> EOD_INCOMPLETE_OR_UNAVAILABLE
+            svc = self._build_prospective_service(Path(td) / "no_norm")
+            (svc.prospective_archive_dir / "normalized/cm_eq_isin_prospective.csv").unlink()
+            st = svc.get_research_status()
+            self.assertEqual(st["prospective_eod_status"], "EOD_INCOMPLETE_OR_UNAVAILABLE")
+            self.assertEqual(st["eod_status"], "EOD_INCOMPLETE_OR_UNAVAILABLE")
+
+            # 2. Bad manifest SHA-256 -> EOD_INCOMPLETE_OR_UNAVAILABLE
+            svc_bad_hash = self._build_prospective_service(Path(td) / "bad_hash")
+            (svc_bad_hash.prospective_sessions_dir / "2026-12-17/ind_close_all_17122026.csv").write_bytes(b"tampered")
+            st_hash = svc_bad_hash.get_research_status()
+            self.assertEqual(st_hash["prospective_eod_status"], "EOD_INCOMPLETE_OR_UNAVAILABLE")
+
+            # 3. Missing CM source -> EOD_INCOMPLETE_OR_UNAVAILABLE
+            svc_no_cm = self._build_prospective_service(Path(td) / "no_cm")
+            (svc_no_cm.prospective_sessions_dir / "2026-12-17/BhavCopy_NSE_CM_0_0_0_20261217_F_0000.csv.zip").unlink()
+            self.assertEqual(svc_no_cm.get_research_status()["prospective_eod_status"], "EOD_INCOMPLETE_OR_UNAVAILABLE")
+
+            # 4. Delivery validation missing normalized delivery -> EOD_INCOMPLETE_OR_UNAVAILABLE
+            svc_no_deliv = self._build_prospective_service(Path(td) / "no_deliv")
+            (svc_no_deliv.prospective_archive_dir / "normalized/delivery_prospective.csv").unlink()
+            self.assertEqual(svc_no_deliv.get_research_status()["prospective_eod_status"], "EOD_INCOMPLETE_OR_UNAVAILABLE")
+
 
 if __name__ == "__main__":
     unittest.main()

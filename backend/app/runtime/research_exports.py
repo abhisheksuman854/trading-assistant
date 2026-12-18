@@ -151,6 +151,24 @@ def build_minimal_pdf(title: str, lines: List[str]) -> bytes:
     return buf.getvalue()
 
 
+_VALID_RAW_STATUSES = frozenset({"DOWNLOADED", "CACHED", "COPIED_PILOT"})
+
+
+def _csv_dates(path: Path) -> set[str]:
+    if not path.exists():
+        return set()
+    try:
+        with path.open("r", encoding="utf-8", errors="replace", newline="") as f:
+            reader = csv.DictReader(f)
+            return {
+                str(r.get("date") or r.get("session_date") or "").strip()
+                for r in reader
+                if (r.get("date") or r.get("session_date"))
+            }
+    except Exception:
+        return set()
+
+
 class ResearchExportService:
     """Read-only export & audit service for Admin Research & NSE EOD endpoints."""
 
@@ -284,6 +302,36 @@ class ResearchExportService:
             self.archive_dir / "benchmark/cm_eq_isin_502.csv",
         )
 
+    def _prospective_normalized_paths(self) -> Tuple[Path, Path, Path]:
+        return (
+            self.prospective_archive_dir / "normalized/indices_daily.csv",
+            self.prospective_archive_dir / "normalized/cm_eq_isin_prospective.csv",
+            self.prospective_archive_dir / "normalized/delivery_prospective.csv",
+        )
+
+    def _raw_dataset_valid(self, ds_meta: Dict[str, Any], ds_key: str, session_date: str) -> bool:
+        if ds_meta.get("status") not in _VALID_RAW_STATUSES:
+            return False
+        path = self._resolve_manifest_file(ds_meta, ds_key, session_date)
+        if path is None or not path.exists() or path.stat().st_size == 0:
+            return False
+        expected_hash = ds_meta.get("sha256")
+        if expected_hash and _sha256_file(path) != expected_hash:
+            return False
+        return True
+
+    def _load_prospective_sessions(self) -> List[Dict[str, Any]]:
+        by_date: Dict[str, Dict[str, Any]] = {}
+        if self.prospective_sessions_dir.exists():
+            for sub in sorted(self.prospective_sessions_dir.iterdir()):
+                pm = sub / "dataset_manifest.json"
+                if sub.is_dir() and pm.exists():
+                    pdata = json.loads(pm.read_text(encoding="utf-8"))
+                    for s in pdata.get("sessions", []):
+                        if s.get("date"):
+                            by_date[s["date"]] = s
+        return [by_date[d] for d in sorted(by_date.keys())]
+
     def _load_ledger(self) -> Dict[str, Dict[str, Any]]:
         lpath = self.paper_dir / "paper_signals_ledger.jsonl"
         out: Dict[str, Dict[str, Any]] = {}
@@ -306,21 +354,49 @@ class ResearchExportService:
         sessions = manifest.get("sessions", [])
         earliest_eod_date = sessions[0]["date"] if sessions else None
         latest_eod_date = sessions[-1]["date"] if sessions else None
+        historical_idx = self.archive_dir / "normalized/indices_daily.csv"
+        historical_cm = self.archive_dir / "benchmark/cm_eq_isin_502.csv"
+        historical_manifest = self.archive_dir / "dataset_manifest.json"
+        historical_archive_available = bool(
+            historical_manifest.exists() and historical_idx.exists() and historical_cm.exists()
+        )
+
+        prosp_sessions = self._load_prospective_sessions()
+        p_idx, p_cm, p_deliv = self._prospective_normalized_paths()
+        p_idx_dates = _csv_dates(p_idx)
+        p_cm_dates = _csv_dates(p_cm)
+        p_deliv_dates = _csv_dates(p_deliv)
+
+        prospective_eod_status = "EOD_INCOMPLETE_OR_UNAVAILABLE"
+        latest_prospective_eod_through: Optional[str] = None
+        prospective_normalization_status = "UNAVAILABLE_OR_INCOMPLETE"
+        if prosp_sessions:
+            last_p = prosp_sessions[-1]
+            lp_date = str(last_p.get("date") or "")
+            lp_ds = last_p.get("datasets", {})
+            p_idx_raw_ok = self._raw_dataset_valid(lp_ds.get("nse_indices", {}), "nse_indices", lp_date)
+            p_cm_raw_ok = self._raw_dataset_valid(lp_ds.get("nse_cm", {}), "nse_cm", lp_date)
+            p_deliv_meta = lp_ds.get("nse_delivery", {})
+            p_deliv_ok = True
+            if p_deliv_meta:
+                p_deliv_ok = self._raw_dataset_valid(p_deliv_meta, "nse_delivery", lp_date) and (lp_date in p_deliv_dates)
+            p_norm_ok = (lp_date in p_idx_dates) and (lp_date in p_cm_dates) and p_deliv_ok
+            if p_norm_ok:
+                prospective_normalization_status = "VALIDATED"
+            if p_idx_raw_ok and p_cm_raw_ok and p_norm_ok:
+                prospective_eod_status = "EOD_VALIDATED"
+                latest_prospective_eod_through = lp_date
+
         eod_valid = False
         if sessions:
             last_sess = sessions[-1]
             last_date = str(last_sess.get("date") or "")
             last_ds = last_sess.get("datasets", {})
-            idx_ok = bool(
-                self._resolve_manifest_file(last_ds.get("nse_indices", {}), "nse_indices", last_date)
-                and last_ds.get("nse_indices", {}).get("status") in ("DOWNLOADED", "CACHED")
-            )
-            cm_ok = bool(
-                self._resolve_manifest_file(last_ds.get("nse_cm", {}), "nse_cm", last_date)
-                and last_ds.get("nse_cm", {}).get("status") in ("DOWNLOADED", "CACHED")
-            )
+            idx_ok = self._raw_dataset_valid(last_ds.get("nse_indices", {}), "nse_indices", last_date)
+            cm_ok = self._raw_dataset_valid(last_ds.get("nse_cm", {}), "nse_cm", last_date)
             _, norm_cm = self._active_normalized_paths()
-            eod_valid = bool(idx_ok and cm_ok and norm_cm.exists())
+            hist_ok = bool(idx_ok and cm_ok and norm_cm.exists())
+            eod_valid = bool(hist_ok or (prospective_eod_status == "EOD_VALIDATED" and last_date == latest_prospective_eod_through))
 
         ledger = self._load_ledger()
         latest_research_date = max(ledger.keys()) if ledger else None
@@ -338,6 +414,11 @@ class ResearchExportService:
             "earliest_eod_date": earliest_eod_date,
             "latest_eod_date": latest_eod_date,
             "eod_status": "EOD_VALIDATED" if eod_valid else "EOD_INCOMPLETE_OR_UNAVAILABLE",
+            "historical_archive_available": historical_archive_available,
+            "prospective_eod_status": prospective_eod_status,
+            "latest_prospective_eod_through": latest_prospective_eod_through,
+            "prospective_normalization_status": prospective_normalization_status,
+            "fo_oi_unit_status": "UNAVAILABLE_UNVERIFIED_UNITS",
             "latest_research_date": latest_research_date,
             "analysis_status": "ANALYSIS_GENERATED" if analysis_generated else "ANALYSIS_NOT_YET_GENERATED",
             "strategy_id": latest_rep.get("strategy_id", "C_Baseline_Uptrend") if latest_rep else "C_Baseline_Uptrend",
@@ -479,6 +560,10 @@ class ResearchExportService:
         norm_idx_path, norm_cm_path = self._active_normalized_paths()
         norm_idx_exists = norm_idx_path.exists()
         norm_cm_exists = norm_cm_path.exists()
+        p_idx, p_cm, p_deliv = self._prospective_normalized_paths()
+        p_idx_dates = _csv_dates(p_idx)
+        p_cm_dates = _csv_dates(p_cm)
+        p_deliv_dates = _csv_dates(p_deliv)
         val_rep_exists = (self.reports_dir / "office_mac_500_session_archive_validation.md").exists()
 
         items = []
@@ -489,13 +574,17 @@ class ResearchExportService:
             cm = ds.get("nse_cm", {})
             fo = ds.get("nse_fo", {})
 
-            idx_ok = bool(self._resolve_manifest_file(idx, "nse_indices", d) and idx.get("status") in ("DOWNLOADED", "CACHED"))
-            cm_ok = bool(self._resolve_manifest_file(cm, "nse_cm", d) and cm.get("status") in ("DOWNLOADED", "CACHED"))
-            fo_ok = bool(self._resolve_manifest_file(fo, "nse_fo", d) and fo.get("status") in ("DOWNLOADED", "CACHED"))
+            idx_ok = self._raw_dataset_valid(idx, "nse_indices", d)
+            cm_ok = self._raw_dataset_valid(cm, "nse_cm", d)
+            fo_ok = self._raw_dataset_valid(fo, "nse_fo", d)
+            prosp_norm_ok = (d in p_idx_dates) and (d in p_cm_dates)
+            sess_norm_idx = norm_idx_exists or (d in p_idx_dates)
+            sess_norm_cm = norm_cm_exists or (d in p_cm_dates)
+            deliv_ok = d in p_deliv_dates
 
-            if idx_ok and cm_ok and fo_ok:
+            if idx_ok and cm_ok and (norm_cm_exists or prosp_norm_ok) and fo_ok:
                 v_status = "EOD_VALIDATED"
-            elif idx_ok and cm_ok and not fo_ok:
+            elif idx_ok and cm_ok and (norm_cm_exists or prosp_norm_ok) and not fo_ok:
                 v_status = "EOD_VALIDATED (No F&O)"
             else:
                 v_status = "EOD_INCOMPLETE_OR_UNAVAILABLE"
@@ -503,12 +592,14 @@ class ResearchExportService:
             items.append({
                 "date": d,
                 "validation_status": v_status,
+                "fo_oi_unit_status": "UNAVAILABLE_UNVERIFIED_UNITS",
                 "artifacts": {
                     "index_csv": {"available": idx_ok, "sha256": idx.get("sha256"), "url": idx.get("url"), "retrieved_at": idx.get("retrieved_at")},
                     "cm_zip": {"available": cm_ok, "sha256": cm.get("sha256"), "url": cm.get("url"), "retrieved_at": cm.get("retrieved_at")},
                     "fo_zip": {"available": fo_ok, "sha256": fo.get("sha256"), "url": fo.get("url"), "retrieved_at": fo.get("retrieved_at")},
-                    "norm_index": {"available": norm_idx_exists},
-                    "norm_cm_isin": {"available": norm_cm_exists},
+                    "norm_index": {"available": sess_norm_idx},
+                    "norm_cm_isin": {"available": sess_norm_cm},
+                    "norm_delivery": {"available": deliv_ok},
                     "validation_report": {"available": val_rep_exists},
                 },
             })
