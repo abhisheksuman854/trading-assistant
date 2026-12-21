@@ -126,7 +126,8 @@ def evaluate_single_stock_full_profile(
     symbol = stock_record["symbol"]
     name = stock_record.get("name", symbol)
     candles = stock_record.get("candles", [])
-    fund_data = stock_record.get("fundamentals", {})
+    raw_fund_data = stock_record.get("fundamentals")
+    fund_data = dict(raw_fund_data) if isinstance(raw_fund_data, dict) else {}
     option_chain = stock_record.get("option_chain", None)
     lot_size = stock_record.get("lot_size", 250)
     
@@ -149,12 +150,14 @@ def evaluate_single_stock_full_profile(
     # 3. Derivatives / Option Chain Evaluation (if F&O eligible)
     opt_eval = None
     if lot_size and lot_size > 0:
+        dte_raw = stock_record.get("days_to_expiry")
+        dte = int(dte_raw) if isinstance(dte_raw, (int, float)) else 7
         opt_eval = evaluate_option_chain_for_underlying(
             spot_price=cmp_price,
             lot_size=lot_size,
             available_strikes=list(option_chain.keys()) if option_chain else None,
             chain_data=option_chain or {},
-            days_to_expiry=stock_record.get("days_to_expiry", 7),
+            days_to_expiry=dte,
             expected_direction="BEARISH" if is_bearish else "BULLISH",
             symbol=symbol
         )
@@ -217,8 +220,8 @@ def evaluate_single_stock_full_profile(
     veto_reasons = []
     
     # Filter 1: Earnings announcement risk
-    days_to_earnings = stock_record.get("days_to_earnings", 99)
-    if days_to_earnings <= 2:
+    days_to_earnings = stock_record.get("days_to_earnings")
+    if isinstance(days_to_earnings, (int, float)) and days_to_earnings <= 2:
         veto_reasons.append(f"HIGH EVENT RISK: Quarterly earnings announcement in {days_to_earnings} days. Unpredictable gap risk.")
         
     # Filter 2: Chasing / Overextension
@@ -231,9 +234,10 @@ def evaluate_single_stock_full_profile(
     elif risk_reward_num is not None and risk_reward_num < 1.4:
         veto_reasons.append(f"UNFAVORABLE RISK/REWARD: Structural ratio is {risk_reward_str} (requires minimum 1:1.5 to next obstacle).")
         
-    # Filter 4: Severe Fundamental Distress
-    if fund_eval["score"] < 35 and not stock_record.get("is_intraday_only", False):
-        veto_reasons.append(f"FUNDAMENTAL RED FLAG: Score {fund_eval['score']}/100 with high debt or negative solvency.")
+    # Filter 4: Severe Fundamental Distress (only when verified fundamental score exists)
+    fund_score = fund_eval.get("score")
+    if fund_score is not None and fund_score < 35 and not stock_record.get("is_intraday_only", False):
+        veto_reasons.append(f"FUNDAMENTAL RED FLAG: Score {fund_score}/100 with high debt or negative solvency.")
         
     # Filter 5: Volume Trap (only for equity where volume is applicable)
     if tech_eval["rvol"] is not None and tech_eval["rvol"] < 0.7:
@@ -257,15 +261,25 @@ def evaluate_single_stock_full_profile(
     )
     
     # 8. Composite Ranking Score (0 - 100)
-    # Weights: 40% Tech, 30% Fund, 15% Volume/Momentum, 15% Rule Confluence
+    # Weights: 40% Tech, 30% Fund, 15% Volume/Momentum, 15% Rule Confluence (normalized if fundamentals unavailable)
     vol_component = min(100.0, tech_eval["rvol"] * 50.0) if tech_eval["rvol"] is not None else 50.0
-    composite_score = round(
-        (0.40 * tech_eval["score"]) +
-        (0.30 * fund_eval["score"]) +
-        (0.15 * vol_component) +
-        (0.15 * prob_metrics["confluence_score"]),
-        1
-    )
+    if fund_score is not None:
+        composite_score = round(
+            (0.40 * tech_eval["score"]) +
+            (0.30 * fund_score) +
+            (0.15 * vol_component) +
+            (0.15 * prob_metrics["confluence_score"]),
+            1
+        )
+    else:
+        composite_score = round(
+            (
+                (0.40 * tech_eval["score"]) +
+                (0.15 * vol_component) +
+                (0.15 * prob_metrics["confluence_score"])
+            ) / 0.70,
+            1
+        )
     
     if is_vetoed:
         composite_score = min(45.0, composite_score - 30.0) # Downrank vetoed setups
@@ -274,7 +288,7 @@ def evaluate_single_stock_full_profile(
     why_shortlisted = []
     if tech_eval["score"] >= 65:
         why_shortlisted.extend(tech_eval["bullish_factors"][:2])
-    if fund_eval["score"] >= 65:
+    if fund_score is not None and fund_score >= 65:
         why_shortlisted.extend(fund_eval["bullish_factors"][:2])
     if prob_metrics.get("confluence_level") == "HIGH":
         why_shortlisted.append(f"High technical rule confluence: {prob_metrics['confluence_score']}/100")
@@ -358,12 +372,16 @@ def scan_and_shortlist_universe(
     # Top Intraday Setups (Highest RVOL)
     top_intraday = sorted(
         clean_setups,
-        key=lambda x: x.get("rvol", 1.0),
+        key=lambda x: x.get("rvol") if x.get("rvol") is not None else -1.0,
         reverse=True
     )[:top_n]
     
-    # Top F&O Options Setups (Active option recommendation with clean PCR & delta)
-    top_options = [x for x in clean_setups if x.get("options") is not None or x.get("option_recommendation") is not None][:top_n]
+    # Top F&O Options Setups (Active option recommendation with verified live option chain)
+    top_options = [
+        x for x in clean_setups
+        if x.get("option_recommendation") is not None
+        or (x.get("options") is not None and x["options"].get("option_chain_status") != "UNAVAILABLE")
+    ][:top_n]
 
     # Live F&O Top Movers (Largest % gainers)
     top_movers = [
@@ -371,8 +389,8 @@ def scan_and_shortlist_universe(
             "symbol": m["symbol"],
             "cmp": m["cmp"],
             "change_pct": m.get("live_change_pct", 0.0),
-            "rvol": m.get("rvol", 1.2),
-            "pcr": m.get("pcr", 0.88),
+            "rvol": m.get("rvol"),
+            "pcr": m.get("pcr"),
             "strategy": m.get("strategy_name", "Breakout")
         }
         for m in sorted(clean_setups, key=lambda x: x.get("live_change_pct", 0.0), reverse=True)[:8]

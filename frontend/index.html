@@ -2916,8 +2916,15 @@
     }
 
     function safeNum(val, fallback = 0) {
+      if (val === null || val === undefined || val === '' || typeof val === 'boolean') return fallback;
       const n = Number(val);
       return Number.isFinite(n) ? n : fallback;
+    }
+
+    function finiteOrNull(val) {
+      if (val === null || val === undefined || val === '' || typeof val === 'boolean') return null;
+      const n = Number(val);
+      return Number.isFinite(n) ? n : null;
     }
 
     // Theme Management (Dark / Light)
@@ -5073,13 +5080,13 @@
         const instEl = document.getElementById('tipInstrument');
         if (instEl) instEl.value = 'CE';
         const entEl = document.getElementById('tipEntry');
-        if (entEl) entEl.value = premium || '27.00';
+        if (entEl) entEl.value = premium || '';
         const slEl = document.getElementById('tipSL');
-        if (slEl) slEl.value = sl || '23.00';
+        if (slEl) slEl.value = sl || '';
         const t1El = document.getElementById('tipTarget1');
-        if (t1El) t1El.value = tgt1 || '33.00';
+        if (t1El) t1El.value = tgt1 || '';
         const t2El = document.getElementById('tipTarget2');
-        if (t2El) t2El.value = tgt2 || '37.00';
+        if (t2El) t2El.value = tgt2 || '';
         const form = document.getElementById('tipForm');
         if (form) form.scrollIntoView({ behavior: 'smooth' });
       }, 100);
@@ -5099,7 +5106,7 @@
           <button type="button" data-action="filter-symbol" data-symbol="${escapeHtml(m.symbol)}" class="sub-card-theme border border-theme hover:border-emerald-500/50 px-2.5 py-1 rounded-md flex items-center gap-1.5 transition text-xs shrink-0 cursor-pointer" title="Click to view ${escapeHtml(m.symbol)}">
             <span class="font-extrabold text-theme-primary">${escapeHtml(m.symbol)}</span>
             <span class="${safeNum(m.change_pct, 0) >= 0 ? 'text-emerald-500 font-bold' : 'text-rose-500 font-bold'}">${safeNum(m.change_pct, 0) >= 0 ? '+' : ''}${safeNum(m.change_pct, 0).toFixed(2)}%</span>
-            <span class="text-[10px] text-theme-secondary bg-slate-200/50 dark:bg-slate-800/80 px-1 py-0.5 rounded font-mono">${escapeHtml(safeNum(m.rvol, 1.0))}x RVOL</span>
+            <span class="text-[10px] text-theme-secondary bg-slate-200/50 dark:bg-slate-800/80 px-1 py-0.5 rounded font-mono">${finiteOrNull(m.rvol) !== null ? `${finiteOrNull(m.rvol)}x RVOL` : 'RVOL UNAVAILABLE'}</span>
           </button>
         `).join('') : '<span class="text-[11px] text-theme-secondary font-mono">UNAVAILABLE · Connect Angel One for live movers or open Watchlist / Public NSE EOD.</span>';
       }
@@ -5153,28 +5160,100 @@
 
       setups.forEach((s, idx) => {
         const ts = s.trade_setup || {};
-        const prob = s.probability || { target_first_rate_pct: 62.3, sample_size: 300, net_expectancy_pct: 1.45 };
-        const isLivePos = (s.live_change_pct !== undefined ? s.live_change_pct : 0.0) >= 0;
-        const changeStr = s.live_change_pct !== undefined ? `${isLivePos ? '+' : ''}${safeNum(s.live_change_pct, 0).toFixed(2)}%` : '';
+        const prob = (s.probability && typeof s.probability === 'object') ? s.probability : null;
+        const winRateVal = prob ? finiteOrNull(prob.target_first_rate_pct) : null;
+        const sampleSizeVal = prob ? finiteOrNull(prob.sample_size) : null;
+        const netEvVal = prob ? finiteOrNull(prob.net_expectancy_pct) : null;
+        const confluenceVal = prob ? finiteOrNull(prob.confluence_score) : null;
+        const backtestStatus = prob ? (prob.backtest_status || null) : null;
+
+        let winRateDisplay = 'UNAVAILABLE';
+        let winRateSubDisplay = 'No Sample';
+        let winRateColor = 'text-amber-500';
+        if (winRateVal !== null && sampleSizeVal !== null && sampleSizeVal > 0 && backtestStatus !== 'UNVALIDATED_RULE_ESTIMATE') {
+          winRateDisplay = `${winRateVal.toFixed(1)}%`;
+          winRateColor = 'text-emerald-600 dark:text-emerald-400';
+          const evLabel = netEvVal !== null ? `EV ${netEvVal >= 0 ? '+' : ''}${netEvVal.toFixed(2)}%` : 'EV UNAVAILABLE';
+          winRateSubDisplay = sampleSizeVal < 30 ? `Low Sample (n=${sampleSizeVal})` : `${evLabel} (n=${sampleSizeVal})`;
+        } else if (winRateVal !== null || confluenceVal !== null || backtestStatus === 'UNVALIDATED_RULE_ESTIMATE') {
+          if (winRateVal !== null) {
+            winRateDisplay = `${winRateVal.toFixed(1)}%`;
+            winRateColor = 'text-amber-500';
+            winRateSubDisplay = 'Insufficient Evidence · No Sample';
+          } else {
+            winRateDisplay = 'UNAVAILABLE';
+            winRateColor = 'text-amber-500';
+            winRateSubDisplay = confluenceVal !== null
+              ? `Rule Score ${confluenceVal.toFixed(0)}/100 · No Sample`
+              : 'Insufficient Evidence';
+          }
+        } else {
+          winRateDisplay = 'UNAVAILABLE';
+          winRateColor = 'text-rose-500';
+          winRateSubDisplay = 'Probability UNAVAILABLE';
+        }
+
+        const isLivePos = (s.live_change_pct !== undefined && s.live_change_pct !== null ? s.live_change_pct : 0.0) >= 0;
+        const changeStr = (s.live_change_pct !== undefined && s.live_change_pct !== null)
+          ? `${isLivePos ? '+' : ''}${Number(s.live_change_pct).toFixed(2)}%`
+          : '';
         const changeColor = isLivePos ? 'text-emerald-500' : 'text-rose-500';
 
-        // Best offer option recommendation
-        const cmpVal = safeNum(s.cmp, 0);
-        const lotVal = safeNum(s.lot_size, 250);
-        const strikeStep = cmpVal > 2000 ? 100 : (cmpVal > 1000 ? 50 : (cmpVal > 500 ? 20 : (cmpVal > 200 ? 10 : 5)));
-        const defaultStrike = Math.round(cmpVal / strikeStep) * strikeStep;
-        const defaultPrem = Math.max(2.5, +(cmpVal * 0.025).toFixed(2));
-        const optRec = s.option_recommendation || {
-          strike: defaultStrike,
-          type: "CE",
-          premium: defaultPrem,
-          delta: 0.52,
-          lot_size: lotVal,
-          capital_required: Math.round(defaultPrem * lotVal),
-          pcr: s.pcr || 0.78
-        };
+        const cmpVal = finiteOrNull(s.cmp);
+        const compositeVal = finiteOrNull(s.composite_score);
+        const pcrVal = finiteOrNull(s.pcr);
+        const rvolVal = finiteOrNull(s.rvol);
+        const rsiVal = finiteOrNull(s.rsi);
 
-        const timeframeBadge = (s.timeframe === 'INTRADAY' || (s.rvol && s.rvol >= 2.0))
+        // Option recommendation: never synthesize default strikes or option premiums when unavailable
+        const optRec = (s.option_recommendation && typeof s.option_recommendation === 'object') ? s.option_recommendation : null;
+        const optStrike = optRec ? finiteOrNull(optRec.strike) : null;
+        const optType = optRec && optRec.type ? String(optRec.type) : null;
+        const optPrem = optRec ? finiteOrNull(optRec.premium) : null;
+        const optDelta = optRec ? finiteOrNull(optRec.delta) : null;
+        const optLot = optRec ? finiteOrNull(optRec.lot_size) : finiteOrNull(s.lot_size);
+        const optCap = optRec ? finiteOrNull(optRec.capital_required) : null;
+        const optPcr = optRec ? finiteOrNull(optRec.pcr) : pcrVal;
+
+        const optionBoxHtml = optRec ? `
+            <div class="sub-card-theme border border-emerald-500/20 bg-emerald-500/5 rounded-lg p-2.5 my-2.5">
+              <div class="flex justify-between items-center mb-1">
+                <span class="text-[11px] font-bold text-amber-500 flex items-center gap-1">
+                  <i class="fa-solid fa-crown text-[10px]"></i> Best Offer Option Contract
+                </span>
+                <span class="badge bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">Delta: ${optDelta !== null ? optDelta : 'UNAVAILABLE'}</span>
+              </div>
+              <div class="flex justify-between items-center text-xs">
+                <div>
+                  <span class="font-extrabold text-theme-primary text-sm">${escapeHtml(s.symbol)} ${optStrike !== null ? optStrike : 'UNAVAILABLE'} ${optType ? escapeHtml(optType) : ''}</span>
+                  <span class="text-[10px] text-theme-secondary block">Lot: ${optLot !== null ? optLot : 'UNAVAILABLE'} · Premium: <b class="text-theme-primary">${optPrem !== null ? `₹${optPrem}` : 'UNAVAILABLE'}</b></span>
+                </div>
+                <div class="text-right">
+                  <span class="font-extrabold text-emerald-600 dark:text-emerald-400 text-sm">${optCap !== null ? `₹${escapeHtml(optCap.toLocaleString('en-IN'))}` : 'UNAVAILABLE'}</span>
+                  <span class="text-[10px] text-theme-secondary block">Capital Required</span>
+                </div>
+              </div>
+              <div class="flex justify-between items-center text-[10px] text-theme-secondary pt-1.5 mt-1.5 border-t border-theme">
+                <span>Targets: <b class="text-emerald-600 dark:text-emerald-400">${optPrem !== null ? `₹${(optPrem * 1.15).toFixed(1)} / ₹${(optPrem * 1.35).toFixed(1)}` : 'UNAVAILABLE'}</b></span>
+                <span>SL: <b class="text-rose-500">${optPrem !== null ? `₹${(optPrem * 0.85).toFixed(1)}` : 'UNAVAILABLE'}</b></span>
+                <span>PCR: <b class="text-theme-primary">${optPcr !== null ? optPcr : 'UNAVAILABLE'}</b></span>
+              </div>
+            </div>` : `
+            <div class="sub-card-theme border border-amber-500/20 bg-amber-500/5 rounded-lg p-2.5 my-2.5 text-xs">
+              <div class="flex justify-between items-center mb-1">
+                <span class="text-[11px] font-bold text-amber-500 flex items-center gap-1">
+                  <i class="fa-solid fa-crown text-[10px]"></i> Option Contract &amp; Premium
+                </span>
+                <span class="badge bg-amber-500/15 text-amber-500 text-[10px] font-bold">UNAVAILABLE</span>
+              </div>
+              <p class="text-[11px] text-theme-secondary">Live broker option chain / premium unavailable. Synthetic strike and premium estimates are disabled.</p>
+            </div>`;
+
+        const verifierBtnAttrs = (optPrem !== null && optStrike !== null)
+          ? `data-strike="${optStrike}" data-premium="${optPrem}" data-sl="${(optPrem * 0.85).toFixed(1)}" data-t1="${(optPrem * 1.15).toFixed(1)}" data-t2="${(optPrem * 1.35).toFixed(1)}"`
+          : `data-strike="" data-premium="" data-sl="" data-t1="" data-t2=""`;
+
+        const timeframeBadge = (s.timeframe === 'INTRADAY' || (rvolVal !== null && rvolVal >= 2.0))
           ? `<span class="badge bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-bold"><i class="fa-solid fa-bolt mr-1"></i>INTRADAY (15m)</span>`
           : `<span class="badge bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-bold"><i class="fa-solid fa-chart-line mr-1"></i>SWING (1D)</span>`;
 
@@ -5189,7 +5268,7 @@
                 <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
                   <span class="text-xs font-bold text-emerald-600 dark:text-emerald-400">#${idx + 1}</span>
                   ${timeframeBadge}
-                  <span class="badge bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 text-[10px] font-semibold">${escapeHtml(s.strategy_name || ts.setup_name || 'Momentum')}</span>
+                  <span class="badge bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 text-[10px] font-semibold">${escapeHtml(s.strategy_name || ts.setup_name || 'UNAVAILABLE')}</span>
                 </div>
                 <div class="flex items-baseline gap-2">
                   <h3 class="text-xl font-extrabold text-theme-primary">${escapeHtml(s.symbol)}</h3>
@@ -5199,7 +5278,7 @@
               </div>
               <div class="text-right">
                 <div class="text-[10px] text-theme-secondary font-bold uppercase tracking-wider">Setup Score</div>
-                <div class="text-xl font-black text-emerald-600 dark:text-emerald-400">${safeNum(s.composite_score, 85.0)}<span class="text-xs text-theme-secondary font-normal">/100</span></div>
+                <div class="text-xl font-black text-emerald-600 dark:text-emerald-400">${compositeVal !== null ? `${compositeVal}<span class="text-xs text-theme-secondary font-normal">/100</span>` : 'UNAVAILABLE'}</div>
               </div>
             </div>
 
@@ -5207,23 +5286,23 @@
             <div class="grid grid-cols-4 gap-1.5 my-3 text-[11px]">
               <div class="sub-card-theme border border-theme rounded-md p-1.5 text-center">
                 <div class="text-[9px] uppercase tracking-wider text-theme-secondary font-bold">PCR Ratio</div>
-                <div class="font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">${safeNum(s.pcr, 0.78)}</div>
-                <div class="text-[9px] text-theme-secondary font-medium truncate">${safeNum(s.pcr, 0.78) < 0.9 ? 'Put Support' : 'Neutral'}</div>
+                <div class="font-extrabold ${pcrVal !== null ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-500'} mt-0.5">${pcrVal !== null ? pcrVal : 'UNAVAILABLE'}</div>
+                <div class="text-[9px] text-theme-secondary font-medium truncate">${pcrVal !== null ? (pcrVal < 0.9 ? 'Put Support' : 'Neutral') : 'No OI Chain'}</div>
               </div>
               <div class="sub-card-theme border border-theme rounded-md p-1.5 text-center">
                 <div class="text-[9px] uppercase tracking-wider text-theme-secondary font-bold">RVOL (Vol)</div>
-                <div class="font-extrabold ${safeNum(s.rvol, 1.2) >= 2.0 ? 'text-amber-500' : 'text-emerald-500'} mt-0.5">${safeNum(s.rvol, 1.2)}x</div>
-                <div class="text-[9px] text-theme-secondary font-medium truncate">${safeNum(s.rvol, 1.2) >= 3.0 ? 'Huge Surge' : 'Active'}</div>
+                <div class="font-extrabold ${rvolVal === null ? 'text-amber-500' : (rvolVal >= 2.0 ? 'text-amber-500' : 'text-emerald-500')} mt-0.5">${rvolVal !== null ? `${rvolVal}x` : 'UNAVAILABLE'}</div>
+                <div class="text-[9px] text-theme-secondary font-medium truncate">${rvolVal !== null ? (rvolVal >= 3.0 ? 'Huge Surge' : 'Active') : 'No Volume Data'}</div>
               </div>
               <div class="sub-card-theme border border-theme rounded-md p-1.5 text-center">
                 <div class="text-[9px] uppercase tracking-wider text-theme-secondary font-bold">RSI(14)</div>
-                <div class="font-extrabold ${safeNum(s.rsi, 58) > 70 ? 'text-amber-500' : 'text-emerald-500'} mt-0.5">${safeNum(s.rsi, 58.5)}</div>
-                <div class="text-[9px] text-theme-secondary font-medium truncate">${safeNum(s.rsi, 58) > 60 ? 'Bullish' : 'Neutral'}</div>
+                <div class="font-extrabold ${rsiVal === null ? 'text-amber-500' : (rsiVal > 70 ? 'text-amber-500' : 'text-emerald-500')} mt-0.5">${rsiVal !== null ? rsiVal : 'UNAVAILABLE'}</div>
+                <div class="text-[9px] text-theme-secondary font-medium truncate">${rsiVal !== null ? (rsiVal > 60 ? 'Bullish' : 'Neutral') : 'No Candles'}</div>
               </div>
               <div class="sub-card-theme border border-theme rounded-md p-1.5 text-center">
                 <div class="text-[9px] uppercase tracking-wider text-theme-secondary font-bold">Win Rate</div>
-                <div class="font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">${safeNum(prob.target_first_rate_pct, 0)}%</div>
-                <div class="text-[9px] text-theme-secondary font-medium truncate">EV +${safeNum(prob.net_expectancy_pct, 0)}%</div>
+                <div class="font-extrabold ${winRateColor} mt-0.5">${escapeHtml(winRateDisplay)}</div>
+                <div class="text-[9px] text-theme-secondary font-medium truncate" title="${escapeHtml(winRateSubDisplay)}">${escapeHtml(winRateSubDisplay)}</div>
               </div>
             </div>
 
@@ -5231,46 +5310,24 @@
             <div class="sub-card-theme border rounded-lg p-2.5 grid grid-cols-2 gap-2 my-2.5 text-xs">
               <div>
                 <span class="text-theme-secondary">CMP:</span>
-                <span class="font-bold text-theme-primary">₹${cmpVal ? escapeHtml(cmpVal.toLocaleString()) : 'N/A'}</span>
+                <span class="font-bold text-theme-primary">${cmpVal !== null ? `₹${escapeHtml(cmpVal.toLocaleString())}` : 'UNAVAILABLE'}</span>
               </div>
               <div>
                 <span class="text-theme-secondary">Entry Zone:</span>
-                <span class="font-bold text-emerald-600 dark:text-emerald-400">₹${ts.entry_range ? escapeHtml(ts.entry_range[0]) + ' - ' + escapeHtml(ts.entry_range[1]) : (cmpVal ? (cmpVal * 0.998).toFixed(1) + ' - ' + (cmpVal * 1.004).toFixed(1) : '')}</span>
+                <span class="font-bold text-emerald-600 dark:text-emerald-400">${ts.entry_range ? `₹${escapeHtml(ts.entry_range[0])} - ${escapeHtml(ts.entry_range[1])}` : 'UNAVAILABLE'}</span>
               </div>
               <div>
                 <span class="text-theme-secondary">Stop-Loss:</span>
-                <span class="font-bold text-rose-600 dark:text-rose-400">₹${ts.stop_loss ? escapeHtml(ts.stop_loss) : (cmpVal ? (cmpVal * 0.98).toFixed(1) : '')}</span>
+                <span class="font-bold text-rose-600 dark:text-rose-400">${ts.stop_loss != null ? `₹${escapeHtml(ts.stop_loss)}` : 'UNAVAILABLE'}</span>
               </div>
               <div>
                 <span class="text-theme-secondary">Target 1:</span>
-                <span class="font-bold text-emerald-600 dark:text-emerald-400">₹${ts.target_1 ? escapeHtml(ts.target_1) : (cmpVal ? (cmpVal * 1.03).toFixed(1) : '')}</span>
+                <span class="font-bold text-emerald-600 dark:text-emerald-400">${ts.target_1 != null ? `₹${escapeHtml(ts.target_1)}` : 'UNAVAILABLE'}</span>
               </div>
             </div>
 
             <!-- Best Offer Option Contract Box -->
-            <div class="sub-card-theme border border-emerald-500/20 bg-emerald-500/5 rounded-lg p-2.5 my-2.5">
-              <div class="flex justify-between items-center mb-1">
-                <span class="text-[11px] font-bold text-amber-500 flex items-center gap-1">
-                  <i class="fa-solid fa-crown text-[10px]"></i> Best Offer Option Contract
-                </span>
-                <span class="badge bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">Delta: ${safeNum(optRec.delta, 0.52)}</span>
-              </div>
-              <div class="flex justify-between items-center text-xs">
-                <div>
-                  <span class="font-extrabold text-theme-primary text-sm">${escapeHtml(s.symbol)} ${safeNum(optRec.strike, 0)} ${escapeHtml(optRec.type)}</span>
-                  <span class="text-[10px] text-theme-secondary block">Lot: ${safeNum(optRec.lot_size, 250)} · Premium: <b class="text-theme-primary">₹${safeNum(optRec.premium, 0)}</b></span>
-                </div>
-                <div class="text-right">
-                  <span class="font-extrabold text-emerald-600 dark:text-emerald-400 text-sm">₹${escapeHtml(safeNum(optRec.capital_required, 0).toLocaleString('en-IN'))}</span>
-                  <span class="text-[10px] text-theme-secondary block">Capital Required</span>
-                </div>
-              </div>
-              <div class="flex justify-between items-center text-[10px] text-theme-secondary pt-1.5 mt-1.5 border-t border-theme">
-                <span>Targets: <b class="text-emerald-600 dark:text-emerald-400">₹${(safeNum(optRec.premium, 0) * 1.15).toFixed(1)} / ₹${(safeNum(optRec.premium, 0) * 1.35).toFixed(1)}</b></span>
-                <span>SL: <b class="text-rose-500">₹${(safeNum(optRec.premium, 0) * 0.85).toFixed(1)}</b></span>
-                <span>PCR: <b class="text-theme-primary">${safeNum(optRec.pcr, 0.78)}</b></span>
-              </div>
-            </div>
+            ${optionBoxHtml}
 
             <!-- Why Shortlisted checklist -->
             <div class="my-2.5">
@@ -5289,7 +5346,7 @@
 
           <!-- Direct Assistant Action Button -->
           <div class="pt-2 border-t border-theme mt-2">
-            <button type="button" data-action="send-to-verifier" data-sym="${escapeHtml(s.symbol)}" data-strike="${safeNum(optRec.strike, 0)}" data-premium="${safeNum(optRec.premium, 0)}" data-sl="${(safeNum(optRec.premium, 0) * 0.85).toFixed(1)}" data-t1="${(safeNum(optRec.premium, 0) * 1.15).toFixed(1)}" data-t2="${(safeNum(optRec.premium, 0) * 1.35).toFixed(1)}" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm">
+            <button type="button" data-action="send-to-verifier" data-sym="${escapeHtml(s.symbol)}" ${verifierBtnAttrs} class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm">
               <i class="fa-solid fa-shield-halved"></i> Verify & Plan Order in Assistant
             </button>
           </div>
@@ -5311,25 +5368,35 @@
 
         let strikeRows = (opt.strike_matrix || []).map(m => {
           const isRec = m.strike === opt.recommended_strike;
+          const mLtp = finiteOrNull(m.ltp);
+          const mDelta = finiteOrNull(m.delta);
+          const mTheta = finiteOrNull(m.theta_daily);
+          const mOi = finiteOrNull(m.oi);
+          const mOiChg = finiteOrNull(m.oi_change_pct);
+          const mCap = finiteOrNull(m.capital_required);
+          const ltpCell = (m.data_status === 'UNAVAILABLE' || mLtp === null) ? 'UNAVAILABLE' : `₹${mLtp}`;
+          const oiCell = mOi !== null ? `${(mOi / 100000).toFixed(1)}L` : 'UNAVAILABLE';
+          const oiChgSpan = mOiChg !== null ? `<span class="text-xs ${mOiChg >= 0 ? 'text-emerald-500' : 'text-rose-500'}">(${mOiChg >= 0 ? '+' : ''}${mOiChg}%)</span>` : '';
           return `
             <tr class="border-b border-theme hover:bg-slate-100 dark:hover:bg-slate-800/40 transition">
               <td class="py-2.5 px-3 font-semibold text-theme-primary">${escapeHtml(m.role)}</td>
               <td class="py-2.5 px-3"><span class="badge ${isRec ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 font-bold' : 'sub-card-theme text-theme-secondary'}">${safeNum(m.strike, 0)} ${escapeHtml(m.type)}</span></td>
-              <td class="py-2.5 px-3 text-emerald-600 dark:text-emerald-400 font-bold">₹${safeNum(m.ltp, 0)}</td>
-              <td class="py-2.5 px-3 font-mono text-theme-primary">${safeNum(m.delta, 0)}</td>
-              <td class="py-2.5 px-3 text-rose-600 dark:text-rose-400 font-mono">${safeNum(m.theta_daily, 0)}/day</td>
-              <td class="py-2.5 px-3 text-theme-primary">${(safeNum(m.oi, 0) / 100000).toFixed(1)}L <span class="text-xs ${safeNum(m.oi_change_pct, 0) >= 0 ? 'text-emerald-500' : 'text-rose-500'}">(${safeNum(m.oi_change_pct, 0) >= 0 ? '+' : ''}${safeNum(m.oi_change_pct, 0)}%)</span></td>
-              <td class="py-2.5 px-3 font-semibold text-theme-primary">₹${escapeHtml(safeNum(m.capital_required, 0).toLocaleString())}</td>
+              <td class="py-2.5 px-3 text-emerald-600 dark:text-emerald-400 font-bold">${escapeHtml(ltpCell)}</td>
+              <td class="py-2.5 px-3 font-mono text-theme-primary">${mDelta !== null ? mDelta : 'UNAVAILABLE'}</td>
+              <td class="py-2.5 px-3 text-rose-600 dark:text-rose-400 font-mono">${mTheta !== null ? `${mTheta}/day` : 'UNAVAILABLE'}</td>
+              <td class="py-2.5 px-3 text-theme-primary">${oiCell} ${oiChgSpan}</td>
+              <td class="py-2.5 px-3 font-semibold text-theme-primary">${mCap !== null && m.data_status !== 'UNAVAILABLE' ? `₹${escapeHtml(mCap.toLocaleString())}` : 'UNAVAILABLE'}</td>
             </tr>
           `;
         }).join('');
 
+        const optPcrHeader = finiteOrNull(opt.pcr);
         card.innerHTML = `
           <div class="flex justify-between items-center mb-4">
             <div>
               <h3 class="text-lg font-bold text-theme-primary flex items-center gap-2">
                 ${escapeHtml(o.symbol)} Options Intelligence
-                <span class="badge bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">PCR: ${safeNum(opt.pcr, 0)} (${escapeHtml(opt.pcr_sentiment)})</span>
+                <span class="badge bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">PCR: ${optPcrHeader !== null ? optPcrHeader : 'UNAVAILABLE'} (${escapeHtml(opt.pcr_sentiment || 'UNAVAILABLE')})</span>
               </h3>
               <p class="text-xs text-theme-secondary">Spot Price: ₹${escapeHtml(safeNum(o.cmp, 0).toLocaleString())} · Recommended Strike: <b class="text-emerald-600 dark:text-emerald-400">${safeNum(opt.recommended_strike, 0)} CE</b></p>
             </div>

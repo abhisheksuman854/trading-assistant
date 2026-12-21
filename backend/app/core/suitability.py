@@ -21,19 +21,22 @@ def determine_instrument_suitability(
     """
     Evaluates where a stock/instrument belongs right now.
     """
-    fund_score = fundamental_res.get("score", 50)
+    fund_score = fundamental_res.get("score") if isinstance(fundamental_res, dict) else None
     tech_score = technical_res.get("score", 50)
     cmp_price = technical_res.get("cmp", 0.0)
     ema20 = technical_res.get("ema", {}).get("ema20", cmp_price)
     ema50 = technical_res.get("ema", {}).get("ema50", cmp_price)
     ema200 = technical_res.get("ema", {}).get("ema200", cmp_price)
-    rsi = technical_res.get("rsi", 50.0)
-    rvol = technical_res.get("rvol", 1.0)
+    rsi = technical_res.get("rsi")
+    rvol = technical_res.get("rvol")
     is_overextended = technical_res.get("is_overextended", False)
-    mos = fundamental_res.get("valuation", {}).get("margin_of_safety_pct", 0.0)
+    mos = (fundamental_res.get("valuation") or {}).get("margin_of_safety_pct") if isinstance(fundamental_res, dict) else None
     
     # 1. Long-term Investment Assessment
-    if fund_score >= 70 and mos >= 10:
+    if fund_score is None:
+        inv_status = "UNAVAILABLE"
+        inv_reason = "Verified fundamental data unavailable; long-term investment suitability cannot be assessed."
+    elif fund_score >= 70 and mos is not None and mos >= 10:
         inv_status = "Suitable"
         inv_reason = f"High fundamental score ({fund_score}/100) with favorable {mos}% margin of safety to intrinsic value."
     elif fund_score >= 65:
@@ -62,7 +65,14 @@ def determine_instrument_suitability(
         swing_invalidation = "N/A"
 
     # 3. Intraday Long Assessment (Holding: Same day)
-    if cmp_price > ema20 and rvol >= 1.5 and 55 <= rsi <= 72 and not is_overextended:
+    if (
+        cmp_price > ema20
+        and rvol is not None
+        and rvol >= 1.5
+        and rsi is not None
+        and 55 <= rsi <= 72
+        and not is_overextended
+    ):
         intra_long_status = "Active Opportunity"
         intra_long_reason = f"Strong intraday volume ({rvol}x RVOL) with RSI ({rsi}) in expansion zone."
         intra_long_invalidation = f"Price slips below day open or 20 EMA (₹{ema20})"
@@ -72,7 +82,7 @@ def determine_instrument_suitability(
         intra_long_invalidation = "N/A"
 
     # 4. Intraday Short Assessment
-    if cmp_price < ema20 and rvol >= 1.5 and rsi < 42:
+    if cmp_price < ema20 and rvol is not None and rvol >= 1.5 and rsi is not None and rsi < 42:
         intra_short_status = "Active Opportunity"
         intra_short_reason = f"Heavy selling volume ({rvol}x) with breakdown below moving averages."
         intra_short_invalidation = f"Price reclaiming ₹{ema20}"
@@ -92,9 +102,13 @@ def determine_instrument_suitability(
         fut_invalidation = "N/A"
 
     # 6. Options Assessment
-    if options_res:
+    if options_res and options_res.get("option_chain_status") == "UNAVAILABLE":
+        opt_status = "UNAVAILABLE"
+        opt_reason = "Verified broker option chain data is unavailable."
+        opt_invalidation = "N/A"
+    elif options_res:
         atm_strike = options_res.get("atm_strike", cmp_price)
-        pcr = options_res.get("pcr", 1.0)
+        pcr = options_res.get("pcr")
         if tech_score >= 68 and not is_overextended:
             opt_status = f"Buy Call Option ({atm_strike} CE)"
             opt_reason = f"Bullish momentum with ATM delta ~0.50 offering defined-risk upside."

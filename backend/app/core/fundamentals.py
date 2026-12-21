@@ -78,6 +78,54 @@ def evaluate_fundamentals(data: Dict[str, Any]) -> Dict[str, Any]:
         "casa_ratio": Optional[float]
     }
     """
+    if (
+        not isinstance(data, dict)
+        or not data
+        or data.get("status") == "UNAVAILABLE"
+        or data.get("data_status") == "UNAVAILABLE"
+        or data.get("is_available") is False
+    ):
+        return {
+            "status": "UNAVAILABLE",
+            "is_available": False,
+            "source": str(data.get("source") or "UNAVAILABLE") if isinstance(data, dict) else "UNAVAILABLE",
+            "score": None,
+            "valuation": {"status": "UNAVAILABLE", "margin_of_safety_pct": None, "assessment": "UNAVAILABLE"},
+            "solvency": {"status": "UNAVAILABLE"},
+            "profitability": {"status": "UNAVAILABLE"},
+            "cash_flow": {"status": "UNAVAILABLE"},
+            "governance": {"status": "UNAVAILABLE"},
+            "bullish_factors": [],
+            "risk_factors": ["Verified fundamental data unavailable; fundamental scoring omitted."],
+            "reason": (
+                str(data.get("reason"))
+                if isinstance(data, dict) and data.get("reason")
+                else "Verified fundamental financial statements unavailable."
+            ),
+        }
+
+    _FUND_METRIC_KEYS = (
+        "eps", "bvps", "pe", "pb", "fcf_cr", "cfo_cr", "net_profit_cr",
+        "revenue_growth_3yr", "profit_growth_3yr", "roe", "roce",
+        "debt_to_equity", "interest_coverage", "current_ratio", "quick_ratio",
+        "promoter_holding", "crar", "gross_npa", "net_npa",
+    )
+    if not any(data.get(k) is not None for k in _FUND_METRIC_KEYS):
+        return {
+            "status": "UNAVAILABLE",
+            "is_available": False,
+            "source": str(data.get("source") or "UNAVAILABLE"),
+            "score": None,
+            "valuation": {"status": "UNAVAILABLE", "margin_of_safety_pct": None, "assessment": "UNAVAILABLE"},
+            "solvency": {"status": "UNAVAILABLE"},
+            "profitability": {"status": "UNAVAILABLE"},
+            "cash_flow": {"status": "UNAVAILABLE"},
+            "governance": {"status": "UNAVAILABLE"},
+            "bullish_factors": [],
+            "risk_factors": ["Verified fundamental data unavailable; fundamental scoring omitted."],
+            "reason": "Verified fundamental metrics missing.",
+        }
+
     cmp = data.get("cmp", 1.0)
     eps = data.get("eps", 0.0)
     bvps = data.get("bvps", 0.0)

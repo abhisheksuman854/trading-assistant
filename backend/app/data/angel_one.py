@@ -16,7 +16,6 @@ import urllib.error
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 from .base import MarketDataProvider, DataStatus
-from .sample_universe import INDIAN_STOCKS_DATA
 from .fno_tokens import FNO_TOKEN_MAP
 from .session_clock import IndianMarketSessionClock, IST_ZONE
 from .candle_store import determine_candle_closure
@@ -627,7 +626,6 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
             if not quotes_snapshot:
                 return []
 
-            sample_funds = {s["symbol"]: s for s in INDIAN_STOCKS_DATA}
             now_iso = datetime.now().isoformat()
 
             for sym, meta in TOKEN_MAP.items():
@@ -645,7 +643,7 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
                 live_pct = float(live_q.get("percentChange") or 0.0)
                 lot_size = meta.get("lot_size", 250)
 
-                stock_record = sample_funds.get(sym, {}).copy() if sym in sample_funds else {}
+                stock_record: Dict[str, Any] = {}
                 stock_record["symbol"] = sym
                 stock_record["name"] = meta.get("name", sym)
                 stock_record["category"] = meta.get("category", "F&O / LargeCap")
@@ -656,8 +654,8 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
                 stock_record["volume_status"] = DataStatus.LIVE
                 stock_record["data_status"] = DataStatus.LIVE
                 stock_record["last_updated_at"] = now_iso
-                stock_record["days_to_earnings"] = stock_record.get("days_to_earnings", 35)
-                stock_record["days_to_expiry"] = 18
+                stock_record["days_to_earnings"] = None
+                stock_record["days_to_expiry"] = None
 
                 # Genuine historical candles fetched/cached if available
                 token = meta.get("token")
@@ -705,20 +703,18 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
                 stock_record["strategy_name"] = None
                 stock_record["timeframe"] = "INTRADAY"
                 stock_record["option_recommendation"] = None
-
-                if "fundamentals" not in stock_record:
-                    stock_record["fundamentals"] = {
-                        "is_banking": "Bank" in stock_record["category"],
-                        "pe": 24.5,
-                        "pb": 3.2,
-                        "industry_pe": 26.0,
-                        "roe": 19.5,
-                        "roce": 24.0,
-                        "debt_to_equity": 0.45,
-                        "interest_coverage": 12.0,
-                        "current_ratio": 1.6,
-                        "quick_ratio": 1.3
-                    }
+                stock_record["option_chain"] = None
+                stock_record["option_chain_status"] = DataStatus.UNAVAILABLE
+                stock_record["fundamentals"] = {
+                    "symbol": sym,
+                    "is_banking": "Bank" in stock_record["category"],
+                    "status": DataStatus.UNAVAILABLE,
+                    "data_status": DataStatus.UNAVAILABLE,
+                    "source": "ANGEL_ONE_UNAVAILABLE",
+                    "is_available": False,
+                    "reason": "Broker API does not provide verified fundamental financial statements.",
+                }
+                stock_record["fundamentals_status"] = DataStatus.UNAVAILABLE
 
                 stocks_result.append(stock_record)
 
@@ -771,12 +767,19 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
         return []
 
     def get_fundamentals(self, symbol: str) -> Dict[str, Any]:
-        from .sample_universe import SampleUniverseProvider
-        return SampleUniverseProvider().get_fundamentals(symbol)
+        """Return explicit unavailable fundamental state in live Angel One mode."""
+        return {
+            "symbol": symbol,
+            "status": DataStatus.UNAVAILABLE,
+            "data_status": DataStatus.UNAVAILABLE,
+            "source": "ANGEL_ONE_UNAVAILABLE",
+            "is_available": False,
+            "reason": "Angel One SmartAPI does not provide verified fundamental financial statements.",
+        }
 
     def get_option_chain(self, symbol: str, expiry: Optional[str] = None) -> Optional[Dict[float, Dict[str, Any]]]:
-        from .sample_universe import SampleUniverseProvider
-        return SampleUniverseProvider().get_option_chain(symbol, expiry)
+        """Return None when live broker option chain data is unavailable (never substitute sample fixtures)."""
+        return None
 
     def get_live_positions(self, _allow_reconnect: bool = True) -> Dict[str, Any]:
         """Fetches the user's real live positions and today's PnL from Angel One with bounded single reconnect."""
