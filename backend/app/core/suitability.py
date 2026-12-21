@@ -102,9 +102,22 @@ def determine_instrument_suitability(
         fut_invalidation = "N/A"
 
     # 6. Options Assessment
-    if options_res and options_res.get("option_chain_status") == "UNAVAILABLE":
+    if options_res and (
+        options_res.get("option_chain_status") == "SIMULATED"
+        or options_res.get("provenance") == "SIMULATED"
+        or options_res.get("is_simulated")
+    ):
+        opt_status = "SIMULATED_PREVIEW_ONLY"
+        opt_reason = "Simulated educational fixture only; not a verified live option recommendation."
+        opt_invalidation = "N/A"
+    elif options_res and (
+        options_res.get("option_chain_status") in {"UNAVAILABLE", "PARTIAL", "HISTORICAL"}
+        or options_res.get("provenance") not in {"BROKER_QUOTE", "EXCHANGE_OBSERVED"}
+        or options_res.get("recommended_strike") is None
+        or options_res.get("is_theoretical_only")
+    ):
         opt_status = "UNAVAILABLE"
-        opt_reason = "Verified broker option chain data is unavailable."
+        opt_reason = "Verified executable option chain quote is unavailable for the recommended strike."
         opt_invalidation = "N/A"
     elif options_res:
         atm_strike = options_res.get("atm_strike", cmp_price)

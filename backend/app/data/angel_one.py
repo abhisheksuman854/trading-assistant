@@ -15,7 +15,7 @@ import urllib.request
 import urllib.error
 from typing import List, Dict, Any, Optional
 from datetime import datetime
-from .base import MarketDataProvider, DataStatus
+from .base import MarketDataProvider, DataStatus, issue_provenance_seal
 from .fno_tokens import FNO_TOKEN_MAP
 from .session_clock import IndianMarketSessionClock, IST_ZONE
 from .candle_store import determine_candle_closure
@@ -581,6 +581,16 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
             _build_idx("INDIA VIX", is_vix=True),
         ]
 
+    def _seal_returned_stock_records(self, records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        sealed_out: List[Dict[str, Any]] = []
+        for rec in records:
+            item = dict(rec)
+            item["_provenance_seal"] = issue_provenance_seal(
+                self, "BROKER_QUOTE", symbol=item["symbol"], record=item
+            )
+            sealed_out.append(item)
+        return sealed_out
+
     def get_all_stocks(self, _allow_reconnect: bool = True) -> List[Dict[str, Any]]:
         """
         Returns stock records populated with genuine broker quote data from Angel One.
@@ -601,7 +611,7 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
                 and has_quotes
                 and (now_mono - self._universe_cache_at) < self._universe_cache_ttl_sec
             ):
-                return [dict(item) for item in self._universe_cache]
+                return self._seal_returned_stock_records(self._universe_cache)
             if self._universe_inflight is not None:
                 waiter = self._universe_inflight
             else:
@@ -612,7 +622,7 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
             finished = waiter.event.wait(timeout=30.0)
             if not finished or not self.is_authenticated:
                 return []
-            return [dict(item) for item in waiter.result]
+            return self._seal_returned_stock_records(waiter.result)
 
         assert leader is not None
         stocks_result: List[Dict[str, Any]] = []
@@ -647,6 +657,10 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
                 stock_record["symbol"] = sym
                 stock_record["name"] = meta.get("name", sym)
                 stock_record["category"] = meta.get("category", "F&O / LargeCap")
+                stock_record["provider_name"] = "ANGEL_ONE"
+                stock_record["_provenance_seal"] = issue_provenance_seal(
+                    self, "BROKER_QUOTE", symbol=sym, record=stock_record
+                )
                 stock_record["lot_size"] = lot_size
                 stock_record["cmp"] = live_ltp
                 stock_record["live_change_pct"] = live_pct
@@ -705,6 +719,7 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
                 stock_record["option_recommendation"] = None
                 stock_record["option_chain"] = None
                 stock_record["option_chain_status"] = DataStatus.UNAVAILABLE
+                stock_record["option_chain_provenance"] = DataStatus.UNAVAILABLE
                 stock_record["fundamentals"] = {
                     "symbol": sym,
                     "is_banking": "Bank" in stock_record["category"],

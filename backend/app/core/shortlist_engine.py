@@ -3,10 +3,21 @@ TradeLens AI - Trade Shortlisting & Position Monitor Engine
 Scans, filters, ranks, and shortlists high-conviction trades across Swing, Intraday, and F&O.
 Enforces hard 'Why NOT to Trade' veto filters and monitors user's open positions for exit signals.
 """
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
+from app.data.base import DataStatus, issue_provenance_seal, verify_provenance_seal
 from .technicals import evaluate_technicals
 from .fundamentals import evaluate_fundamentals
-from .options_analytics import evaluate_option_chain_for_underlying, classify_oi_buildup
+from .options_analytics import (
+    evaluate_option_chain_for_underlying,
+    classify_oi_buildup,
+    _valid_positive_price,
+    _map_provenance_token,
+    PROVENANCE_BROKER_QUOTE,
+    PROVENANCE_EXCHANGE_OBSERVED,
+    PROVENANCE_HISTORICAL,
+    PROVENANCE_SIMULATED,
+    PROVENANCE_UNAVAILABLE,
+)
 from .suitability import determine_instrument_suitability
 from .probability import compute_setup_probability_metrics
 
@@ -115,9 +126,210 @@ def calculate_risk_reward(
     }
 
 
+_ALLOWED_LIVE_OPTION_PROVENANCES = frozenset({PROVENANCE_BROKER_QUOTE, PROVENANCE_EXCHANGE_OBSERVED})
+
+
+def _infer_option_chain_provenance(
+    stock_record: Dict[str, Any],
+    source_provider: Any = None,
+) -> Tuple[str, Any]:
+    """
+    Resolve trusted option-chain provenance from verified provider identity or seals.
+    Plain dictionaries MUST NOT self-certify as BROKER_QUOTE or EXCHANGE_OBSERVED,
+    and conflicting provider/source signals resolve safely to UNAVAILABLE.
+    """
+    symbol = str(stock_record.get("symbol") or "").strip().upper()
+    if not symbol:
+        return PROVENANCE_UNAVAILABLE, None
+    explicit_prov_raw = stock_record.get("option_chain_provenance")
+    explicit_prov = (
+        _map_provenance_token(explicit_prov_raw, fallback="UNKNOWN")
+        if (isinstance(explicit_prov_raw, str) and explicit_prov_raw.strip())
+        else None
+    )
+    status_token = str(stock_record.get("data_status") or "").strip().upper()
+    if status_token == "SIMULATED":
+        status_prov: Optional[str] = PROVENANCE_SIMULATED
+    elif status_token == "HISTORICAL":
+        status_prov = PROVENANCE_HISTORICAL
+    else:
+        status_prov = None
+
+    adapter_prov: Optional[str] = None
+    if source_provider is not None:
+        cls_name = type(source_provider).__name__
+        cls_mod = type(source_provider).__module__
+        if cls_name == "AngelOneSmartAPIProvider" and cls_mod in {"app.data.angel_one", "backend.app.data.angel_one"}:
+            adapter_prov = PROVENANCE_BROKER_QUOTE
+        elif cls_name == "SampleUniverseProvider" and cls_mod in {"app.data.sample_universe", "backend.app.data.sample_universe"}:
+            adapter_prov = PROVENANCE_SIMULATED
+        elif cls_name == "YahooFinanceProvider" and cls_mod in {"app.data.yfinance_provider", "backend.app.data.yfinance_provider"}:
+            adapter_prov = PROVENANCE_HISTORICAL
+
+    raw_seal = stock_record.get("_provenance_seal")
+    sealed_prov_raw = verify_provenance_seal(
+        raw_seal,
+        expected_provider=source_provider,
+        expected_symbol=symbol or None,
+        expected_record=stock_record,
+    )
+    sealed_prov = _map_provenance_token(sealed_prov_raw, fallback=None) if sealed_prov_raw else None
+    if raw_seal is not None and sealed_prov is None:
+        # Invalid, copied, cross-symbol, or mismatched seal must fail closed
+        return PROVENANCE_UNAVAILABLE, None
+
+    trusted_prov: Optional[str] = None
+    if adapter_prov is not None:
+        if sealed_prov is not None and sealed_prov != adapter_prov:
+            return PROVENANCE_UNAVAILABLE, None
+        trusted_prov = adapter_prov
+    elif sealed_prov is not None:
+        trusted_prov = sealed_prov
+
+    if trusted_prov is not None:
+        # Check for untrusted/conflicting claims on the record
+        if explicit_prov == PROVENANCE_UNAVAILABLE:
+            return PROVENANCE_UNAVAILABLE, None
+        if explicit_prov is not None and explicit_prov != trusted_prov:
+            return PROVENANCE_UNAVAILABLE, None
+        if status_prov is not None and status_prov != trusted_prov:
+            return PROVENANCE_UNAVAILABLE, None
+        if raw_seal is not None and sealed_prov == trusted_prov:
+            seal = raw_seal
+        elif source_provider is not None:
+            seal = issue_provenance_seal(
+                source_provider, trusted_prov, symbol=symbol, record=stock_record
+            )
+        else:
+            return PROVENANCE_UNAVAILABLE, None
+        return trusted_prov, seal
+
+    # No trusted adapter or seal: plain dictionaries cannot self-certify as BROKER_QUOTE or EXCHANGE_OBSERVED
+    if explicit_prov in {PROVENANCE_SIMULATED, PROVENANCE_HISTORICAL}:
+        if status_prov is not None and status_prov != explicit_prov:
+            return PROVENANCE_UNAVAILABLE, None
+        return explicit_prov, None
+    if status_prov in {PROVENANCE_SIMULATED, PROVENANCE_HISTORICAL}:
+        if explicit_prov not in (None, status_prov):
+            return PROVENANCE_UNAVAILABLE, None
+        return status_prov, None
+    return PROVENANCE_UNAVAILABLE, None
+
+
+def _is_valid_live_recommendation_dict(
+    rec: Any,
+    trusted_chain_prov: str,
+) -> bool:
+    if not isinstance(rec, dict):
+        return False
+    rec_prov = _map_provenance_token(rec.get("provenance"), fallback=None)
+    if trusted_chain_prov not in _ALLOWED_LIVE_OPTION_PROVENANCES:
+        return False
+    if rec_prov is None or rec_prov != trusted_chain_prov or rec_prov not in _ALLOWED_LIVE_OPTION_PROVENANCES:
+        return False
+    if rec.get("is_theoretical_only") is not False:
+        return False
+    if rec.get("is_tradable") is not True:
+        return False
+    if rec.get("is_simulated") is True:
+        return False
+    status_val = str(rec.get("option_chain_status") or "").strip().upper()
+    if status_val != "LIVE":
+        return False
+    ltp_val = _valid_positive_price(rec.get("ltp") if rec.get("ltp") is not None else rec.get("premium"))
+    strike_val = _valid_positive_price(rec.get("strike"))
+    return ltp_val is not None and strike_val is not None
+
+
+def _resolve_canonical_option_recommendation(
+    raw_legacy_rec: Any,
+    opt_eval: Optional[Dict[str, Any]],
+    trusted_chain_prov: str,
+    symbol: str,
+    lot_size: int,
+) -> Optional[Dict[str, Any]]:
+    """
+    Derive canonical live option_recommendation strictly from validated option analytics,
+    never bypassing eligibility via an unvalidated legacy option_recommendation dict.
+    """
+    if isinstance(opt_eval, dict):
+        opt_status = str(opt_eval.get("option_chain_status") or "").strip().upper()
+        opt_prov = _map_provenance_token(opt_eval.get("provenance"), fallback=None)
+        rec_strike = _valid_positive_price(opt_eval.get("recommended_strike"))
+        if (
+            opt_status == "LIVE"
+            and opt_prov in _ALLOWED_LIVE_OPTION_PROVENANCES
+            and opt_prov == trusted_chain_prov
+            and not opt_eval.get("is_theoretical_only", True)
+            and not opt_eval.get("is_simulated", False)
+            and rec_strike is not None
+        ):
+            rec_row = next(
+                (r for r in (opt_eval.get("strike_matrix") or []) if r.get("strike") == opt_eval.get("recommended_strike")),
+                None,
+            )
+            if isinstance(rec_row, dict):
+                row_ltp = _valid_positive_price(rec_row.get("ltp"))
+                row_prov = _map_provenance_token(rec_row.get("provenance"), fallback=None)
+                if (
+                    row_ltp is not None
+                    and row_prov == opt_prov
+                    and rec_row.get("is_tradable") is True
+                    and rec_row.get("is_theoretical_only") is False
+                ):
+                    return {
+                        "symbol": symbol,
+                        "strike": rec_row.get("strike"),
+                        "type": rec_row.get("type"),
+                        "premium": row_ltp,
+                        "ltp": row_ltp,
+                        "lot_size": rec_row.get("lot_size", lot_size),
+                        "capital_required": rec_row.get("capital_required"),
+                        "delta": rec_row.get("delta"),
+                        "pcr": opt_eval.get("pcr"),
+                        "provenance": opt_prov,
+                        "option_chain_status": "LIVE",
+                        "is_theoretical_only": False,
+                        "is_tradable": True,
+                        "is_simulated": False,
+                        "data_status": DataStatus.LIVE,
+                    }
+        return None
+
+    # No opt_eval available (e.g. non-positive lot_size caller edge): still enforce identical strict contract
+    if _is_valid_live_recommendation_dict(raw_legacy_rec, trusted_chain_prov):
+        return dict(raw_legacy_rec)
+    return None
+
+
+def _is_eligible_live_option_setup(profile: Dict[str, Any]) -> bool:
+    if profile.get("is_simulated") is True:
+        return False
+    opt_eval = profile.get("options")
+    opt_rec = profile.get("option_recommendation")
+    if opt_rec is None:
+        return False
+    rec_prov = _map_provenance_token(opt_rec.get("provenance"), fallback=None)
+    if rec_prov not in _ALLOWED_LIVE_OPTION_PROVENANCES:
+        return False
+    if not _is_valid_live_recommendation_dict(opt_rec, rec_prov):
+        return False
+    if isinstance(opt_eval, dict):
+        if (
+            str(opt_eval.get("option_chain_status") or "").strip().upper() != "LIVE"
+            or _map_provenance_token(opt_eval.get("provenance"), fallback=None) not in _ALLOWED_LIVE_OPTION_PROVENANCES
+            or _valid_positive_price(opt_eval.get("recommended_strike")) is None
+            or opt_eval.get("is_theoretical_only") is not False
+            or opt_eval.get("is_simulated") is True
+        ):
+            return False
+    return True
+
+
 def evaluate_single_stock_full_profile(
     stock_record: Dict[str, Any],
-    market_sentiment: str = "BULLISH"
+    market_sentiment: str = "BULLISH",
+    source_provider: Any = None,
 ) -> Dict[str, Any]:
     """
     Runs technical, fundamental, option chain, and suitability evaluations on a stock.
@@ -149,6 +361,7 @@ def evaluate_single_stock_full_profile(
     
     # 3. Derivatives / Option Chain Evaluation (if F&O eligible)
     opt_eval = None
+    chain_prov, trusted_seal = _infer_option_chain_provenance(stock_record, source_provider=source_provider)
     if lot_size and lot_size > 0:
         dte_raw = stock_record.get("days_to_expiry")
         dte = int(dte_raw) if isinstance(dte_raw, (int, float)) else 7
@@ -159,7 +372,10 @@ def evaluate_single_stock_full_profile(
             chain_data=option_chain or {},
             days_to_expiry=dte,
             expected_direction="BEARISH" if is_bearish else "BULLISH",
-            symbol=symbol
+            symbol=symbol,
+            chain_provenance=chain_prov,
+            trusted_source=trusted_seal,
+            source_record=stock_record,
         )
         
     # 4. Suitability Classification
@@ -302,6 +518,19 @@ def evaluate_single_stock_full_profile(
     final_rvol = stock_record.get("rvol") if stock_record.get("rvol") is not None else tech_eval.get("rvol")
     final_rsi = stock_record.get("rsi") if stock_record.get("rsi") is not None else round(tech_eval.get("rsi", 50.0), 1)
 
+    canonical_opt_rec = _resolve_canonical_option_recommendation(
+        raw_legacy_rec=stock_record.get("option_recommendation"),
+        opt_eval=opt_eval,
+        trusted_chain_prov=chain_prov,
+        symbol=symbol,
+        lot_size=lot_size,
+    )
+    is_sim_record = bool(
+        chain_prov == PROVENANCE_SIMULATED
+        or str(stock_record.get("data_status") or "").strip().upper() == "SIMULATED"
+        or (isinstance(opt_eval, dict) and opt_eval.get("is_simulated"))
+    )
+
     return {
         "symbol": symbol,
         "name": name,
@@ -314,7 +543,8 @@ def evaluate_single_stock_full_profile(
         "rsi": final_rsi,
         "strategy_name": final_strategy,
         "timeframe": final_timeframe,
-        "option_recommendation": stock_record.get("option_recommendation"),
+        "is_simulated": is_sim_record,
+        "option_recommendation": canonical_opt_rec,
         "is_vetoed": is_vetoed,
         "veto_reasons": veto_reasons,
         "trade_setup": {
@@ -343,20 +573,23 @@ def evaluate_single_stock_full_profile(
 def scan_and_shortlist_universe(
     stocks: List[Dict[str, Any]],
     top_n: int = 5,
-    market_sentiment: str = "BULLISH"
+    market_sentiment: str = "BULLISH",
+    source_provider: Any = None,
 ) -> Dict[str, Any]:
     """
     Evaluates an entire universe of stocks and extracts top shortlists:
     - Top Swing Setups
     - Top Intraday Momentum Setups
-    - Top F&O Option Strike Trades
+    - Top F&O Option Strike Trades (strictly verified non-simulated live option chains)
     - Vetoed / Avoid Watchlist
     """
     evaluated = []
     for s in stocks:
         if not s.get("candles"):
             continue
-        profile = evaluate_single_stock_full_profile(s, market_sentiment=market_sentiment)
+        profile = evaluate_single_stock_full_profile(
+            s, market_sentiment=market_sentiment, source_provider=source_provider
+        )
         evaluated.append(profile)
         
     # Sort by composite score
@@ -376,11 +609,15 @@ def scan_and_shortlist_universe(
         reverse=True
     )[:top_n]
     
-    # Top F&O Options Setups (Active option recommendation with verified live option chain)
-    top_options = [
+    # Top F&O Options Setups (Strict canonical eligibility; excludes legacy bypasses & SIMULATED data)
+    top_options = [x for x in clean_setups if _is_eligible_live_option_setup(x)][:top_n]
+
+    # Educational / preview simulated option chains kept strictly separate from live actionable setups
+    simulated_options_previews = [
         x for x in clean_setups
-        if x.get("option_recommendation") is not None
-        or (x.get("options") is not None and x["options"].get("option_chain_status") != "UNAVAILABLE")
+        if x.get("is_simulated")
+        and isinstance(x.get("options"), dict)
+        and x["options"].get("option_chain_status") == DataStatus.SIMULATED
     ][:top_n]
 
     # Live F&O Top Movers (Largest % gainers)
@@ -403,6 +640,7 @@ def scan_and_shortlist_universe(
         "top_swing_setups": top_swing,
         "top_intraday_setups": top_intraday,
         "top_options_setups": top_options,
+        "simulated_options_previews": simulated_options_previews,
         "top_movers": top_movers,
         "avoid_or_vetoed": vetoed_setups[:5]
     }

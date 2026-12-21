@@ -5205,8 +5205,18 @@
         const rvolVal = finiteOrNull(s.rvol);
         const rsiVal = finiteOrNull(s.rsi);
 
-        // Option recommendation: never synthesize default strikes or option premiums when unavailable
-        const optRec = (s.option_recommendation && typeof s.option_recommendation === 'object') ? s.option_recommendation : null;
+        // Option recommendation: never synthesize or trust theoretical/simulated/untradable defaults
+        const rawOptRec = (s.option_recommendation && typeof s.option_recommendation === 'object') ? s.option_recommendation : null;
+        const optRec = (
+          rawOptRec
+          && rawOptRec.is_tradable !== false
+          && !rawOptRec.is_theoretical_only
+          && !rawOptRec.is_simulated
+          && rawOptRec.provenance !== 'SIMULATED'
+          && rawOptRec.provenance !== 'UNAVAILABLE'
+          && rawOptRec.provenance !== 'CALCULATED'
+          && rawOptRec.provenance !== 'HISTORICAL'
+        ) ? rawOptRec : null;
         const optStrike = optRec ? finiteOrNull(optRec.strike) : null;
         const optType = optRec && optRec.type ? String(optRec.type) : null;
         const optPrem = optRec ? finiteOrNull(optRec.premium) : null;
@@ -5366,31 +5376,56 @@
         const card = document.createElement('div');
         card.className = "card-theme border rounded-xl p-5";
 
+        const isUnavailableChain = (
+          opt.option_chain_status === 'UNAVAILABLE'
+          || opt.option_chain_status === 'HISTORICAL'
+          || opt.option_chain_status === 'SIMULATED'
+          || opt.provenance === 'UNAVAILABLE'
+          || opt.provenance === 'HISTORICAL'
+          || opt.provenance === 'SIMULATED'
+          || opt.is_simulated === true
+        );
+        const recStrikeVal = (!isUnavailableChain && !opt.is_theoretical_only && finiteOrNull(opt.recommended_strike) !== null)
+          ? finiteOrNull(opt.recommended_strike)
+          : null;
+        const theorStrikeVal = finiteOrNull(opt.theoretical_strike_estimate);
+
         let strikeRows = (opt.strike_matrix || []).map(m => {
-          const isRec = m.strike === opt.recommended_strike;
+          const isRec = recStrikeVal !== null && m.strike === recStrikeVal;
           const mLtp = finiteOrNull(m.ltp);
+          const mTheorPrice = finiteOrNull(m.theoretical_price);
           const mDelta = finiteOrNull(m.delta);
           const mTheta = finiteOrNull(m.theta_daily);
           const mOi = finiteOrNull(m.oi);
           const mOiChg = finiteOrNull(m.oi_change_pct);
           const mCap = finiteOrNull(m.capital_required);
-          const ltpCell = (m.data_status === 'UNAVAILABLE' || mLtp === null) ? 'UNAVAILABLE' : `₹${mLtp}`;
+          const mTheorCap = finiteOrNull(m.theoretical_capital_estimate);
+          const isRowUnavailable = isUnavailableChain || m.data_status === 'UNAVAILABLE' || m.is_theoretical_only === true || mLtp === null;
+          const ltpCellHtml = !isRowUnavailable
+            ? `₹${mLtp}`
+            : `<span class="text-amber-500">UNAVAILABLE</span>${mTheorPrice !== null ? `<span class="block text-[10px] font-normal text-theme-secondary">Model Est: ₹${mTheorPrice}</span>` : ''}`;
+          const capCellHtml = (!isRowUnavailable && mCap !== null)
+            ? `₹${escapeHtml(mCap.toLocaleString())}`
+            : `<span class="text-amber-500">UNAVAILABLE</span>${mTheorCap !== null ? `<span class="block text-[10px] font-normal text-theme-secondary">Model Est: ₹${escapeHtml(mTheorCap.toLocaleString())}</span>` : ''}`;
           const oiCell = mOi !== null ? `${(mOi / 100000).toFixed(1)}L` : 'UNAVAILABLE';
           const oiChgSpan = mOiChg !== null ? `<span class="text-xs ${mOiChg >= 0 ? 'text-emerald-500' : 'text-rose-500'}">(${mOiChg >= 0 ? '+' : ''}${mOiChg}%)</span>` : '';
           return `
             <tr class="border-b border-theme hover:bg-slate-100 dark:hover:bg-slate-800/40 transition">
               <td class="py-2.5 px-3 font-semibold text-theme-primary">${escapeHtml(m.role)}</td>
               <td class="py-2.5 px-3"><span class="badge ${isRec ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 font-bold' : 'sub-card-theme text-theme-secondary'}">${safeNum(m.strike, 0)} ${escapeHtml(m.type)}</span></td>
-              <td class="py-2.5 px-3 text-emerald-600 dark:text-emerald-400 font-bold">${escapeHtml(ltpCell)}</td>
+              <td class="py-2.5 px-3 text-emerald-600 dark:text-emerald-400 font-bold">${ltpCellHtml}</td>
               <td class="py-2.5 px-3 font-mono text-theme-primary">${mDelta !== null ? mDelta : 'UNAVAILABLE'}</td>
               <td class="py-2.5 px-3 text-rose-600 dark:text-rose-400 font-mono">${mTheta !== null ? `${mTheta}/day` : 'UNAVAILABLE'}</td>
               <td class="py-2.5 px-3 text-theme-primary">${oiCell} ${oiChgSpan}</td>
-              <td class="py-2.5 px-3 font-semibold text-theme-primary">${mCap !== null && m.data_status !== 'UNAVAILABLE' ? `₹${escapeHtml(mCap.toLocaleString())}` : 'UNAVAILABLE'}</td>
+              <td class="py-2.5 px-3 font-semibold text-theme-primary">${capCellHtml}</td>
             </tr>
           `;
         }).join('');
 
         const optPcrHeader = finiteOrNull(opt.pcr);
+        const recStrikeHtml = recStrikeVal !== null
+          ? `<b class="text-emerald-600 dark:text-emerald-400">${recStrikeVal} ${escapeHtml((opt.strike_matrix && opt.strike_matrix[0] && opt.strike_matrix[0].type) || 'CE')}</b>`
+          : `<b class="text-amber-500">UNAVAILABLE</b>${theorStrikeVal !== null ? ` <span class="text-[10px] text-theme-secondary">(Theoretical Strike Est: ${theorStrikeVal} · Model Only)</span>` : ''}`;
         card.innerHTML = `
           <div class="flex justify-between items-center mb-4">
             <div>
@@ -5398,7 +5433,7 @@
                 ${escapeHtml(o.symbol)} Options Intelligence
                 <span class="badge bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">PCR: ${optPcrHeader !== null ? optPcrHeader : 'UNAVAILABLE'} (${escapeHtml(opt.pcr_sentiment || 'UNAVAILABLE')})</span>
               </h3>
-              <p class="text-xs text-theme-secondary">Spot Price: ₹${escapeHtml(safeNum(o.cmp, 0).toLocaleString())} · Recommended Strike: <b class="text-emerald-600 dark:text-emerald-400">${safeNum(opt.recommended_strike, 0)} CE</b></p>
+              <p class="text-xs text-theme-secondary">Spot Price: ₹${escapeHtml(safeNum(o.cmp, 0).toLocaleString())} · Recommended Strike: ${recStrikeHtml}</p>
             </div>
           </div>
 

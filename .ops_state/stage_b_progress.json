@@ -6,7 +6,7 @@
   "broker_auth_excluded": true,
   "phase_3f_excluded": true,
   "current_step": "step_02_tailscale_home_office",
-  "last_updated": "2026-11-11T17:05:58+00:00",
+  "last_updated": "2026-12-21T17:27:24+00:00",
   "last_successful_checkpoint": "step_01_home_mac_preflight",
   "manual_confirmations": {},
   "last_checks": {
@@ -33,7 +33,7 @@
     "live_drill_note": ""
   },
   "state_snapshot": {
-    "boot_session_id": "1794399347:420994",
+    "boot_session_id": "1797651311:73651",
     "approved_device_ips": {},
     "approved_device_fingerprints": {},
     "last_auth_by_device": {},
@@ -70,7 +70,7 @@
         "confirmed_at": null,
         "note": ""
       },
-      "failure_reason": "Tailscale is not installed on Home Mac."
+      "failure_reason": "Tailscale BackendState=Stopped; sign in to tailnet on Home Mac."
     },
     "step_03_tailscale_acl_verification": {
       "step_number": 3,

@@ -5,7 +5,7 @@ and the user's live watchlist (Nestle India, HCL Tech, National Aluminium, Bank 
 """
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta
-from .base import MarketDataProvider, DataStatus
+from .base import MarketDataProvider, DataStatus, issue_provenance_seal
 
 
 def generate_candle_series(target_cmp: float, setup: str = "pullback_bounce", count: int = 60) -> List[Dict[str, Any]]:
@@ -551,8 +551,13 @@ class SampleUniverseProvider(MarketDataProvider):
         enriched = []
         for s in self.stocks:
             item = s.copy()
+            item["provider_name"] = "SAMPLE_UNIVERSE"
             item["data_status"] = DataStatus.SIMULATED
             item["volume_status"] = DataStatus.SIMULATED
+            item["option_chain_provenance"] = DataStatus.SIMULATED
+            item["_provenance_seal"] = issue_provenance_seal(
+                self, DataStatus.SIMULATED, symbol=item["symbol"], record=item
+            )
             item["last_updated_at"] = now_iso
             enriched.append(item)
         return enriched

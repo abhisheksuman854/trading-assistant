@@ -786,8 +786,13 @@ class TradeLensAppRuntime:
         indices = self._resolve_indices_for_status(snap)
 
         if stocks:
-            result = scan_and_shortlist_universe(stocks, top_n=top_n, market_sentiment=sentiment)
             active_prov = self.provider if data_status == "LIVE" else self.fallback_provider
+            result = scan_and_shortlist_universe(
+                stocks,
+                top_n=top_n,
+                market_sentiment=sentiment,
+                source_provider=active_prov,
+            )
             pos_fn = getattr(active_prov, "get_live_positions", None)
             result["live_portfolio"] = self._call_provider_no_reconnect(pos_fn) if pos_fn else {}
             all_watch = []
@@ -1092,7 +1097,8 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                 stocks, snap = runtime._active_stock_universe()
                 target = next((s for s in stocks if s["symbol"] == symbol), None)
                 if target:
-                    profile = evaluate_single_stock_full_profile(target)
+                    active_prov = runtime.provider if snap["data_status"] == "LIVE" else runtime.fallback_provider
+                    profile = evaluate_single_stock_full_profile(target, source_provider=active_prov)
                     profile["data_status"] = snap["data_status"]
                     profile["engine_status"] = snap["engine_status"]
                     self._send_json(200, profile, allowed_origin=dec.allowed_origin)
@@ -1696,8 +1702,9 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                 try:
                     positions = payload.get("positions", [])
                     stocks, snap = runtime._active_stock_universe()
+                    active_prov = runtime.provider if snap["data_status"] == "LIVE" else runtime.fallback_provider
                     profiles = {
-                        s["symbol"]: evaluate_single_stock_full_profile(s)
+                        s["symbol"]: evaluate_single_stock_full_profile(s, source_provider=active_prov)
                         for s in stocks
                         if s.get("candles")
                     }
