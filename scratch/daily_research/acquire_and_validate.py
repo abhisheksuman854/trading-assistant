@@ -229,6 +229,7 @@ def validate_cm_zip(path: Path, expected_date: date) -> Tuple[Dict[str, Any], Li
                     eq_total += 1
                     eq_rows.append({
                         "date": tdt or expected_date.isoformat(),
+                        "isin": (row.get("ISIN") or "").strip(),
                         "symbol": sym,
                         "series": srs,
                         "open": o,

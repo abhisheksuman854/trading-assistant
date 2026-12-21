@@ -2360,12 +2360,89 @@
       </div>
     </section>
 
-    <!-- TAB 3: Watchlist Quick Scanner -->
+    <!-- TAB 3: Watchlist & Public NSE EOD Research -->
     <section id="panel-watchlist" class="hidden space-y-6">
+      <div class="card-theme border rounded-xl p-5 space-y-4" id="publicNseEodSection">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-base font-semibold text-theme-primary">Public NSE EOD Research (No Broker Auth Required)</h2>
+              <span class="badge bg-sky-500/10 text-sky-500 border border-sky-500/30 font-mono">1D_EOD · EXCHANGE_OBSERVED</span>
+              <span id="publicEodStatusBadge" class="badge bg-slate-500/10 text-slate-400 border border-slate-500/30 font-mono">LOADING...</span>
+            </div>
+            <p id="publicEodProvenanceText" class="text-xs text-theme-secondary mt-1">
+              Verified public NSE EOD indices, CM OHLCV, and delivery data. Daily EOD bars are strictly separated from intraday candles.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <select id="publicEodSymbolSelect" class="sub-card-theme border border-theme rounded px-2.5 py-1.5 text-theme-primary font-mono">
+              <option value="Nifty 50">Nifty 50 (Index)</option>
+              <option value="Nifty Bank">Nifty Bank (Index)</option>
+              <option value="RELIANCE">RELIANCE (EQ)</option>
+              <option value="TCS">TCS (EQ)</option>
+              <option value="HDFCBANK">HDFCBANK (EQ)</option>
+              <option value="INFY">INFY (EQ)</option>
+              <option value="SBIN">SBIN (EQ)</option>
+            </select>
+            <button type="button" id="publicEodRefreshBtn" class="bg-sky-600 hover:bg-sky-500 text-white px-3 py-1.5 rounded font-semibold">
+              Refresh Public EOD
+            </button>
+          </div>
+        </div>
+
+        <div class="sub-card-theme border border-theme rounded-lg p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-theme-secondary mb-2">
+            <span id="publicEodChartMeta" class="font-mono">Timeframe: 1D_EOD · Latest Session: --</span>
+            <span class="font-mono">OHLCV: EXCHANGE_OBSERVED · Change%: CALCULATED</span>
+          </div>
+          <canvas id="publicEodChartCanvas" height="160" class="w-full"></canvas>
+          <div id="publicEodChartEmpty" class="hidden text-center text-xs text-theme-secondary py-6">
+            Public NSE EOD chart data is currently UNAVAILABLE.
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <div class="text-xs font-semibold text-theme-primary">Public NSE EOD Watchlist</div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <input id="publicEodSearchInput" type="text" placeholder="Filter symbol or ISIN..." class="sub-card-theme border border-theme rounded px-2.5 py-1 text-theme-primary" />
+            <select id="publicEodDateSelect" class="sub-card-theme border border-theme rounded px-2 py-1 text-theme-primary font-mono"></select>
+          </div>
+        </div>
+        <div class="overflow-x-auto border border-theme rounded-lg">
+          <table class="w-full text-left text-xs">
+            <thead class="sub-card-theme border-b border-theme text-theme-secondary uppercase text-[10px] tracking-wider font-semibold">
+              <tr>
+                <th class="py-2.5 px-3">Symbol / ISIN</th>
+                <th class="py-2.5 px-3">Session Date</th>
+                <th class="py-2.5 px-3">Prev Close</th>
+                <th class="py-2.5 px-3">Open / High / Low / Close</th>
+                <th class="py-2.5 px-3">Chg% (CALC)</th>
+                <th class="py-2.5 px-3">Deliv Qty (OBS)</th>
+                <th class="py-2.5 px-3">Deliv % (CALC)</th>
+                <th class="py-2.5 px-3">Status / Provenance</th>
+              </tr>
+            </thead>
+            <tbody id="publicEodWatchlistBody" class="divide-y divide-theme">
+              <tr><td colspan="8" class="py-4 px-3 text-center text-theme-secondary">Loading Public NSE EOD Watchlist...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-theme-secondary">
+          <div id="publicEodPaginationInfo" class="font-mono">Showing 0 of 0</div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="publicEodPrevBtn" disabled class="sub-card-theme border border-theme rounded px-2.5 py-1 text-theme-primary disabled:opacity-40 disabled:cursor-not-allowed">
+              Prev
+            </button>
+            <button type="button" id="publicEodNextBtn" disabled class="sub-card-theme border border-theme rounded px-2.5 py-1 text-theme-primary disabled:opacity-40 disabled:cursor-not-allowed">
+              Next
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div>
-        <h2 class="text-base font-semibold text-theme-primary">Your Watchlist Overview</h2>
-        <p class="text-xs text-theme-secondary">Directly mirroring your broker watchlist tickers (Nestle, HCL Tech,
-          National Aluminium, Bank of Baroda, DLF, etc.).</p>
+        <h2 class="text-base font-semibold text-theme-primary">Live Broker Watchlist (Angel One Connected Mode)</h2>
+        <p class="text-xs text-theme-secondary">Requires live Angel One WebSocket/REST session. Never falls back to synthetic demo rows.</p>
       </div>
 
       <div class="card-theme border rounded-xl overflow-hidden">
@@ -3465,7 +3542,16 @@
       }
     };
 
-    let scanData = fallbackData;
+    let scanData = {
+      data_status: 'UNAVAILABLE',
+      engine_status: 'UNAVAILABLE',
+      indices: [],
+      top_movers: [],
+      top_swing_setups: [],
+      top_options_setups: [],
+      avoid_or_vetoed: [],
+      all_watchlist_stocks: []
+    };
     // Security invariant: short-lived office session token and any ephemeral key stay strictly in RAM, never localStorage/sessionStorage/cookies.
     let remoteSessionToken = null;
     let remoteSessionExpiresAt = null;
@@ -5005,17 +5091,17 @@
       if (!container) return;
       container.innerHTML = '';
 
-      // 1. Render Live F&O Surge Leaders Ticker
+      // 1. Render Live F&O Surge Leaders Ticker (no silent synthetic fallback)
       const moversList = document.getElementById('moversList');
       if (moversList) {
-        const movers = data.top_movers || fallbackData.top_movers || [];
-        moversList.innerHTML = movers.map(m => `
+        const movers = Array.isArray(data.top_movers) ? data.top_movers : [];
+        moversList.innerHTML = movers.length ? movers.map(m => `
           <button type="button" data-action="filter-symbol" data-symbol="${escapeHtml(m.symbol)}" class="sub-card-theme border border-theme hover:border-emerald-500/50 px-2.5 py-1 rounded-md flex items-center gap-1.5 transition text-xs shrink-0 cursor-pointer" title="Click to view ${escapeHtml(m.symbol)}">
             <span class="font-extrabold text-theme-primary">${escapeHtml(m.symbol)}</span>
             <span class="${safeNum(m.change_pct, 0) >= 0 ? 'text-emerald-500 font-bold' : 'text-rose-500 font-bold'}">${safeNum(m.change_pct, 0) >= 0 ? '+' : ''}${safeNum(m.change_pct, 0).toFixed(2)}%</span>
             <span class="text-[10px] text-theme-secondary bg-slate-200/50 dark:bg-slate-800/80 px-1 py-0.5 rounded font-mono">${escapeHtml(safeNum(m.rvol, 1.0))}x RVOL</span>
           </button>
-        `).join('');
+        `).join('') : '<span class="text-[11px] text-theme-secondary font-mono">UNAVAILABLE · Connect Angel One for live movers or open Watchlist / Public NSE EOD.</span>';
       }
 
       // 2. Setup pools
@@ -5279,14 +5365,22 @@
       });
     }
 
-    // Render Watchlist Table
+    // Render Watchlist Table (Live broker data only; no silent demo fallback)
     function renderWatchlist() {
       const container = document.getElementById('watchlistTableBody');
       if (!container) return;
-      const stocks = (scanData.all_watchlist_stocks && scanData.all_watchlist_stocks.length)
-        ? scanData.all_watchlist_stocks
-        : fallbackData.all_watchlist_stocks;
+      const stocks = Array.isArray(scanData.all_watchlist_stocks) ? scanData.all_watchlist_stocks : [];
       container.innerHTML = '';
+      if (stocks.length === 0) {
+        container.innerHTML = `
+          <tr>
+            <td colspan="7" class="py-5 px-4 text-center text-theme-secondary">
+              Live Angel One watchlist is <b>UNAVAILABLE</b> (broker disconnected or outside live feed). Use <b>Public NSE EOD Research</b> above for verified EOD market data.
+            </td>
+          </tr>
+        `;
+        return;
+      }
 
       stocks.forEach(stk => {
         const chgPct = safeNum(stk.change_pct, 0);
@@ -5326,72 +5420,14 @@
       });
     }
 
-    // Render Fundamentals Tab
+    // Render Fundamentals Tab (no hardcoded static companies)
     function renderFundamentals() {
       const container = document.getElementById('fundamentalsContainer');
+      if (!container) return;
       container.innerHTML = `
-        <div class="card-theme border rounded-xl p-5">
-          <div class="flex justify-between items-center mb-3">
-            <div>
-              <h3 class="text-base font-bold text-theme-primary">NESTLEIND - Fundamental Health: 84/100</h3>
-              <p class="text-xs text-theme-secondary">High Profitability & Consumer Monopoly</p>
-            </div>
-            <span class="badge bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">Virtually Zero Debt</span>
-          </div>
-          <div class="grid grid-cols-2 gap-3 text-xs">
-            <div class="sub-card-theme p-2.5 rounded border border-theme">
-              <span class="text-theme-secondary">Estimated DCF Intrinsic Value:</span>
-              <div class="text-base font-bold text-emerald-600 dark:text-emerald-400">₹1,480.00</div>
-              <span class="text-[10px] text-theme-secondary">CMP: ₹1,248 · Margin of Safety: <b class="text-emerald-600 dark:text-emerald-400">+18.5%</b></span>
-            </div>
-            <div class="sub-card-theme p-2.5 rounded border border-theme">
-              <span class="text-theme-secondary">Valuation Multiples:</span>
-              <div class="text-base font-bold text-theme-primary">P/E: 34.2 vs Sector: 38.0</div>
-              <span class="text-[10px] text-emerald-600 dark:text-emerald-400">Trading below historical average multiple</span>
-            </div>
-            <div class="sub-card-theme p-2.5 rounded border border-theme">
-              <span class="text-theme-secondary">Debt to Equity & ICR:</span>
-              <div class="text-sm font-bold text-theme-primary">D/E: 0.05 · ICR: 28.5x</div>
-              <span class="text-[10px] text-emerald-600 dark:text-emerald-400">Pristine balance sheet</span>
-            </div>
-            <div class="sub-card-theme p-2.5 rounded border border-theme">
-              <span class="text-theme-secondary">Return on Capital:</span>
-              <div class="text-sm font-bold text-theme-primary">ROE: 31.5% · ROCE: 42.0%</div>
-              <span class="text-[10px] text-emerald-600 dark:text-emerald-400">Exceptional compounding power</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="card-theme border rounded-xl p-5">
-          <div class="flex justify-between items-center mb-3">
-            <div>
-              <h3 class="text-base font-bold text-theme-primary">HCLTECH - Fundamental Health: 86/100</h3>
-              <p class="text-xs text-theme-secondary">Cash Rich Information Technology Major</p>
-            </div>
-            <span class="badge bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">Free Cash Positive</span>
-          </div>
-          <div class="grid grid-cols-2 gap-3 text-xs">
-            <div class="sub-card-theme p-2.5 rounded border border-theme">
-              <span class="text-theme-secondary">Estimated DCF Intrinsic Value:</span>
-              <div class="text-base font-bold text-emerald-600 dark:text-emerald-400">₹1,620.00</div>
-              <span class="text-[10px] text-theme-secondary">CMP: ₹1,405 · Margin of Safety: <b class="text-emerald-600 dark:text-emerald-400">+15.3%</b></span>
-            </div>
-            <div class="sub-card-theme p-2.5 rounded border border-theme">
-              <span class="text-theme-secondary">Valuation Multiples:</span>
-              <div class="text-base font-bold text-theme-primary">P/E: 22.6 vs Sector: 28.0</div>
-              <span class="text-[10px] text-emerald-600 dark:text-emerald-400">Attractive valuation discount</span>
-            </div>
-            <div class="sub-card-theme p-2.5 rounded border border-theme">
-              <span class="text-theme-secondary">Free Cash Flow:</span>
-              <div class="text-sm font-bold text-theme-primary">FCF: ₹14,000 Cr · CFO: ₹18,000 Cr</div>
-              <span class="text-[10px] text-emerald-600 dark:text-emerald-400">CFO/PAT ratio 1.07x (Clean conversion)</span>
-            </div>
-            <div class="sub-card-theme p-2.5 rounded border border-theme">
-              <span class="text-theme-secondary">Capital Efficiency:</span>
-              <div class="text-sm font-bold text-theme-primary">ROE: 24.5% · ROCE: 32.0%</div>
-              <span class="text-[10px] text-emerald-600 dark:text-emerald-400">Consistent cash dividends</span>
-            </div>
-          </div>
+        <div class="col-span-full card-theme border rounded-xl p-6 text-center text-theme-secondary">
+          <div class="font-bold text-theme-primary mb-1">Verified Fundamental &amp; DCF Feed: UNAVAILABLE</div>
+          <p class="text-xs">Static demonstration company profiles have been disabled to prevent mixing synthetic figures with verified market data.</p>
         </div>
       `;
     }
@@ -6268,7 +6304,16 @@
         updateEngineStatusBanner('LIVE', liveMsg, true);
       } else {
         if (!fetchedOk) {
-          scanData = fallbackData;
+          scanData = {
+            data_status: 'UNAVAILABLE',
+            engine_status: engineStatus,
+            indices: [],
+            top_movers: [],
+            top_swing_setups: [],
+            top_options_setups: [],
+            avoid_or_vetoed: [],
+            all_watchlist_stocks: [],
+          };
         }
         let label;
         if (!fetchedOk) {
@@ -7279,6 +7324,178 @@
       const btn = evt.target?.closest('[data-eod-dl]');
       if (btn) triggerAdminDownload(btn.getAttribute('data-eod-dl'));
     });
+
+    // --- Public NSE EOD Research Controller (No Broker Auth Required) ---
+    const publicEodState = {
+      date: '',
+      search: '',
+      offset: 0,
+      limit: 50,
+      matchedRows: 0,
+      hasMore: false,
+      requestSeq: 0,
+    };
+
+    async function loadPublicNseEod() {
+      const statusBadge = document.getElementById('publicEodStatusBadge');
+      const provText = document.getElementById('publicEodProvenanceText');
+      const chartMeta = document.getElementById('publicEodChartMeta');
+      const canvas = document.getElementById('publicEodChartCanvas');
+      const emptyEl = document.getElementById('publicEodChartEmpty');
+      const bodyEl = document.getElementById('publicEodWatchlistBody');
+      const pageInfoEl = document.getElementById('publicEodPaginationInfo');
+      const prevBtn = document.getElementById('publicEodPrevBtn');
+      const nextBtn = document.getElementById('publicEodNextBtn');
+      const sym = document.getElementById('publicEodSymbolSelect')?.value || 'Nifty 50';
+      const dateSel = document.getElementById('publicEodDateSelect');
+      const searchQ = document.getElementById('publicEodSearchInput')?.value || '';
+      publicEodState.date = dateSel?.value || '';
+      publicEodState.search = searchQ;
+      const reqId = ++publicEodState.requestSeq;
+
+      try {
+        const [chartRes, wlRes] = await Promise.all([
+          apiFetch(`/api/public-eod/chart?symbol=${encodeURIComponent(sym)}&limit=60`),
+          apiFetch(`/api/public-eod/watchlist?date=${encodeURIComponent(publicEodState.date)}&search=${encodeURIComponent(publicEodState.search)}&limit=${publicEodState.limit}&offset=${publicEodState.offset}`),
+        ]);
+        if (reqId !== publicEodState.requestSeq) return;
+        const chartData = chartRes.ok ? await chartRes.json() : { status: 'UNAVAILABLE', bars: [] };
+        const wlData = wlRes.ok ? await wlRes.json() : { status: 'UNAVAILABLE', rows: [], matched_rows: 0, has_more: false, offset: 0 };
+
+        if (statusBadge) {
+          statusBadge.textContent = chartData.status === 'AVAILABLE'
+            ? `PUBLIC EOD · LATEST ${chartData.latest_available_session}`
+            : 'PUBLIC EOD UNAVAILABLE';
+        }
+        if (provText) {
+          provText.textContent = chartData.status === 'AVAILABLE'
+            ? `Source: ${chartData.data_source} | Range: ${chartData.earliest_session} → ${chartData.latest_available_session} (${chartData.bar_count} daily sessions) | Intraday: false`
+            : 'Verified Public NSE EOD archive is currently UNAVAILABLE.';
+        }
+        if (chartMeta) {
+          const gapNote = chartData.has_gaps ? ` | Gaps: ${(chartData.missing_calendar_sessions || []).join(', ')}` : ' | No calendar gaps in range';
+          chartMeta.textContent = `Instrument: ${chartData.symbol || sym} | Timeframe: 1D_EOD | Latest: ${chartData.latest_available_session || '--'}${gapNote}`;
+        }
+
+        if (canvas && emptyEl) {
+          const bars = chartData.bars || [];
+          if (bars.length === 0) {
+            canvas.classList.add('hidden');
+            emptyEl.classList.remove('hidden');
+          } else {
+            canvas.classList.remove('hidden');
+            emptyEl.classList.add('hidden');
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width = canvas.clientWidth || 640;
+            const h = canvas.height = 160;
+            ctx.clearRect(0, 0, w, h);
+            const lows = bars.map(b => b.low);
+            const highs = bars.map(b => b.high);
+            const minP = Math.min(...lows);
+            const maxP = Math.max(...highs);
+            const span = Math.max(1e-6, maxP - minP);
+            const padX = 20;
+            const stepX = (w - 2 * padX) / Math.max(1, bars.length);
+            const yOf = (p) => h - 16 - ((p - minP) / span) * (h - 32);
+            bars.forEach((b, i) => {
+              const x = padX + i * stepX + stepX * 0.5;
+              const up = b.close >= b.open;
+              ctx.strokeStyle = up ? '#10b981' : '#f43f5e';
+              ctx.fillStyle = up ? '#10b981' : '#f43f5e';
+              ctx.beginPath();
+              ctx.moveTo(x, yOf(b.high));
+              ctx.lineTo(x, yOf(b.low));
+              ctx.stroke();
+              const yO = yOf(b.open);
+              const yC = yOf(b.close);
+              ctx.fillRect(x - Math.max(2, stepX * 0.25), Math.min(yO, yC), Math.max(4, stepX * 0.5), Math.max(2, Math.abs(yC - yO)));
+            });
+          }
+        }
+
+        if (dateSel && Array.isArray(wlData.available_dates) && wlData.available_dates.length > 0 && dateSel.options.length === 0) {
+          wlData.available_dates.slice().reverse().forEach(d => {
+            const opt = document.createElement('option');
+            opt.value = d;
+            opt.textContent = d;
+            dateSel.appendChild(opt);
+          });
+          if (wlData.session_date) dateSel.value = wlData.session_date;
+        }
+
+        if (bodyEl) {
+          const rows = wlData.rows || [];
+          const matchedTotal = Number(wlData.matched_rows ?? wlData.total_session_rows ?? rows.length);
+          const effOffset = Math.max(0, Number(wlData.offset ?? publicEodState.offset ?? 0));
+          const hasMore = Boolean(wlData.has_more);
+          publicEodState.matchedRows = matchedTotal;
+          publicEodState.hasMore = hasMore;
+          publicEodState.offset = effOffset;
+
+          if (pageInfoEl) {
+            if (rows.length === 0) {
+              pageInfoEl.textContent = matchedTotal === 0
+                ? 'Showing 0 of 0 matching records'
+                : `Showing 0 of ${matchedTotal.toLocaleString()} (offset ${effOffset})`;
+            } else {
+              const startNum = effOffset + 1;
+              const endNum = effOffset + rows.length;
+              const moreNote = hasMore ? ' · More pages available' : '';
+              pageInfoEl.textContent = `Showing ${startNum.toLocaleString()}–${endNum.toLocaleString()} of ${matchedTotal.toLocaleString()}${moreNote}`;
+            }
+          }
+          if (prevBtn) prevBtn.disabled = effOffset <= 0;
+          if (nextBtn) nextBtn.disabled = !hasMore;
+
+          bodyEl.innerHTML = rows.length ? rows.map(r => {
+            const chg = r.daily_change_pct;
+            const chgStr = chg === null || chg === undefined ? 'UNAVAILABLE' : `${chg >= 0 ? '+' : ''}${Number(chg).toFixed(2)}%`;
+            const dq = r.deliverable_qty === null || r.deliverable_qty === undefined ? 'UNAVAILABLE' : Number(r.deliverable_qty).toLocaleString();
+            const dp = r.delivery_pct === null || r.delivery_pct === undefined ? 'UNAVAILABLE' : `${Number(r.delivery_pct).toFixed(2)}%`;
+            return `
+              <tr class="hover:bg-slate-100 dark:hover:bg-slate-800/40">
+                <td class="py-2 px-3"><div class="font-bold text-theme-primary">${escapeHtml(r.symbol)}</div><div class="text-[10px] font-mono text-theme-secondary">${escapeHtml(r.isin || 'NO_ISIN')} · ${escapeHtml(r.series)}</div></td>
+                <td class="py-2 px-3 font-mono">${escapeHtml(r.session_date)}</td>
+                <td class="py-2 px-3 font-mono">${r.prev_close ?? 'N/A'}</td>
+                <td class="py-2 px-3 font-mono">${r.open} / ${r.high} / ${r.low} / <b>${r.close}</b></td>
+                <td class="py-2 px-3 font-mono ${chg >= 0 ? 'text-emerald-500' : 'text-rose-500'}">${escapeHtml(chgStr)}</td>
+                <td class="py-2 px-3 font-mono">${escapeHtml(dq)}</td>
+                <td class="py-2 px-3 font-mono">${escapeHtml(dp)}</td>
+                <td class="py-2 px-3"><span class="badge bg-sky-500/10 text-sky-500 border border-sky-500/30 text-[10px]">${escapeHtml(r.availability_status)} · ${escapeHtml(r.freshness_status)}</span><div class="text-[10px] text-theme-secondary">Deliv: ${escapeHtml(r.delivery_status)}</div></td>
+              </tr>
+            `;
+          }).join('') : '<tr><td colspan="8" class="py-4 px-3 text-center text-theme-secondary">Public NSE EOD Watchlist is UNAVAILABLE for the selected filter.</td></tr>';
+        }
+      } catch (err) {
+        if (reqId !== publicEodState.requestSeq) return;
+        if (statusBadge) statusBadge.textContent = 'PUBLIC EOD UNAVAILABLE';
+        if (pageInfoEl) pageInfoEl.textContent = 'Showing 0 of 0';
+        if (prevBtn) prevBtn.disabled = true;
+        if (nextBtn) nextBtn.disabled = true;
+        if (bodyEl) bodyEl.innerHTML = '<tr><td colspan="8" class="py-4 px-3 text-center text-theme-secondary">Unable to load Public NSE EOD Research.</td></tr>';
+      }
+    }
+
+    document.getElementById('publicEodSymbolSelect')?.addEventListener('change', loadPublicNseEod);
+    document.getElementById('publicEodDateSelect')?.addEventListener('change', () => {
+      publicEodState.offset = 0;
+      loadPublicNseEod();
+    });
+    document.getElementById('publicEodSearchInput')?.addEventListener('input', () => {
+      publicEodState.offset = 0;
+      loadPublicNseEod();
+    });
+    document.getElementById('publicEodPrevBtn')?.addEventListener('click', () => {
+      publicEodState.offset = Math.max(0, publicEodState.offset - publicEodState.limit);
+      loadPublicNseEod();
+    });
+    document.getElementById('publicEodNextBtn')?.addEventListener('click', () => {
+      if (!publicEodState.hasMore) return;
+      publicEodState.offset += publicEodState.limit;
+      loadPublicNseEod();
+    });
+    document.getElementById('publicEodRefreshBtn')?.addEventListener('click', loadPublicNseEod);
+    loadPublicNseEod();
 
     // --- Multi-Timeframe Chart Study Workbench Controller ---
     let chartInstrumentsLoaded = false;

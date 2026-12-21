@@ -267,6 +267,8 @@ class TradeLensAppRuntime:
             audit_log_path=self.state_dir / "research_export_audit.jsonl",
             environ=self.environ,
         )
+        from backend.app.core.public_nse_eod import PublicNseEodService
+        self.public_nse_eod = PublicNseEodService(environ=self.environ)
         self.httpd: Optional[ThreadingTradeLensServer] = None
         self.logger = self._setup_logger()
         self.ws_logger = build_redacted_logger(
@@ -1129,6 +1131,66 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                     remote_device_id=dec.device_id,
                 )
                 self._send_json(200, setup_state, allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/public-eod/status":
+                self._send_json(200, runtime.public_nse_eod.get_status(), allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/public-eod/instruments":
+                self._send_json(200, runtime.public_nse_eod.list_instruments(), allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/public-eod/chart":
+                sym = query.get("symbol", ["Nifty 50"])[0]
+                try:
+                    lim = max(1, min(500, int(query.get("limit", ["60"])[0])))
+                except ValueError:
+                    lim = 60
+                self._send_json(
+                    200,
+                    runtime.public_nse_eod.get_daily_chart(symbol=sym, limit=lim),
+                    allowed_origin=dec.allowed_origin,
+                )
+                return
+
+            if path == "/api/public-eod/watchlist":
+                s_date = query.get("date", [None])[0]
+                search_q = query.get("search", [None])[0]
+                try:
+                    lim = max(1, min(250, int(query.get("limit", ["50"])[0])))
+                except ValueError:
+                    lim = 50
+                raw_offset = query.get("offset", [None])[0]
+                if raw_offset is None:
+                    offset_val = 0
+                else:
+                    try:
+                        offset_val = int(raw_offset)
+                    except ValueError:
+                        self._send_json(
+                            400,
+                            {"error": "Invalid 'offset' query parameter; must be a non-negative integer."},
+                            allowed_origin=dec.allowed_origin,
+                        )
+                        return
+                    if offset_val < 0:
+                        self._send_json(
+                            400,
+                            {"error": "Invalid 'offset' query parameter; must be a non-negative integer."},
+                            allowed_origin=dec.allowed_origin,
+                        )
+                        return
+                self._send_json(
+                    200,
+                    runtime.public_nse_eod.get_watchlist(
+                        session_date=s_date,
+                        limit=lim,
+                        offset=offset_val,
+                        search=search_q,
+                    ),
+                    allowed_origin=dec.allowed_origin,
+                )
                 return
 
             if path == "/api/charts/instruments":
