@@ -599,6 +599,12 @@ class TradeLensAppRuntime:
                     )
                 return False
 
+    def _clone_universe_records(self, records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        re_seal = getattr(self.provider, "_seal_returned_stock_records", None)
+        if callable(re_seal):
+            return list(re_seal(records))
+        return [dict(item) for item in records]
+
     def _fetch_live_universe_cached(self) -> List[Dict[str, Any]]:
         """Coalesce concurrent stock-universe fetches and serve bounded TTL cache."""
         wait_event: Optional[threading.Event] = None
@@ -610,7 +616,7 @@ class TradeLensAppRuntime:
                 self._universe_cache is not None
                 and (now_mono - self._universe_cache_at) < self._universe_cache_ttl_seconds
             ):
-                return [dict(item) for item in self._universe_cache]
+                return self._clone_universe_records(self._universe_cache)
             if self._universe_inflight_event is not None:
                 wait_event = self._universe_inflight_event
             else:
@@ -624,8 +630,8 @@ class TradeLensAppRuntime:
                 if not finished:
                     return []
                 if self._universe_cache is not None:
-                    return [dict(item) for item in self._universe_cache]
-                return [dict(item) for item in self._universe_inflight_result]
+                    return self._clone_universe_records(self._universe_cache)
+                return self._clone_universe_records(self._universe_inflight_result)
 
         assert leader_event is not None
         stocks: List[Dict[str, Any]] = []
@@ -652,7 +658,7 @@ class TradeLensAppRuntime:
                 if self._universe_inflight_event is leader_event:
                     self._universe_inflight_event = None
             leader_event.set()
-        return [dict(item) for item in stocks]
+        return self._clone_universe_records(stocks)
 
     def _active_stock_universe(self) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
         with self._health_lock:
@@ -864,6 +870,134 @@ class TradeLensAppRuntime:
         result["server_time"] = datetime.now(timezone.utc).isoformat()
         return redact_payload(
             result,
+            extra_secrets=self._collect_all_secrets(),
+            environ=self.environ,
+        )
+
+    def get_scanner_status_payload(self) -> Dict[str, Any]:
+        from backend.app.core.market_scanner import inspect_local_scanner_data_status
+
+        with self._health_lock:
+            snap = self.health.evaluate(power_status=self.power_monitor.get_status())
+        status = inspect_local_scanner_data_status(
+            environ=self.environ,
+            repo_root=REPO_ROOT,
+            health_snapshot=snap,
+        )
+        status["requires_broker_auth_for_eod"] = False
+        status["order_execution_enabled"] = False
+        status["active_live_feed"] = {
+            "data_status": snap.get("data_status"),
+            "engine_status": snap.get("engine_status"),
+            "broker_auth_status": (snap.get("signals") or {}).get("broker_auth_status"),
+        }
+        return redact_payload(
+            status,
+            extra_secrets=self._collect_all_secrets(),
+            environ=self.environ,
+        )
+
+    def get_scanner_opportunities_payload(
+        self,
+        *,
+        source: str = "nse_eod",
+        session_date: Optional[str] = None,
+        limit: int = 50,
+        offset: int = 0,
+        search: Optional[str] = None,
+        include_rejected: bool = False,
+        min_turnover_cr: float = 1.0,
+    ) -> Dict[str, Any]:
+        from backend.app.core.market_scanner import (
+            scan_angel_one_live_opportunities,
+            scan_public_nse_eod,
+        )
+
+        src = (source or "nse_eod").strip().lower()
+        if src == "nse_eod":
+            payload = scan_public_nse_eod(
+                environ=self.environ,
+                session_date=session_date,
+                limit=limit,
+                offset=offset,
+                search=search,
+                include_rejected=include_rejected,
+                min_turnover_cr=min_turnover_cr,
+            )
+        elif src == "angel_live":
+            with self._health_lock:
+                snap = self.health.evaluate(power_status=self.power_monitor.get_status())
+            if snap.get("data_status") != DataStatus.LIVE:
+                payload = scan_angel_one_live_opportunities(
+                    stocks=(),
+                    indices=(),
+                    health_snapshot=snap,
+                    source_provider=self.provider,
+                    limit=limit,
+                    offset=offset,
+                    search=search,
+                    include_rejected=include_rejected,
+                    min_turnover_cr=min_turnover_cr,
+                )
+            else:
+                stocks, live_snap = self._active_stock_universe()
+                indices = self._resolve_indices_for_status(live_snap)
+                payload = scan_angel_one_live_opportunities(
+                    stocks=stocks,
+                    indices=indices,
+                    health_snapshot=live_snap,
+                    source_provider=self.provider,
+                    limit=limit,
+                    offset=offset,
+                    search=search,
+                    include_rejected=include_rejected,
+                    min_turnover_cr=min_turnover_cr,
+                )
+        else:
+            raise ValueError(f"Unsupported scanner source '{source}'; expected 'nse_eod' or 'angel_live'.")
+
+        return redact_payload(
+            payload,
+            extra_secrets=self._collect_all_secrets(),
+            environ=self.environ,
+        )
+
+    def get_scanner_walkforward_payload(
+        self,
+        *,
+        holding_sessions: int = 5,
+        round_trip_cost_bps: float = 20.0,
+        min_turnover_cr: float = 1.0,
+    ) -> Dict[str, Any]:
+        from backend.app.core.market_scanner import (
+            _load_nse_eod_dataset,
+            inspect_local_scanner_data_status,
+            run_scanner_walkforward_evaluation,
+        )
+        from backend.app.runtime.research_exports import resolve_research_data_root
+
+        root = resolve_research_data_root(self.environ)
+        loaded = _load_nse_eod_dataset(root)
+        if not loaded["session_dates"] or not loaded["bars_by_isin_date"]:
+            st = inspect_local_scanner_data_status(data_root=root, environ=self.environ)
+            payload = {
+                "status": "UNAVAILABLE",
+                "reason": "NO_VERIFIED_NSE_EOD_DATASET_ON_DISK",
+                "missing_requirements": st["missing_requirements"],
+                "resolved_trades": 0,
+            }
+        else:
+            payload = run_scanner_walkforward_evaluation(
+                session_dates=loaded["session_dates"],
+                bars_by_isin_date=loaded["bars_by_isin_date"],
+                indices_by_name_date=loaded["indices_by_name_date"],
+                delivery_records=loaded["delivery_records"],
+                holding_sessions=holding_sessions,
+                round_trip_cost_bps=round_trip_cost_bps,
+                min_turnover_cr=min_turnover_cr,
+            )
+        return redact_payload(
+            payload,
             extra_secrets=self._collect_all_secrets(),
             environ=self.environ,
         )
@@ -1194,6 +1328,71 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                         limit=lim,
                         offset=offset_val,
                         search=search_q,
+                    ),
+                    allowed_origin=dec.allowed_origin,
+                )
+                return
+
+            if path == "/api/scanner/status":
+                self._send_json(
+                    200,
+                    runtime.get_scanner_status_payload(),
+                    allowed_origin=dec.allowed_origin,
+                )
+                return
+
+            if path == "/api/scanner/opportunities":
+                src = query.get("source", ["nse_eod"])[0]
+                s_date = query.get("date", [None])[0]
+                search_q = query.get("search", [None])[0]
+                include_rej = query.get("include_rejected", ["0"])[0] == "1"
+                try:
+                    lim = max(1, min(250, int(query.get("limit", ["50"])[0])))
+                    offset_val = int(query.get("offset", ["0"])[0])
+                    min_turn = float(query.get("min_turnover_cr", ["1.0"])[0])
+                    if offset_val < 0 or min_turn < 0:
+                        raise ValueError("offset and min_turnover_cr must be non-negative")
+                except ValueError:
+                    self._send_json(
+                        400,
+                        {"error": "Invalid scanner numeric query parameter (limit/offset/min_turnover_cr)."},
+                        allowed_origin=dec.allowed_origin,
+                    )
+                    return
+                try:
+                    payload = runtime.get_scanner_opportunities_payload(
+                        source=src,
+                        session_date=s_date,
+                        limit=lim,
+                        offset=offset_val,
+                        search=search_q,
+                        include_rejected=include_rej,
+                        min_turnover_cr=min_turn,
+                    )
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)}, allowed_origin=dec.allowed_origin)
+                    return
+                self._send_json(200, payload, allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/scanner/walkforward":
+                try:
+                    hold_days = max(1, min(30, int(query.get("holding_sessions", ["5"])[0])))
+                    cost_bps = max(0.0, min(500.0, float(query.get("round_trip_cost_bps", ["20.0"])[0])))
+                    min_turn = max(0.0, float(query.get("min_turnover_cr", ["1.0"])[0]))
+                except ValueError:
+                    self._send_json(
+                        400,
+                        {"error": "Invalid walk-forward query parameter."},
+                        allowed_origin=dec.allowed_origin,
+                    )
+                    return
+                self._send_json(
+                    200,
+                    runtime.get_scanner_walkforward_payload(
+                        holding_sessions=hold_days,
+                        round_trip_cost_bps=cost_bps,
+                        min_turnover_cr=min_turn,
                     ),
                     allowed_origin=dec.allowed_origin,
                 )

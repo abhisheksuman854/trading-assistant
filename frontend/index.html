@@ -1483,6 +1483,11 @@
         class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
         <i class="fa-solid fa-chart-column"></i> Chart Study
       </button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="panel-scanner" data-action="switch-tab"
+        data-tab="scanner" id="tab-scanner"
+        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
+        <i class="fa-solid fa-compass"></i> NSE Opportunity Scanner
+      </button>
       <button type="button" role="tab" aria-selected="false" aria-controls="panel-shortlist" data-action="switch-tab"
         data-tab="shortlist" id="tab-shortlist"
         class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
@@ -2783,6 +2788,126 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <!-- TAB: NSE Market-Wide Opportunity Scanner -->
+    <section id="panel-scanner" role="tabpanel" aria-labelledby="tab-scanner" class="space-y-6 hidden" hidden>
+      <div class="card-theme border rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-base font-bold text-theme-primary">NSE Market-Wide Opportunity Scanner</h2>
+              <span id="scannerProvenanceBadge" class="badge bg-slate-500/10 text-slate-400 border border-slate-500/30 font-mono">UNAVAILABLE</span>
+              <span class="badge bg-emerald-500/10 text-emerald-500 border border-emerald-500/30 text-[10px]">Research Scores Only · Order Execution Disabled</span>
+            </div>
+            <p id="scannerSubtitle" class="text-xs text-theme-secondary">
+              Evidence-backed breakouts, relative strength, volume expansion, verified delivery participation, and risk diagnostics.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <select id="scannerSourceSelect" class="px-2.5 py-1.5 rounded-lg border border-theme bg-slate-900/40 text-theme-primary font-mono">
+              <option value="nse_eod">Public NSE EOD (EXCHANGE_OBSERVED · 1D)</option>
+              <option value="angel_live">Angel One Live Feed (BROKER_QUOTE)</option>
+            </select>
+            <select id="scannerDateSelect" class="px-2.5 py-1.5 rounded-lg border border-theme bg-slate-900/40 text-theme-primary font-mono">
+              <option value="">Latest Session</option>
+            </select>
+            <input id="scannerSearchInput" type="text" placeholder="Filter symbol or ISIN..."
+              class="px-2.5 py-1.5 rounded-lg border border-theme bg-slate-900/40 text-theme-primary font-mono w-40" />
+            <label class="inline-flex items-center gap-1.5 px-2 py-1 text-theme-secondary cursor-pointer">
+              <input id="scannerIncludeRejected" type="checkbox" class="rounded border-theme" />
+              <span>Show Rejected</span>
+            </label>
+            <button id="scannerRefreshBtn" type="button"
+              class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">
+              Scan Now
+            </button>
+          </div>
+        </div>
+
+        <div id="scannerUnavailableBanner" class="hidden rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-300 space-y-1.5"></div>
+
+        <!-- Market Overview, Regime, Breadth & Freshness -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" id="scannerOverviewGrid">
+          <div class="sub-card-theme border border-theme rounded-lg p-3.5 space-y-1">
+            <div class="text-[10px] uppercase tracking-wider text-theme-secondary font-semibold">Benchmark (NIFTY 50)</div>
+            <div id="scannerBenchClose" class="text-lg font-extrabold text-theme-primary font-mono">UNAVAILABLE</div>
+            <div id="scannerBenchReturns" class="text-[11px] text-theme-secondary font-mono">1D: UNAVAILABLE · 5D: UNAVAILABLE · 20D: UNAVAILABLE</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-3.5 space-y-1">
+            <div class="text-[10px] uppercase tracking-wider text-theme-secondary font-semibold">Market Regime (Causal Pivots)</div>
+            <div id="scannerRegimeBadge" class="text-lg font-extrabold text-theme-primary font-mono">UNAVAILABLE</div>
+            <div id="scannerRegimeDetail" class="text-[11px] text-theme-secondary font-mono">Breadth Regime: UNAVAILABLE</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-3.5 space-y-1">
+            <div class="text-[10px] uppercase tracking-wider text-theme-secondary font-semibold">Market Breadth</div>
+            <div id="scannerBreadthAd" class="text-lg font-extrabold text-theme-primary font-mono">UNAVAILABLE</div>
+            <div id="scannerBreadthSma" class="text-[11px] text-theme-secondary font-mono">&gt;20 SMA: UNAVAILABLE · &gt;50 SMA: UNAVAILABLE</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-3.5 space-y-1">
+            <div class="text-[10px] uppercase tracking-wider text-theme-secondary font-semibold">Data Freshness &amp; Coverage</div>
+            <div id="scannerCoverageMain" class="text-lg font-extrabold text-theme-primary font-mono">UNAVAILABLE</div>
+            <div id="scannerCoverageSub" class="text-[11px] text-theme-secondary font-mono">Sessions: 0 · Gaps: UNKNOWN</div>
+          </div>
+        </div>
+
+        <!-- Counts Strip -->
+        <div id="scannerCountsStrip" class="flex flex-wrap gap-2 text-xs font-mono text-theme-secondary">
+          <span class="badge sub-card-theme border border-theme">Evaluated: 0</span>
+          <span class="badge sub-card-theme border border-theme">Confirmed Breakouts: 0</span>
+          <span class="badge sub-card-theme border border-theme">Early / Approaching: 0</span>
+          <span class="badge sub-card-theme border border-theme">Failed-Breakout Risk: 0</span>
+          <span class="badge sub-card-theme border border-theme">Weak / Deteriorating: 0</span>
+          <span class="badge sub-card-theme border border-theme">Rejected / Insufficient: 0</span>
+        </div>
+      </div>
+
+      <!-- Verified Sector Index Strength -->
+      <div class="card-theme border rounded-xl p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-theme-primary">Sector Index Strength (Verified NSE Sector Indices)</h3>
+          <span id="scannerSectorStatus" class="badge bg-slate-500/10 text-theme-secondary border border-theme text-[10px] font-mono">UNAVAILABLE</span>
+        </div>
+        <div id="scannerSectorBody" class="text-xs text-theme-secondary">
+          Sector index comparison unavailable until verified NSE index data is present.
+        </div>
+      </div>
+
+      <!-- Opportunity Shortlist -->
+      <div class="card-theme border rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-theme-primary">Opportunity Shortlist (Confirmed Breakouts &amp; Early Strength)</h3>
+            <p class="text-[11px] text-theme-secondary">Ranked deterministically by observable price, relative strength, volume, candle quality, and verified delivery evidence.</p>
+          </div>
+          <span id="scannerMatchedBadge" class="badge bg-emerald-500/10 text-emerald-500 border border-emerald-500/30 font-mono text-xs">0 Matches</span>
+        </div>
+        <div id="scannerOpportunitiesList" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="col-span-full text-xs text-theme-secondary py-6 text-center">No scanner results loaded yet.</div>
+        </div>
+      </div>
+
+      <!-- Weak / Deteriorating & Failure-Risk Watch -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="card-theme border rounded-xl p-5 space-y-3">
+          <h3 class="text-sm font-bold text-amber-400">Elevated Failure-Risk &amp; Failed Breakouts</h3>
+          <div id="scannerFailureRiskList" class="space-y-2 text-xs text-theme-secondary">UNAVAILABLE</div>
+        </div>
+        <div class="card-theme border rounded-xl p-5 space-y-3">
+          <h3 class="text-sm font-bold text-rose-400">Deteriorating Momentum / Weak Relative Strength</h3>
+          <div id="scannerWeakList" class="space-y-2 text-xs text-theme-secondary">UNAVAILABLE</div>
+        </div>
+      </div>
+
+      <!-- Rejected / Insufficient Evidence (shown when toggled) -->
+      <div id="scannerRejectedPanel" class="hidden card-theme border rounded-xl p-5 space-y-3">
+        <h3 class="text-sm font-bold text-theme-primary">Rejected / Insufficient-Evidence Instruments</h3>
+        <div id="scannerRejectedList" class="space-y-2 text-xs text-theme-secondary"></div>
+      </div>
+
+      <!-- Methodological Disclosures -->
+      <div id="scannerDisclosuresBox" class="sub-card-theme border border-theme rounded-xl p-4 text-[11px] text-theme-secondary space-y-1"></div>
     </section>
 
     <!-- TAB 9: Setup & Remote Access (Stage B Wizard, Command Catalog & Recovery Center) -->
@@ -5018,7 +5143,7 @@
 
     // Switch Tabs
     function switchTab(tabId) {
-      ['research', 'charts', 'shortlist', 'options', 'watchlist', 'fundamentals', 'positions', 'vetoed', 'verifier', 'ledger', 'setup'].forEach(t => {
+      ['research', 'charts', 'scanner', 'shortlist', 'options', 'watchlist', 'fundamentals', 'positions', 'vetoed', 'verifier', 'ledger', 'setup'].forEach(t => {
         const btn = document.getElementById(`tab-${t}`);
         const panel = document.getElementById(`panel-${t}`);
         if (!btn || !panel) return;
@@ -5039,6 +5164,8 @@
         loadHistoricalSessions();
       } else if (tabId === 'charts') {
         initChartStudyPanel();
+      } else if (tabId === 'scanner') {
+        loadMarketScanner();
       } else if (tabId === 'ledger') {
         loadLedger();
       } else if (tabId === 'setup') {
@@ -7598,6 +7725,328 @@
     });
     document.getElementById('publicEodRefreshBtn')?.addEventListener('click', loadPublicNseEod);
     loadPublicNseEod();
+
+    // --- NSE Market-Wide Opportunity Scanner Controller ---
+    let scannerRequestSeq = 0;
+
+    function fmtPctOrUnavail(val) {
+      const n = finiteOrNull(val);
+      if (n === null) return 'UNAVAILABLE';
+      return `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
+    }
+
+    function renderMarketScanner(data) {
+      const provBadge = document.getElementById('scannerProvenanceBadge');
+      const unavailBanner = document.getElementById('scannerUnavailableBanner');
+      const benchCloseEl = document.getElementById('scannerBenchClose');
+      const benchRetEl = document.getElementById('scannerBenchReturns');
+      const regimeBadgeEl = document.getElementById('scannerRegimeBadge');
+      const regimeDetailEl = document.getElementById('scannerRegimeDetail');
+      const breadthAdEl = document.getElementById('scannerBreadthAd');
+      const breadthSmaEl = document.getElementById('scannerBreadthSma');
+      const covMainEl = document.getElementById('scannerCoverageMain');
+      const covSubEl = document.getElementById('scannerCoverageSub');
+      const countsStripEl = document.getElementById('scannerCountsStrip');
+      const sectorStatusEl = document.getElementById('scannerSectorStatus');
+      const sectorBodyEl = document.getElementById('scannerSectorBody');
+      const matchedBadgeEl = document.getElementById('scannerMatchedBadge');
+      const oppListEl = document.getElementById('scannerOpportunitiesList');
+      const failListEl = document.getElementById('scannerFailureRiskList');
+      const weakListEl = document.getElementById('scannerWeakList');
+      const rejPanelEl = document.getElementById('scannerRejectedPanel');
+      const rejListEl = document.getElementById('scannerRejectedList');
+      const discBoxEl = document.getElementById('scannerDisclosuresBox');
+      const dateSel = document.getElementById('scannerDateSelect');
+
+      const status = (data && data.status) ? String(data.status) : 'UNAVAILABLE';
+      const obsCat = (data && data.observation_category) ? String(data.observation_category) : 'UNAVAILABLE';
+      const tf = (data && data.timeframe) ? String(data.timeframe) : '1D_EOD';
+      const fresh = (data && data.freshness_status) ? String(data.freshness_status) : 'UNAVAILABLE';
+
+      if (provBadge) {
+        provBadge.textContent = `${obsCat} · ${tf} · ${fresh}`;
+        provBadge.className = obsCat === 'EXCHANGE_OBSERVED'
+          ? 'badge bg-sky-500/10 text-sky-400 border border-sky-500/30 font-mono'
+          : (obsCat === 'BROKER_QUOTE'
+            ? 'badge bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-mono'
+            : 'badge bg-amber-500/10 text-amber-400 border border-amber-500/30 font-mono');
+      }
+
+      if (dateSel && Array.isArray(data?.available_dates) && data.available_dates.length > 0) {
+        const prev = dateSel.value;
+        const datesRev = [...data.available_dates].reverse();
+        dateSel.innerHTML = datesRev.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+        if (prev && data.available_dates.includes(prev)) dateSel.value = prev;
+        else if (data.session_date) dateSel.value = data.session_date;
+      }
+
+      if (unavailBanner) {
+        const missingReqs = Array.isArray(data?.missing_requirements) ? data.missing_requirements : [];
+        if (status === 'UNAVAILABLE' || status === 'INSUFFICIENT_HISTORY_OR_LIQUIDITY') {
+          const reason = data?.reason ? String(data.reason) : status;
+          unavailBanner.classList.remove('hidden');
+          unavailBanner.innerHTML = `
+            <div class="font-bold">Scanner Status: ${escapeHtml(status)} (${escapeHtml(reason)})</div>
+            ${missingReqs.length
+              ? `<ul class="list-disc pl-5 space-y-0.5">${missingReqs.map(m => `<li>${escapeHtml(m)}</li>`).join('')}</ul>`
+              : '<p>Verified NSE data required for the requested source/session is unavailable. Simulated or synthetic data is never substituted.</p>'
+            }
+          `;
+        } else {
+          unavailBanner.classList.add('hidden');
+          unavailBanner.innerHTML = '';
+        }
+      }
+
+      const ov = data?.market_overview || {};
+      const bm = ov.benchmark || {};
+      const bClose = finiteOrNull(bm.close);
+      if (benchCloseEl) {
+        benchCloseEl.textContent = bClose !== null ? `${bClose.toLocaleString('en-IN')} (${bm.direction || 'UNAVAILABLE'})` : 'UNAVAILABLE';
+      }
+      if (benchRetEl) {
+        benchRetEl.textContent = `1D: ${fmtPctOrUnavail(bm.return_1d_pct)} · 5D: ${fmtPctOrUnavail(bm.return_5d_pct)} · 20D: ${fmtPctOrUnavail(bm.return_20d_pct)}`;
+      }
+
+      const reg = ov.regime || {};
+      const br = data?.breadth || {};
+      if (regimeBadgeEl) regimeBadgeEl.textContent = String(reg.regime || 'UNAVAILABLE');
+      if (regimeDetailEl) regimeDetailEl.textContent = `Breadth: ${String(br.breadth_regime || 'UNAVAILABLE')}`;
+
+      if (breadthAdEl) {
+        if (br.status === 'OK') {
+          const adr = finiteOrNull(br.advance_decline_ratio);
+          breadthAdEl.textContent = `A/D ${br.advances ?? 0} / ${br.declines ?? 0}${adr !== null ? ` (${adr.toFixed(2)})` : ''}`;
+        } else {
+          breadthAdEl.textContent = 'UNAVAILABLE';
+        }
+      }
+      if (breadthSmaEl) {
+        const p20 = finiteOrNull(br.pct_above_20_sma);
+        const p50 = finiteOrNull(br.pct_above_50_sma);
+        breadthSmaEl.textContent = `>20 SMA: ${p20 !== null ? `${p20.toFixed(1)}%` : 'UNAVAILABLE'} · >50 SMA: ${p50 !== null ? `${p50.toFixed(1)}%` : 'UNAVAILABLE'}`;
+      }
+
+      const cov = ov.coverage || {};
+      if (covMainEl) covMainEl.textContent = data?.session_date ? String(data.session_date) : 'UNAVAILABLE';
+      if (covSubEl) {
+        const sCnt = finiteOrNull(cov.session_count);
+        const gaps = Array.isArray(cov.missing_calendar_sessions) ? cov.missing_calendar_sessions.length : 'UNKNOWN';
+        covSubEl.textContent = `Sessions: ${sCnt !== null ? sCnt : 0} · Gaps: ${gaps} · ${fresh}`;
+      }
+
+      const cnts = data?.summary_counts || {};
+      if (countsStripEl) {
+        countsStripEl.innerHTML = [
+          `Total: ${cnts.total_instruments ?? 0}`,
+          `Eligible: ${cnts.eligible_evaluated ?? 0}`,
+          `Confirmed Breakouts: ${cnts.confirmed_breakouts ?? 0}`,
+          `Early / Approaching: ${cnts.approaching_breakouts ?? 0}`,
+          `Failure Risk: ${cnts.failure_risk_reversals ?? 0}`,
+          `Weak / Deteriorating: ${cnts.weak_or_deteriorating ?? 0}`,
+          `Rejected: ${cnts.rejected_or_insufficient ?? 0}`,
+        ].map(lbl => `<span class="badge sub-card-theme border border-theme">${escapeHtml(lbl)}</span>`).join('');
+      }
+
+      const sec = data?.sector_strength || {};
+      if (sectorStatusEl) sectorStatusEl.textContent = String(sec.status || 'UNAVAILABLE');
+      if (sectorBodyEl) {
+        const secRows = Array.isArray(sec.sectors) ? sec.sectors : [];
+        if (!secRows.length) {
+          sectorBodyEl.innerHTML = `<span class="text-theme-secondary">UNAVAILABLE · ${escapeHtml(sec.note || 'No verified NSE sector index data found.')}</span>`;
+        } else {
+          sectorBodyEl.innerHTML = `
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="border-b border-theme text-[10px] uppercase text-theme-secondary">
+                  <tr>
+                    <th class="py-1.5 px-2">Sector Index</th>
+                    <th class="py-1.5 px-2">Close</th>
+                    <th class="py-1.5 px-2">1D Return</th>
+                    <th class="py-1.5 px-2">5D Return</th>
+                    <th class="py-1.5 px-2">RS vs NIFTY (5D)</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-theme font-mono">
+                  ${secRows.slice(0, 12).map(r => `
+                    <tr>
+                      <td class="py-1.5 px-2 font-sans font-semibold text-theme-primary">${escapeHtml(r.index_name)}</td>
+                      <td class="py-1.5 px-2">${finiteOrNull(r.close) !== null ? escapeHtml(Number(r.close).toLocaleString('en-IN')) : 'UNAVAILABLE'}</td>
+                      <td class="py-1.5 px-2">${escapeHtml(fmtPctOrUnavail(r.return_1d_pct))}</td>
+                      <td class="py-1.5 px-2">${escapeHtml(fmtPctOrUnavail(r.return_5d_pct))}</td>
+                      <td class="py-1.5 px-2">${escapeHtml(fmtPctOrUnavail(r.rs_vs_nifty_5d_pct))}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          `;
+        }
+      }
+
+      const cands = Array.isArray(data?.candidates) ? data.candidates : [];
+      if (matchedBadgeEl) matchedBadgeEl.textContent = `${cnts.matched_opportunities ?? cands.length} Opportunities`;
+      if (oppListEl) {
+        if (!cands.length) {
+          oppListEl.innerHTML = '<div class="col-span-full text-xs text-theme-secondary py-6 text-center">No qualified NSE scanner opportunities for the current dataset and filter.</div>';
+        } else {
+          oppListEl.innerHTML = cands.map(c => {
+            const rs = c.relative_strength || {};
+            const vc = c.volume_confirmation || {};
+            const cq = c.candle_quality || {};
+            const dv = c.delivery_participation || {};
+            const fo = c.futures_oi || {};
+            const px = finiteOrNull(c.last_price);
+            const vr = finiteOrNull(vc.volume_ratio_20d);
+            const clv = finiteOrNull(cq.close_location_value);
+            const dp = finiteOrNull(dv.delivery_pct);
+            const score = finiteOrNull(c.overall_research_score);
+            const dist = finiteOrNull(c.distance_from_20d_high_pct);
+            const reasons = Array.isArray(c.qualification_reasons) ? c.qualification_reasons : [];
+            const rFlags = Array.isArray(c.risk_flags) ? c.risk_flags : [];
+            const mFlags = Array.isArray(c.missing_data_flags) ? c.missing_data_flags : [];
+
+            const catTone = c.category === 'CONFIRMED_BREAKOUT'
+              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+              : (c.category === 'EARLY_STRENGTH'
+                ? 'bg-sky-500/15 text-sky-400 border-sky-500/30'
+                : 'bg-amber-500/15 text-amber-400 border-amber-500/30');
+
+            return `
+              <div class="sub-card-theme border border-theme rounded-xl p-4 space-y-3">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <span class="text-base font-extrabold text-theme-primary">${escapeHtml(c.symbol)}</span>
+                      <span class="text-[10px] font-mono text-theme-secondary">${escapeHtml(c.isin || 'NO_ISIN')}</span>
+                      <span class="badge border text-[10px] ${catTone}">${escapeHtml(c.breakout_status)}</span>
+                    </div>
+                    <div class="text-[11px] font-mono text-theme-secondary mt-0.5">
+                      ${escapeHtml(c.observation_date)} · ${escapeHtml(c.observation_category)} · ${escapeHtml(c.timeframe)} · Complete: ${finiteOrNull(c.evidence_completeness_pct) ?? 0}%
+                    </div>
+                  </div>
+                  <div class="text-right">
+                    <div class="text-xs text-theme-secondary">Research Score</div>
+                    <div class="text-lg font-extrabold text-emerald-400 font-mono">${score !== null ? score.toFixed(1) : 'UNAVAILABLE'}</div>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+                  <div class="p-2 rounded bg-slate-900/30 border border-theme">
+                    <div class="text-[10px] text-theme-secondary">${escapeHtml(c.last_price_label || 'Close')}</div>
+                    <div class="font-bold text-theme-primary">${px !== null ? `₹${px.toLocaleString('en-IN')}` : 'UNAVAILABLE'}</div>
+                    <div class="text-[10px] text-theme-secondary">${escapeHtml(fmtPctOrUnavail(c.daily_change_pct))}</div>
+                  </div>
+                  <div class="p-2 rounded bg-slate-900/30 border border-theme">
+                    <div class="text-[10px] text-theme-secondary">RS vs NIFTY</div>
+                    <div class="font-bold text-theme-primary">${escapeHtml(fmtPctOrUnavail(rs.vs_nifty_20d_pct))}</div>
+                    <div class="text-[10px] text-theme-secondary">5D: ${escapeHtml(fmtPctOrUnavail(rs.vs_nifty_5d_pct))}</div>
+                  </div>
+                  <div class="p-2 rounded bg-slate-900/30 border border-theme">
+                    <div class="text-[10px] text-theme-secondary">Vol &amp; Candle</div>
+                    <div class="font-bold text-theme-primary">${vr !== null ? `${vr.toFixed(2)}x Vol` : 'Vol UNAVAIL'}</div>
+                    <div class="text-[10px] text-theme-secondary">CLV: ${clv !== null ? clv.toFixed(2) : 'UNAVAILABLE'} · Dist: ${dist !== null ? `${dist >= 0 ? '+' : ''}${dist.toFixed(2)}%` : 'UNAVAIL'}</div>
+                  </div>
+                  <div class="p-2 rounded bg-slate-900/30 border border-theme">
+                    <div class="text-[10px] text-theme-secondary">Participation</div>
+                    <div class="font-bold text-theme-primary">${dp !== null ? `Deliv ${dp.toFixed(1)}%` : 'Deliv UNAVAIL'}</div>
+                    <div class="text-[10px] text-theme-secondary">FO OI: ${fo.status === 'AVAILABLE' ? escapeHtml(String(fo.price_oi_quadrant || fo.current_oi)) : 'UNAVAILABLE'}</div>
+                  </div>
+                </div>
+
+                ${reasons.length ? `
+                  <div class="text-xs space-y-1">
+                    <div class="text-[10px] uppercase tracking-wider font-bold text-emerald-400">Evidence &amp; Qualification</div>
+                    <ul class="list-disc pl-4 space-y-0.5 text-theme-primary">
+                      ${reasons.map(r => `<li>${escapeHtml(r)}</li>`).join('')}
+                    </ul>
+                  </div>
+                ` : ''}
+
+                ${(rFlags.length || mFlags.length) ? `
+                  <div class="flex flex-wrap gap-1.5 text-[10px] font-mono">
+                    ${rFlags.map(f => `<span class="badge bg-rose-500/15 text-rose-400 border border-rose-500/30">RISK: ${escapeHtml(f)}</span>`).join('')}
+                    ${mFlags.map(f => `<span class="badge bg-slate-500/15 text-theme-secondary border border-theme">MISSING: ${escapeHtml(f)}</span>`).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      if (failListEl) {
+        const fCands = Array.isArray(data?.failure_risk_candidates) ? data.failure_risk_candidates : [];
+        failListEl.innerHTML = fCands.length
+          ? fCands.map(c => `<div class="p-2.5 rounded border border-amber-500/30 bg-amber-500/5"><b class="text-theme-primary">${escapeHtml(c.symbol)}</b> · ${escapeHtml(c.breakout_status)} · Flags: <span class="font-mono">${escapeHtml((c.risk_flags || []).join(', '))}</span></div>`).join('')
+          : '<span class="text-theme-secondary">None flagged for the current session/dataset.</span>';
+      }
+
+      if (weakListEl) {
+        const wCands = Array.isArray(data?.weak_or_deteriorating_candidates) ? data.weak_or_deteriorating_candidates : [];
+        weakListEl.innerHTML = wCands.length
+          ? wCands.map(c => `<div class="p-2.5 rounded border border-rose-500/30 bg-rose-500/5"><b class="text-theme-primary">${escapeHtml(c.symbol)}</b> · RS 20D: ${escapeHtml(fmtPctOrUnavail(c.relative_strength?.vs_nifty_20d_pct))} · Flags: <span class="font-mono">${escapeHtml((c.risk_flags || []).join(', ') || 'WEAK_MOMENTUM')}</span></div>`).join('')
+          : '<span class="text-theme-secondary">None flagged for the current session/dataset.</span>';
+      }
+
+      if (rejPanelEl && rejListEl) {
+        const rCands = Array.isArray(data?.rejected_candidates) ? data.rejected_candidates : [];
+        if (rCands.length) {
+          rejPanelEl.classList.remove('hidden');
+          rejListEl.innerHTML = rCands.slice(0, 30).map(c => `<div class="p-2 rounded border border-theme font-mono"><b>${escapeHtml(c.symbol)}</b> (${escapeHtml(c.isin)}): ${escapeHtml((c.rejection_reasons || c.risk_flags || []).join(' | '))}</div>`).join('');
+        } else {
+          rejPanelEl.classList.add('hidden');
+          rejListEl.innerHTML = '';
+        }
+      }
+
+      if (discBoxEl) {
+        const discs = Array.isArray(data?.disclosures) ? data.disclosures : [];
+        discBoxEl.innerHTML = discs.map(d => `<div>• ${escapeHtml(d)}</div>`).join('');
+      }
+    }
+
+    async function loadMarketScanner() {
+      const reqId = ++scannerRequestSeq;
+      const src = document.getElementById('scannerSourceSelect')?.value || 'nse_eod';
+      const sdt = document.getElementById('scannerDateSelect')?.value || '';
+      const q = document.getElementById('scannerSearchInput')?.value || '';
+      const incRej = document.getElementById('scannerIncludeRejected')?.checked ? '1' : '0';
+
+      const params = new URLSearchParams({
+        source: src,
+        limit: '50',
+        offset: '0',
+        include_rejected: incRej,
+      });
+      if (sdt) params.set('date', sdt);
+      if (q) params.set('search', q);
+
+      try {
+        const res = await apiFetch(`/api/scanner/opportunities?${params.toString()}`);
+        if (reqId !== scannerRequestSeq) return;
+        const data = await res.json();
+        renderMarketScanner(data);
+      } catch (err) {
+        if (reqId !== scannerRequestSeq) return;
+        renderMarketScanner({
+          status: 'UNAVAILABLE',
+          reason: 'SCANNER_API_REQUEST_FAILED',
+          observation_category: 'UNAVAILABLE',
+          missing_requirements: ['Unable to query /api/scanner/opportunities endpoint on local backend.'],
+        });
+      }
+    }
+
+    document.getElementById('scannerSourceSelect')?.addEventListener('change', () => {
+      const ds = document.getElementById('scannerDateSelect');
+      if (ds) ds.innerHTML = '<option value="">Latest Session</option>';
+      loadMarketScanner();
+    });
+    document.getElementById('scannerDateSelect')?.addEventListener('change', loadMarketScanner);
+    document.getElementById('scannerSearchInput')?.addEventListener('input', loadMarketScanner);
+    document.getElementById('scannerIncludeRejected')?.addEventListener('change', loadMarketScanner);
+    document.getElementById('scannerRefreshBtn')?.addEventListener('click', loadMarketScanner);
 
     // --- Multi-Timeframe Chart Study Workbench Controller ---
     let chartInstrumentsLoaded = false;
