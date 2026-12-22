@@ -5,7 +5,64 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TradeLens AI - Indian Stock Decision Support & Trade Shortlist Assistant</title>
+  <script nonce="__CSP_NONCE__">
+    (function () {
+      try {
+        var t = localStorage.getItem('tradelens_theme') || 'dark';
+        var el = document.documentElement;
+        if (t === 'light') { el.classList.remove('dark'); el.classList.add('light'); }
+        else { el.classList.remove('light'); el.classList.add('dark'); }
+      } catch (e) {}
+    })();
+  </script>
   <style>
+    :root,
+    html.dark {
+      --bg-canvas: #090D16;
+      --bg-surface: #111827;
+      --bg-surface-subtle: #0F172A;
+      --bg-surface-hover: #1E293B;
+      --border-subtle: #1F2937;
+      --border-strong: #334155;
+      --text-primary: #F8FAFC;
+      --text-secondary: #94A3B8;
+      --text-muted: #64748B;
+      --accent-brand: #10B981;
+      --accent-brand-bg: rgba(16, 185, 129, 0.14);
+      --accent-info: #38BDF8;
+      --accent-info-bg: rgba(56, 189, 248, 0.14);
+      --status-positive: #34D399;
+      --status-positive-bg: rgba(16, 185, 129, 0.14);
+      --status-warning: #FBBF24;
+      --status-warning-bg: rgba(245, 158, 11, 0.14);
+      --status-danger: #FB7185;
+      --status-danger-bg: rgba(244, 63, 94, 0.14);
+      --shadow-card: 0 1px 2px 0 rgba(0, 0, 0, 0.25);
+    }
+
+    html.light {
+      --bg-canvas: #F8FAFC;
+      --bg-surface: #FFFFFF;
+      --bg-surface-subtle: #F1F5F9;
+      --bg-surface-hover: #E2E8F0;
+      --border-subtle: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --text-primary: #0F172A;
+      --text-secondary: #475569;
+      --text-muted: #64748B;
+      --accent-brand: #059669;
+      --accent-brand-bg: rgba(5, 150, 105, 0.12);
+      --accent-info: #0284C7;
+      --accent-info-bg: rgba(2, 132, 199, 0.12);
+      --status-positive: #059669;
+      --status-positive-bg: rgba(5, 150, 105, 0.12);
+      --status-warning: #D97706;
+      --status-warning-bg: rgba(217, 119, 6, 0.12);
+      --status-danger: #E11D48;
+      --status-danger-bg: rgba(225, 29, 72, 0.12);
+      --shadow-card: 0 1px 3px 0 rgba(15, 23, 42, 0.06), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
+    }
+
     *,
     *::before,
     *::after {
@@ -14,8 +71,26 @@
 
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
       line-height: 1.5;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      overflow-x: hidden;
+    }
+
+    .tabular-nums,
+    .font-mono,
+    table td,
+    table th,
+    #shortlistCount,
+    #vetoCount,
+    #alertCount,
+    #universeCountValue,
+    #ledgerInitialCapital,
+    #ledgerCurrentBalance,
+    #ledgerTodayPnL,
+    #ledgerBuffer {
+      font-variant-numeric: tabular-nums;
     }
 
     .hidden {
@@ -1031,10 +1106,10 @@
       content: "⏳";
     }
 
-    /* Dark Theme Styles */
+    /* Dark & Light Theme Surface Consumption via Semantic CSS Tokens */
     html.dark body {
-      background-color: #0b0f19;
-      color: #f3f4f6;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
       color-scheme: dark;
     }
 
@@ -1051,91 +1126,102 @@
 
     html.dark select,
     html.dark input {
-      background-color: #0f172a;
-      color: #f9fafb;
-      border-color: rgba(55, 65, 81, 0.6);
+      background-color: var(--bg-surface-subtle);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+      border-radius: 8px;
       color-scheme: dark;
     }
 
     html.dark select option {
-      background-color: #0f172a;
-      color: #f9fafb;
+      background-color: var(--bg-surface-subtle);
+      color: var(--text-primary);
     }
 
     html.dark .card-theme {
-      background: rgba(17, 24, 39, 0.85);
-      border-color: rgba(55, 65, 81, 0.6);
+      background: var(--bg-surface);
+      border-color: var(--border-subtle);
+      border-radius: 12px;
+      box-shadow: var(--shadow-card);
     }
 
     html.dark .header-theme {
-      background: rgba(11, 15, 25, 0.95);
-      border-color: #1f2937;
+      background: var(--bg-surface);
+      border-color: var(--border-subtle);
     }
 
     html.dark .sub-card-theme {
-      background: rgba(15, 23, 42, 0.6);
-      border-color: rgba(55, 65, 81, 0.4);
+      background: var(--bg-surface-subtle);
+      border-color: var(--border-subtle);
+      border-radius: 8px;
     }
 
     html.dark .text-theme-primary {
-      color: #f9fafb;
+      color: var(--text-primary);
     }
 
     html.dark .text-theme-secondary {
-      color: #9ca3af;
+      color: var(--text-secondary);
     }
 
     html.dark .border-theme {
-      border-color: #1f2937;
+      border-color: var(--border-subtle);
     }
 
     /* Light Theme Styles */
     html.light body {
-      background-color: #f8fafc;
-      color: #0f172a;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
       color-scheme: light;
     }
 
     html.light select,
     html.light input {
-      background-color: #ffffff;
-      color: #0f172a;
-      border-color: #cbd5e1;
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+      border-radius: 8px;
       color-scheme: light;
     }
 
     html.light select option {
-      background-color: #ffffff;
-      color: #0f172a;
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
     }
 
     html.light .card-theme {
-      background: #ffffff;
-      border-color: #e2e8f0;
-      box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
+      background: var(--bg-surface);
+      border-color: var(--border-subtle);
+      border-radius: 12px;
+      box-shadow: var(--shadow-card);
     }
 
     html.light .header-theme {
-      background: #ffffff;
-      border-color: #e2e8f0;
-      box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
+      background: var(--bg-surface);
+      border-color: var(--border-subtle);
+      box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.03);
     }
 
     html.light .sub-card-theme {
-      background: #f1f5f9;
-      border-color: #cbd5e1;
+      background: var(--bg-surface-subtle);
+      border-color: var(--border-strong);
+      border-radius: 8px;
     }
 
     html.light .text-theme-primary {
-      color: #0f172a;
+      color: var(--text-primary);
     }
 
     html.light .text-theme-secondary {
-      color: #64748b;
+      color: var(--text-secondary);
     }
 
     html.light .border-theme {
-      border-color: #e2e8f0;
+      border-color: var(--border-subtle);
+    }
+
+    button {
+      border-radius: 8px;
     }
 
     .badge {
@@ -1148,9 +1234,34 @@
       gap: 0.35rem;
     }
 
+    .badge-positive {
+      background: var(--status-positive-bg);
+      color: var(--status-positive);
+      border: 1px solid var(--status-positive);
+    }
+
+    .badge-warning {
+      background: var(--status-warning-bg);
+      color: var(--status-warning);
+      border: 1px solid var(--status-warning);
+    }
+
+    .badge-danger {
+      background: var(--status-danger-bg);
+      color: var(--status-danger);
+      border: 1px solid var(--status-danger);
+    }
+
+    .badge-info {
+      background: var(--accent-info-bg);
+      color: var(--accent-info);
+      border: 1px solid var(--accent-info);
+    }
+
     .tab-active {
-      border-bottom: 2px solid #10b981;
-      color: #10b981 !important;
+      background: var(--accent-brand-bg);
+      color: var(--accent-brand) !important;
+      border-color: var(--accent-brand) !important;
       font-weight: 700;
     }
 
@@ -1159,8 +1270,173 @@
     input:focus-visible,
     select:focus-visible,
     summary:focus-visible {
-      outline: 2px solid #10b981;
+      outline: 2px solid var(--accent-brand);
       outline-offset: 2px;
+    }
+
+    /* Modern Workspace Shell + Collapsible Sidebar + Responsive Drawer */
+    .app-shell {
+      display: flex;
+      align-items: flex-start;
+      gap: 1.25rem;
+      position: relative;
+      min-width: 0;
+    }
+
+    .app-sidebar {
+      width: 228px;
+      flex: 0 0 228px;
+      padding: 0.75rem;
+      border-radius: 12px;
+      position: sticky;
+      top: 4.5rem;
+      max-height: calc(100vh - 5.5rem);
+      overflow-y: auto;
+      transition: width 0.18s ease, flex-basis 0.18s ease;
+      z-index: 40;
+    }
+
+    .app-sidebar.is-collapsed {
+      width: 68px;
+      flex: 0 0 68px;
+      padding: 0.6rem 0.4rem;
+    }
+
+    .app-sidebar.is-collapsed .sidebar-label,
+    .app-sidebar.is-collapsed .ws-group-title,
+    .app-sidebar.is-collapsed .sidebar-brand-title {
+      display: none;
+    }
+
+    .app-sidebar.is-collapsed .nav-item {
+      justify-content: center;
+      padding-left: 0.5rem;
+      padding-right: 0.5rem;
+    }
+
+    .ws-group + .ws-group {
+      margin-top: 0.85rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .ws-group-title {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 0 0.5rem 0.35rem;
+    }
+
+    .nav-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.5rem 0.65rem;
+      min-height: 36px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      font-weight: 500;
+      text-align: left;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-item:hover {
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
+    }
+
+    .app-content {
+      flex: 1 1 0%;
+      min-width: 0;
+    }
+
+    .mobile-nav-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.65);
+      z-index: 45;
+    }
+
+    .mobile-only-toggle {
+      display: inline-flex;
+      min-height: 44px;
+      min-width: 44px;
+    }
+
+    .desktop-only-toggle {
+      display: none;
+    }
+
+    @media (max-width: 1023px) {
+      .app-sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: 268px;
+        max-height: 100vh;
+        border-radius: 0 12px 12px 0;
+        transform: translateX(-105%);
+        transition: transform 0.2s ease;
+        z-index: 60;
+      }
+
+      .app-sidebar.is-mobile-open {
+        transform: translateX(0);
+      }
+
+      .nav-item {
+        min-height: 44px;
+        font-size: 0.85rem;
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .mobile-only-toggle,
+      .mobile-nav-backdrop,
+      #mobileNavCloseBtn {
+        display: none !important;
+      }
+
+      .desktop-only-toggle {
+        display: inline-flex;
+      }
+    }
+
+    .scanner-filter-input {
+      width: 16rem;
+      max-width: 100%;
+    }
+
+    @media (max-width: 639px) {
+      .scanner-filter-input {
+        width: 100%;
+      }
+    }
+
+    .admin-status-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 0.75rem;
+    }
+
+    .admin-status-grid > div {
+      min-width: 0;
+    }
+
+    #adminEodStatusBadge,
+    #adminAnalysisStatusBadge,
+    #adminEodThroughDate {
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      line-height: 1.35;
+      font-size: 11px;
     }
 
     .copy-wrap {
@@ -1279,6 +1555,12 @@
   <header class="header-theme border-b border-theme sticky top-0 z-50 backdrop-blur transition-colors">
     <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-4">
       <div class="flex items-center gap-3">
+        <button type="button" id="mobileNavBtn" data-action="toggle-mobile-nav" aria-expanded="false"
+          aria-controls="workspaceSidebar" aria-label="Open Workspace Menu"
+          class="mobile-only-toggle sub-card-theme border border-theme text-theme-primary text-xs font-semibold px-3 py-2 items-center justify-center gap-1.5 transition">
+          <span aria-hidden="true">☰</span>
+          <span>Menu</span>
+        </button>
         <div
           class="h-10 w-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-dark-900 font-black text-xl shadow-lg shadow-emerald-500/20 text-slate-900">
           TL
@@ -1419,15 +1701,13 @@
       </div>
     </div>
 
-    <!-- Top Metric Overview Cards -->
+    <!-- Top Metric Overview Cards (no hardcoded fake counts before verified API response) -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
       <div class="card-theme border rounded-xl p-4 flex items-center justify-between transition-colors">
         <div>
           <div class="text-xs text-theme-secondary font-medium">Universe Monitored</div>
-          <div class="text-2xl font-bold text-theme-primary mt-1">1,500+ <span
-              class="text-xs text-theme-secondary font-normal">/ 180 F&O</span></div>
-          <div class="text-xs text-emerald-600 dark:text-emerald-400 mt-1"><i class="fa-solid fa-check"></i> NSE Cash &
-            Derivatives</div>
+          <div class="text-2xl font-bold text-theme-primary mt-1" id="universeCountValue">--</div>
+          <div class="text-xs text-theme-secondary mt-1" id="universeCountMeta">Awaiting verified feed...</div>
         </div>
         <div class="h-10 w-10 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center text-lg">
           <i class="fa-solid fa-database"></i>
@@ -1437,8 +1717,8 @@
       <div class="card-theme border rounded-xl p-4 flex items-center justify-between transition-colors">
         <div>
           <div class="text-xs text-theme-secondary font-medium">Shortlisted Setups</div>
-          <div class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1" id="shortlistCount">3 Setups</div>
-          <div class="text-xs text-theme-secondary mt-1">Target-First Win Expectancy &gt; 60%</div>
+          <div class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1" id="shortlistCount">--</div>
+          <div class="text-xs text-theme-secondary mt-1">Evidence-backed scan · Research only</div>
         </div>
         <div
           class="h-10 w-10 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-lg">
@@ -1449,8 +1729,8 @@
       <div class="card-theme border rounded-xl p-4 flex items-center justify-between transition-colors">
         <div>
           <div class="text-xs text-theme-secondary font-medium">Vetoed Setups ('Why NOT to Trade')</div>
-          <div class="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1" id="vetoCount">3 Blocked</div>
-          <div class="text-xs text-theme-secondary mt-1">Protected Capital from Traps</div>
+          <div class="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1" id="vetoCount">--</div>
+          <div class="text-xs text-theme-secondary mt-1" id="vetoCountMeta">Awaiting scan...</div>
         </div>
         <div class="h-10 w-10 rounded-lg bg-rose-500/10 text-rose-500 flex items-center justify-center text-lg">
           <i class="fa-solid fa-shield-halved"></i>
@@ -1460,9 +1740,8 @@
       <div class="card-theme border rounded-xl p-4 flex items-center justify-between transition-colors">
         <div>
           <div class="text-xs text-theme-secondary font-medium">Active Position Alerts</div>
-          <div class="text-2xl font-bold text-amber-500 mt-1" id="alertCount">2 Directives</div>
-          <div class="text-xs text-emerald-600 dark:text-emerald-400 mt-1"><i class="fa-solid fa-arrow-trend-up"></i> 1
-            Target Hit · 1 Risk Alert</div>
+          <div class="text-2xl font-bold text-amber-500 mt-1" id="alertCount">--</div>
+          <div class="text-xs text-theme-secondary mt-1">Awaiting portfolio...</div>
         </div>
         <div class="h-10 w-10 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center text-lg">
           <i class="fa-solid fa-bell"></i>
@@ -1470,70 +1749,138 @@
       </div>
     </div>
 
-    <!-- Navigation Tabs -->
-    <div role="tablist" aria-label="Dashboard Sections"
-      class="border-b border-theme mb-6 flex gap-6 text-sm font-medium overflow-x-auto scrollbar-none transition-colors">
-      <button type="button" role="tab" aria-selected="true" aria-controls="panel-research" data-action="switch-tab"
-        data-tab="research" id="tab-research"
-        class="pb-3 text-emerald-600 dark:text-emerald-400 tab-active flex items-center gap-2 shrink-0">
-        <i class="fa-solid fa-chart-line"></i> NIFTY Historical Research
-      </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-charts" data-action="switch-tab"
-        data-tab="charts" id="tab-charts"
-        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
-        <i class="fa-solid fa-chart-column"></i> Chart Study
-      </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-scanner" data-action="switch-tab"
-        data-tab="scanner" id="tab-scanner"
-        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
-        <i class="fa-solid fa-compass"></i> NSE Opportunity Scanner
-      </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-shortlist" data-action="switch-tab"
-        data-tab="shortlist" id="tab-shortlist"
-        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
-        <i class="fa-solid fa-fire"></i> Top Shortlisted Trades
-      </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-options" data-action="switch-tab"
-        data-tab="options" id="tab-options"
-        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
-        <i class="fa-solid fa-bolt"></i> F&O Option Strike Selector
-      </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-watchlist" data-action="switch-tab"
-        data-tab="watchlist" id="tab-watchlist"
-        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
-        <i class="fa-solid fa-list-check"></i> Watchlist Quick Scanner
-      </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-fundamentals" data-action="switch-tab"
-        data-tab="fundamentals" id="tab-fundamentals"
-        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
-        <i class="fa-solid fa-chart-pie"></i> Fundamental Health & DCF
-      </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-positions" data-action="switch-tab"
-        data-tab="positions" id="tab-positions"
-        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
-        <i class="fa-solid fa-briefcase"></i> Position Exit & Trailing Monitor
-      </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-vetoed" data-action="switch-tab"
-        data-tab="vetoed" id="tab-vetoed"
-        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
-        <i class="fa-solid fa-ban"></i> 'Why NOT to Trade' Gatekeeper
-      </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-verifier" data-action="switch-tab"
-        data-tab="verifier" id="tab-verifier"
-        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
-        <i class="fa-solid fa-shield-virus"></i> Tip Sanity Verifier
-      </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-ledger" data-action="switch-tab"
-        data-tab="ledger" id="tab-ledger"
-        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
-        <i class="fa-solid fa-wallet"></i> Capital & P&L Ledger
-      </button>
-      <button type="button" role="tab" aria-selected="false" aria-controls="panel-setup" data-action="switch-tab"
-        data-tab="setup" id="tab-setup"
-        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
-        <i class="fa-solid fa-gear"></i> Setup & Remote Access
-      </button>
-    </div>
+    <!-- Modern Workspace Navigation Shell -->
+    <div id="mobileNavBackdrop" class="mobile-nav-backdrop hidden" data-action="close-mobile-nav"></div>
+    <div id="appShell" class="app-shell">
+      <aside id="workspaceSidebar" class="app-sidebar card-theme border" aria-label="Workspace Navigation">
+        <div class="flex items-center justify-between gap-2 pb-3 mb-2 border-b border-theme">
+          <span class="sidebar-brand-title text-xs font-bold uppercase tracking-wider text-theme-secondary px-1">Workspaces</span>
+          <button type="button" id="sidebarToggleBtn" data-action="toggle-sidebar" aria-expanded="true"
+            title="Collapse or expand navigation rail"
+            class="desktop-only-toggle sub-card-theme border border-theme text-theme-secondary hover:text-theme-primary px-2 py-1 text-xs font-mono">
+            ⇆
+          </button>
+          <button type="button" id="mobileNavCloseBtn" data-action="close-mobile-nav" aria-label="Close Workspace Menu"
+            class="mobile-only-toggle sub-card-theme border border-theme text-theme-primary px-2.5 py-1 text-xs font-semibold items-center justify-center">
+            ✕
+          </button>
+        </div>
+
+        <nav role="tablist" aria-label="Dashboard Sections">
+          <div class="ws-group" data-ws-group="overview">
+            <div class="ws-group-title">1. Market Overview</div>
+            <button type="button" id="ws-overview-btn" data-action="switch-tab" data-tab="scanner"
+              data-workspace="overview" title="Market Overview & Regime"
+              class="nav-item">
+              <i class="fa-solid fa-chart-line shrink-0"></i>
+              <span class="sidebar-label">Market Pulse &amp; Breadth</span>
+            </button>
+          </div>
+
+          <div class="ws-group" data-ws-group="opportunities">
+            <div class="ws-group-title">2. Opportunities</div>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-scanner" data-action="switch-tab"
+              data-tab="scanner" id="tab-scanner" data-workspace="opportunities" title="NSE Opportunity Scanner"
+              class="nav-item">
+              <i class="fa-solid fa-compass shrink-0"></i>
+              <span class="sidebar-label">NSE Opportunity Scanner</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-shortlist" data-action="switch-tab"
+              data-tab="shortlist" id="tab-shortlist" data-workspace="opportunities" title="Top Shortlisted Trades"
+              class="nav-item">
+              <i class="fa-solid fa-fire shrink-0"></i>
+              <span class="sidebar-label">Top Shortlisted Trades</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-vetoed" data-action="switch-tab"
+              data-tab="vetoed" id="tab-vetoed" data-workspace="opportunities" title="Vetoed Gatekeeper"
+              class="nav-item">
+              <i class="fa-solid fa-ban shrink-0"></i>
+              <span class="sidebar-label">Vetoed Gatekeeper</span>
+            </button>
+          </div>
+
+          <div class="ws-group" data-ws-group="screener">
+            <div class="ws-group-title">3. Screener &amp; Watchlist</div>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-watchlist" data-action="switch-tab"
+              data-tab="watchlist" id="tab-watchlist" data-workspace="screener" title="Public EOD & Live Watchlist"
+              class="nav-item">
+              <i class="fa-solid fa-list-check shrink-0"></i>
+              <span class="sidebar-label">Watchlist Quick Scanner</span>
+            </button>
+          </div>
+
+          <div class="ws-group" data-ws-group="analysis">
+            <div class="ws-group-title">4. Stock Analysis &amp; Charts</div>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-charts" data-action="switch-tab"
+              data-tab="charts" id="tab-charts" data-workspace="analysis" title="Multi-Timeframe Chart Study"
+              class="nav-item">
+              <i class="fa-solid fa-chart-line shrink-0"></i>
+              <span class="sidebar-label">Chart Study</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-options" data-action="switch-tab"
+              data-tab="options" id="tab-options" data-workspace="analysis" title="F&O Option Strike Selector"
+              class="nav-item">
+              <i class="fa-solid fa-bolt shrink-0"></i>
+              <span class="sidebar-label">F&amp;O Option Strike Selector</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-verifier" data-action="switch-tab"
+              data-tab="verifier" id="tab-verifier" data-workspace="analysis" title="Tip Sanity Verifier"
+              class="nav-item">
+              <i class="fa-solid fa-shield-virus shrink-0"></i>
+              <span class="sidebar-label">Tip Sanity Verifier</span>
+            </button>
+          </div>
+
+          <div class="ws-group" data-ws-group="research">
+            <div class="ws-group-title">5. Research &amp; Portfolio</div>
+            <button type="button" role="tab" aria-selected="true" aria-controls="panel-research" data-action="switch-tab"
+              data-tab="research" id="tab-research" data-workspace="research" title="NIFTY Historical Research"
+              class="nav-item tab-active">
+              <i class="fa-solid fa-chart-line shrink-0"></i>
+              <span class="sidebar-label">NIFTY Historical Research</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-fundamentals" data-action="switch-tab"
+              data-tab="fundamentals" id="tab-fundamentals" data-workspace="research" title="Fundamental Health & DCF"
+              class="nav-item">
+              <i class="fa-solid fa-chart-pie shrink-0"></i>
+              <span class="sidebar-label">Fundamental Health &amp; DCF</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-positions" data-action="switch-tab"
+              data-tab="positions" id="tab-positions" data-workspace="research" title="Position Exit & Trailing Monitor"
+              class="nav-item">
+              <i class="fa-solid fa-briefcase shrink-0"></i>
+              <span class="sidebar-label">Position Exit Monitor</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-ledger" data-action="switch-tab"
+              data-tab="ledger" id="tab-ledger" data-workspace="research" title="Capital & P&L Ledger"
+              class="nav-item">
+              <i class="fa-solid fa-wallet shrink-0"></i>
+              <span class="sidebar-label">Capital &amp; P&amp;L Ledger</span>
+            </button>
+          </div>
+
+          <div class="ws-group" data-ws-group="health">
+            <div class="ws-group-title">6. System Health</div>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-setup" data-action="switch-tab"
+              data-tab="setup" id="tab-setup" data-workspace="health" title="Setup & Remote Access"
+              class="nav-item">
+              <i class="fa-solid fa-gear shrink-0"></i>
+              <span class="sidebar-label">Setup &amp; Remote Access</span>
+            </button>
+          </div>
+        </nav>
+      </aside>
+
+      <div class="app-content space-y-5">
+        <!-- Active Workspace Context Strip -->
+        <div id="workspaceHeaderStrip" class="sub-card-theme border border-theme rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="text-theme-secondary font-semibold" id="activeWorkspaceLabel">Research &amp; Portfolio</span>
+            <span class="text-theme-secondary">/</span>
+            <span class="font-bold text-theme-primary" id="activeFeatureLabel">NIFTY Historical Research</span>
+          </div>
+          <span class="text-[11px] font-mono text-theme-secondary">Order Execution: DISABLED</span>
+        </div>
 
     <!-- TAB 0: NIFTY Historical Research Workbench -->
     <section id="panel-research" class="space-y-6">
@@ -1590,8 +1937,8 @@
 
         <div id="adminResearchExportsBody" class="space-y-4">
 
-        <!-- Status Indicators (Single clean 5-column responsive row) -->
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.75rem;" class="text-xs">
+        <!-- Status Indicators (Responsive grid with safe wrapping for long status tokens) -->
+        <div class="admin-status-grid text-xs">
           <div class="sub-card-theme border border-theme rounded-lg p-3">
             <div class="text-theme-secondary">Latest EOD Through</div>
             <div id="adminEodThroughDate" class="font-mono font-bold text-theme-primary mt-1">--</div>
@@ -2210,7 +2557,7 @@
           <div>
             <div class="flex items-center gap-2">
               <h2 class="text-base font-bold text-theme-primary flex items-center gap-2">
-                <i class="fa-solid fa-chart-column text-sky-400"></i>
+                <i class="fa-solid fa-chart-line text-sky-400"></i>
                 Multi-Timeframe Chart Study Workbench
               </h2>
               <span id="chartStatusBadge"
@@ -2651,30 +2998,30 @@
         </button>
       </div>
 
-      <!-- Top Ledger Stats -->
+      <!-- Top Ledger Stats (no hardcoded sample figures before API loads) -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="card-theme border rounded-xl p-4">
           <div class="text-xs text-theme-secondary font-medium">Starting Initial Capital</div>
-          <div class="text-xl font-bold text-theme-primary mt-1" id="ledgerInitialCapital">₹50,000.00</div>
+          <div class="text-xl font-bold text-theme-primary mt-1" id="ledgerInitialCapital">--</div>
           <div class="text-[11px] text-theme-secondary mt-1">Base account allocation</div>
         </div>
 
         <div class="card-theme border rounded-xl p-4">
           <div class="text-xs text-theme-secondary font-medium">Current Net Equity</div>
-          <div class="text-xl font-bold text-theme-primary mt-1" id="ledgerCurrentBalance">₹49,320.00</div>
-          <div class="text-[11px] mt-1" id="ledgerOverallPnL">-₹680.00 (-1.36%)</div>
+          <div class="text-xl font-bold text-theme-primary mt-1" id="ledgerCurrentBalance">--</div>
+          <div class="text-[11px] mt-1 text-theme-secondary" id="ledgerOverallPnL">Awaiting ledger...</div>
         </div>
 
         <div class="card-theme border rounded-xl p-4">
           <div class="text-xs text-theme-secondary font-medium">Today's Realized P&L</div>
-          <div class="text-xl font-bold mt-1" id="ledgerTodayPnL">-₹680.00</div>
-          <div class="text-[11px] text-theme-secondary mt-1" id="ledgerTodayWinRate">1 Win · 1 Loss (50.0%)</div>
+          <div class="text-xl font-bold mt-1 text-theme-primary" id="ledgerTodayPnL">--</div>
+          <div class="text-[11px] text-theme-secondary mt-1" id="ledgerTodayWinRate">Awaiting ledger...</div>
         </div>
 
         <div class="card-theme border rounded-xl p-4">
           <div class="text-xs text-theme-secondary font-medium">Daily Loss Circuit Breaker</div>
-          <div class="text-xl font-bold mt-1 text-emerald-500" id="ledgerBuffer">₹1,820.00 Left</div>
-          <div class="text-[11px] text-theme-secondary mt-1" id="ledgerMaxLimit">Max allowed loss: ₹2,500 (5%)</div>
+          <div class="text-xl font-bold mt-1 text-theme-primary" id="ledgerBuffer">--</div>
+          <div class="text-[11px] text-theme-secondary mt-1" id="ledgerMaxLimit">Awaiting risk limits...</div>
         </div>
       </div>
 
@@ -2814,7 +3161,7 @@
               <option value="">Latest Session</option>
             </select>
             <input id="scannerSearchInput" type="text" placeholder="Filter symbol or ISIN..."
-              class="px-2.5 py-1.5 rounded-lg border border-theme bg-slate-900/40 text-theme-primary font-mono w-40" />
+              class="px-2.5 py-1.5 rounded-lg border border-theme bg-slate-900/40 text-theme-primary font-mono scanner-filter-input" />
             <label class="inline-flex items-center gap-1.5 px-2 py-1 text-theme-secondary cursor-pointer">
               <input id="scannerIncludeRejected" type="checkbox" class="rounded border-theme" />
               <span>Show Rejected</span>
@@ -2989,6 +3336,9 @@
       </div>
     </section>
 
+      </div>
+    </div>
+
   </main>
 
   <dialog id="setupConfirmDialog" class="setup-dialog" closedby="closerequest"
@@ -3061,15 +3411,18 @@
     function setTheme(theme) {
       const html = document.documentElement;
       const themeText = document.getElementById('themeText');
+      const themeBtn = document.getElementById('themeBtn');
       if (theme === 'light') {
         html.classList.remove('dark');
         html.classList.add('light');
-        themeText.textContent = 'Dark Mode';
+        if (themeText) themeText.textContent = 'Dark Mode';
+        themeBtn?.setAttribute('aria-pressed', 'true');
         localStorage.setItem('tradelens_theme', 'light');
       } else {
         html.classList.remove('light');
         html.classList.add('dark');
-        themeText.textContent = 'Light Mode';
+        if (themeText) themeText.textContent = 'Light Mode';
+        themeBtn?.setAttribute('aria-pressed', 'false');
         localStorage.setItem('tradelens_theme', 'dark');
       }
     }
@@ -5141,25 +5494,88 @@
       `;
     }
 
+    const TAB_WORKSPACE_META = {
+      research: { workspace: 'Research & Portfolio', label: 'NIFTY Historical Research' },
+      charts: { workspace: 'Stock Analysis & Charts', label: 'Chart Study' },
+      scanner: { workspace: 'Opportunities', label: 'NSE Opportunity Scanner' },
+      shortlist: { workspace: 'Opportunities', label: 'Top Shortlisted Trades' },
+      vetoed: { workspace: 'Opportunities', label: 'Vetoed Gatekeeper' },
+      watchlist: { workspace: 'Screener & Watchlist', label: 'Watchlist Quick Scanner' },
+      options: { workspace: 'Stock Analysis & Charts', label: 'F&O Option Strike Selector' },
+      verifier: { workspace: 'Stock Analysis & Charts', label: 'Tip Sanity Verifier' },
+      fundamentals: { workspace: 'Research & Portfolio', label: 'Fundamental Health & DCF' },
+      positions: { workspace: 'Research & Portfolio', label: 'Position Exit Monitor' },
+      ledger: { workspace: 'Research & Portfolio', label: 'Capital & P&L Ledger' },
+      setup: { workspace: 'System Health', label: 'Setup & Remote Access' }
+    };
+
+    function toggleSidebar() {
+      const sb = document.getElementById('workspaceSidebar');
+      const btn = document.getElementById('sidebarToggleBtn');
+      if (!sb) return;
+      const collapsed = sb.classList.toggle('is-collapsed');
+      if (btn) btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    }
+
+    function openMobileNav() {
+      const sb = document.getElementById('workspaceSidebar');
+      const bd = document.getElementById('mobileNavBackdrop');
+      const btn = document.getElementById('mobileNavBtn');
+      if (sb) sb.classList.add('is-mobile-open');
+      if (bd) bd.classList.remove('hidden');
+      if (btn) btn.setAttribute('aria-expanded', 'true');
+    }
+
+    function closeMobileNav() {
+      const sb = document.getElementById('workspaceSidebar');
+      const bd = document.getElementById('mobileNavBackdrop');
+      const btn = document.getElementById('mobileNavBtn');
+      if (sb) sb.classList.remove('is-mobile-open');
+      if (bd) bd.classList.add('hidden');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+
+    function toggleMobileNav() {
+      const sb = document.getElementById('workspaceSidebar');
+      if (sb && sb.classList.contains('is-mobile-open')) closeMobileNav();
+      else openMobileNav();
+    }
+
     // Switch Tabs
-    function switchTab(tabId) {
+    function switchTab(tabId, workspaceOverride = null) {
+      const ovBtn = document.getElementById('ws-overview-btn');
+      const useOverviewHighlight = workspaceOverride === 'overview' && tabId === 'scanner';
       ['research', 'charts', 'scanner', 'shortlist', 'options', 'watchlist', 'fundamentals', 'positions', 'vetoed', 'verifier', 'ledger', 'setup'].forEach(t => {
         const btn = document.getElementById(`tab-${t}`);
         const panel = document.getElementById(`panel-${t}`);
         if (!btn || !panel) return;
-        const active = (t === tabId);
-        btn.setAttribute('aria-selected', active ? 'true' : 'false');
-        panel.hidden = !active;
-        if (active) {
+        const panelActive = (t === tabId);
+        const btnActive = panelActive && !(t === 'scanner' && useOverviewHighlight);
+        btn.setAttribute('aria-selected', btnActive ? 'true' : 'false');
+        panel.hidden = !panelActive;
+        if (btnActive) {
           btn.classList.add('tab-active');
-          btn.classList.remove('text-theme-secondary');
-          panel.classList.remove('hidden');
         } else {
           btn.classList.remove('tab-active');
-          btn.classList.add('text-theme-secondary');
+        }
+        if (panelActive) {
+          panel.classList.remove('hidden');
+        } else {
           panel.classList.add('hidden');
         }
       });
+      if (ovBtn) {
+        if (useOverviewHighlight) ovBtn.classList.add('tab-active');
+        else ovBtn.classList.remove('tab-active');
+      }
+
+      const meta = TAB_WORKSPACE_META[tabId] || { workspace: 'TradeLens AI', label: tabId };
+      const wsEl = document.getElementById('activeWorkspaceLabel');
+      const featEl = document.getElementById('activeFeatureLabel');
+      if (wsEl) wsEl.textContent = useOverviewHighlight ? 'Market Overview' : meta.workspace;
+      if (featEl) featEl.textContent = useOverviewHighlight ? 'Market Pulse & Breadth' : meta.label;
+      closeMobileNav();
+
       if (tabId === 'research') {
         loadHistoricalSessions();
       } else if (tabId === 'charts') {
@@ -5979,6 +6395,8 @@
       const vetoed = data.avoid_or_vetoed || [];
       const vetoCountEl = document.getElementById('vetoCount');
       if (vetoCountEl) vetoCountEl.textContent = `${vetoed.length} Blocked`;
+      const vetoMetaEl = document.getElementById('vetoCountMeta');
+      if (vetoMetaEl) vetoMetaEl.textContent = vetoed.length > 0 ? 'Protected capital from traps' : 'No blocked setups';
 
       vetoed.forEach((v) => {
         const card = document.createElement('div');
@@ -6563,6 +6981,22 @@
       }
       updateWsTelemetryPanel(fetchedOk ? scanData : null, authError);
 
+      const uniValEl = document.getElementById('universeCountValue');
+      const uniMetaEl = document.getElementById('universeCountMeta');
+      if (uniValEl && uniMetaEl) {
+        const watchCount = Array.isArray(scanData?.all_watchlist_stocks) ? scanData.all_watchlist_stocks.length : 0;
+        if (fetchedOk && dataStatus === 'LIVE' && watchCount > 0) {
+          uniValEl.textContent = `${watchCount}`;
+          uniMetaEl.textContent = 'LIVE · BROKER_QUOTE';
+        } else if (fetchedOk && dataStatus === 'SIMULATED' && watchCount > 0) {
+          uniValEl.textContent = `${watchCount}`;
+          uniMetaEl.textContent = 'SIMULATED (NON-LIVE)';
+        } else {
+          uniValEl.textContent = 'UNAVAILABLE';
+          uniMetaEl.textContent = `${dataStatus} · Live feed required`;
+        }
+      }
+
       try {
         renderIndices(scanData.indices);
         renderShortlist(scanData);
@@ -6591,8 +7025,11 @@
       else if (action === 'submit-remote-auth') submitRemoteAuth();
       else if (action === 'logout-remote-session') logoutRemoteSession();
       else if (action === 'toggle-theme') toggleTheme();
+      else if (action === 'toggle-sidebar') toggleSidebar();
+      else if (action === 'toggle-mobile-nav') toggleMobileNav();
+      else if (action === 'close-mobile-nav') closeMobileNav();
       else if (action === 'refresh-scan') refreshScan();
-      else if (action === 'switch-tab') switchTab(target.getAttribute('data-tab'));
+      else if (action === 'switch-tab') switchTab(target.getAttribute('data-tab'), target.getAttribute('data-workspace'));
       else if (action === 'set-filter') setShortlistFilter(target.getAttribute('data-filter'));
       else if (action === 'filter-symbol') filterBySymbol(target.getAttribute('data-symbol'));
       else if (action === 'load-tip-preset') {
@@ -6633,6 +7070,19 @@
       else if (action === 'drilldown-session') drillDownToSession(target.getAttribute('data-date') || target.closest('[data-date]')?.getAttribute('data-date'));
       else if (action === 'inspect-setup-gates') openSetupGatesModal(target.getAttribute('data-event-id'));
       else if (action === 'close-setup-gates') closeSetupGatesModal();
+    });
+
+    document.addEventListener('keydown', (evt) => {
+      if (evt.key !== 'Escape') return;
+      const sb = document.getElementById('workspaceSidebar');
+      if (sb && sb.classList.contains('is-mobile-open')) {
+        closeMobileNav();
+        document.getElementById('mobileNavBtn')?.focus();
+      }
+      const remoteM = document.getElementById('remoteAuthModal');
+      if (remoteM && !remoteM.classList.contains('hidden')) closeRemoteAuthModal();
+      const gatesM = document.getElementById('setupGatesModal');
+      if (gatesM && !gatesM.classList.contains('hidden')) closeSetupGatesModal();
     });
 
     // --- Stage B Setup & Remote Access Dashboard Controller ---
