@@ -53,14 +53,20 @@ def _safe_int(val: Any) -> Optional[int]:
 class PublicNseEodService:
     """Read-only Public NSE EOD Research service for Daily EOD Charts & EOD Watchlist."""
 
+    ALLOWED_ARCHIVE_SUBDIRS = {"normalized", "normalized_candidate_30", "normalized_candidate_32"}
+
     def __init__(
         self,
         *,
         data_root: Optional[Path] = None,
         environ: Optional[Mapping[str, str]] = None,
+        archive_subdir: str = "normalized",
     ) -> None:
+        if archive_subdir not in self.ALLOWED_ARCHIVE_SUBDIRS:
+            raise ValueError(f"Unsupported archive_subdir: {archive_subdir!r}")
         self.data_root = Path(data_root) if data_root is not None else resolve_research_data_root(environ)
-        self.norm_dir = self.data_root / "prospective" / "archive" / "normalized"
+        self.archive_subdir = archive_subdir
+        self.norm_dir = self.data_root / "prospective" / "archive" / archive_subdir
         self.sessions_dir = self.data_root / "prospective" / "sessions"
         self.clock = IndianMarketSessionClock()
 

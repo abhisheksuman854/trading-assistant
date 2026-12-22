@@ -332,7 +332,7 @@ def cmd_supervise(args: argparse.Namespace) -> int:
         )
     state_dir.mkdir(parents=True, exist_ok=True)
     probe_secret = secrets.token_urlsafe(24)
-    power_monitor = PowerAndSleepMonitor(state_dir / "heartbeat.json")
+    power_monitor = PowerAndSleepMonitor(state_dir / "supervisor_heartbeat.json")
     supervisor = TradeLensSupervisor(
         state_dir=state_dir,
         services=_build_services(args, probe_secret=probe_secret),
@@ -383,11 +383,13 @@ def cmd_supervise(args: argparse.Namespace) -> int:
 def cmd_status(args: argparse.Namespace) -> int:
     state_dir = Path(args.state_dir)
     status_file = state_dir / "supervisor_status.json"
-    power_monitor = PowerAndSleepMonitor(state_dir / "heartbeat.json")
+    power_monitor = PowerAndSleepMonitor(state_dir / "supervisor_heartbeat.json")
+    backend_power_monitor = PowerAndSleepMonitor(state_dir / "heartbeat.json")
     out = {
         "state_dir": str(state_dir),
         "owner_shutdown_flag": (state_dir / "owner_shutdown.flag").exists(),
         "power_audit": power_monitor.get_status(),
+        "backend_power_audit": backend_power_monitor.get_status(),
     }
     if status_file.exists():
         with open(status_file, "r", encoding="utf-8") as fh:

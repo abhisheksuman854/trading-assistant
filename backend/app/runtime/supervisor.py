@@ -294,7 +294,7 @@ class TradeLensSupervisor:
         }
         self.procs: Dict[str, Any] = {}
         self.restart_policy = restart_policy or RestartPolicy()
-        self.power_monitor = power_monitor or PowerAndSleepMonitor(self.state_dir / "heartbeat.json")
+        self.power_monitor = power_monitor or PowerAndSleepMonitor(self.state_dir / "supervisor_heartbeat.json")
         self.enable_caffeinate_process = enable_caffeinate_process
         self._health_probe = health_probe or default_http_health_probe
         self._spawner = process_spawner or self._default_spawn

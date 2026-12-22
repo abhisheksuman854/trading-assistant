@@ -269,6 +269,11 @@ class TradeLensAppRuntime:
         )
         from backend.app.core.public_nse_eod import PublicNseEodService
         self.public_nse_eod = PublicNseEodService(environ=self.environ)
+        from backend.app.core.market_intelligence import ARCHIVE_SOURCES, MarketIntelligenceService
+        self.market_intelligence = MarketIntelligenceService(environ=self.environ)
+        self._market_intelligence_by_source: Dict[str, MarketIntelligenceService] = {
+            "original_10": self.market_intelligence,
+        }
         self.httpd: Optional[ThreadingTradeLensServer] = None
         self.logger = self._setup_logger()
         self.ws_logger = build_redacted_logger(
@@ -300,6 +305,18 @@ class TradeLensAppRuntime:
     def order_execution_enabled(self) -> bool:
         """Order execution is permanently disabled in TradeLens AI."""
         return False
+
+    def get_market_intelligence_service(self, archive_source: str = "original_10"):
+        from backend.app.core.market_intelligence import ARCHIVE_SOURCES, MarketIntelligenceService
+        if archive_source not in ARCHIVE_SOURCES:
+            raise ValueError(f"Unsupported archive_source: {archive_source!r}")
+        if archive_source not in self._market_intelligence_by_source:
+            self._market_intelligence_by_source[archive_source] = MarketIntelligenceService(
+                data_root=self.market_intelligence.data_root,
+                environ=self.environ,
+                archive_source=archive_source,
+            )
+        return self._market_intelligence_by_source[archive_source]
 
     def _collect_all_secrets(self) -> List[str]:
         secrets_list = list(
@@ -1328,6 +1345,76 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                         limit=lim,
                         offset=offset_val,
                         search=search_q,
+                    ),
+                    allowed_origin=dec.allowed_origin,
+                )
+                return
+
+            if path == "/api/public-eod/intelligence":
+                raw_date = (query.get("date", [None])[0] or "").strip() or None
+                if raw_date is not None:
+                    try:
+                        from datetime import date as _dt_date
+                        _dt_date.fromisoformat(raw_date)
+                    except ValueError:
+                        self._send_json(
+                            400,
+                            {"error": "Invalid 'date' query parameter; expected YYYY-MM-DD."},
+                            allowed_origin=dec.allowed_origin,
+                        )
+                        return
+                raw_lim = query.get("limit", [None])[0]
+                if raw_lim is None:
+                    lim_val = 25
+                else:
+                    try:
+                        lim_val = int(raw_lim)
+                    except ValueError:
+                        self._send_json(
+                            400,
+                            {"error": "Invalid 'limit' query parameter; must be an integer between 1 and 100."},
+                            allowed_origin=dec.allowed_origin,
+                        )
+                        return
+                    if lim_val < 1:
+                        self._send_json(
+                            400,
+                            {"error": "Invalid 'limit' query parameter; must be an integer between 1 and 100."},
+                            allowed_origin=dec.allowed_origin,
+                        )
+                        return
+                    lim_val = min(100, lim_val)
+                min_turn_raw = query.get("min_turnover", [None])[0]
+                min_vol_raw = query.get("min_volume", [None])[0]
+                extra_kwargs: Dict[str, Any] = {}
+                if min_turn_raw is not None:
+                    try:
+                        extra_kwargs["min_turnover_inr"] = max(0.0, float(min_turn_raw))
+                    except ValueError:
+                        self._send_json(400, {"error": "Invalid 'min_turnover' query parameter."}, allowed_origin=dec.allowed_origin)
+                        return
+                if min_vol_raw is not None:
+                    try:
+                        extra_kwargs["min_volume_shares"] = max(0, int(min_vol_raw))
+                    except ValueError:
+                        self._send_json(400, {"error": "Invalid 'min_volume' query parameter."}, allowed_origin=dec.allowed_origin)
+                        return
+                from backend.app.core.market_intelligence import ARCHIVE_SOURCES
+                raw_source = (query.get("source", ["original_10"])[0] or "original_10").strip()
+                if raw_source not in ARCHIVE_SOURCES:
+                    self._send_json(
+                        400,
+                        {"error": "Invalid 'source' query parameter; expected 'original_10', 'candidate_30', or 'candidate_32'."},
+                        allowed_origin=dec.allowed_origin,
+                    )
+                    return
+                mi_service = runtime.get_market_intelligence_service(raw_source)
+                self._send_json(
+                    200,
+                    mi_service.generate_report(
+                        session_date=raw_date,
+                        limit=lim_val,
+                        **extra_kwargs,
                     ),
                     allowed_origin=dec.allowed_origin,
                 )

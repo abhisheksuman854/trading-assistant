@@ -191,6 +191,10 @@
         grid-template-columns: repeat(4, minmax(0, 1fr));
       }
 
+      .lg\:grid-cols-5 {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+      }
+
       .lg\:grid-cols-12 {
         grid-template-columns: repeat(12, minmax(0, 1fr));
       }
@@ -483,6 +487,41 @@
 
     .overflow-x-auto {
       overflow-x: auto;
+    }
+
+    .min-w-0 {
+      min-width: 0;
+    }
+
+    #miDetailBackdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background-color: rgba(2, 6, 23, 0.65);
+    }
+
+    #miDetailDrawer {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      right: 0;
+      z-index: 50;
+      width: 100%;
+      max-width: 100vw;
+      border-left: 1px solid rgba(16, 185, 129, 0.35);
+      box-shadow: -12px 0 36px rgba(0, 0, 0, 0.45);
+    }
+
+    @media (min-width: 640px) {
+      #miDetailDrawer {
+        width: 640px;
+      }
+    }
+
+    @media (min-width: 1024px) {
+      #miDetailDrawer {
+        width: 740px;
+      }
     }
 
     .truncate {
@@ -1388,7 +1427,26 @@
   </div>
 
   <!-- MAIN LAYOUT -->
-  <main class="max-w-7xl mx-auto px-4 py-6">
+  <main class="max-w-7xl mx-auto px-4 py-4 space-y-4">
+    <!-- COMPACT OPERATIONAL STATUS BAR (Public EOD visually independent of Broker Auth) -->
+    <div id="compactStatusBar"
+      class="card-theme border rounded-xl px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2 font-mono">
+        <span id="compactEodPill" class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-500 font-semibold">Public NSE EOD Active</span>
+        <span id="compactEodDate" class="text-theme-primary">Data through --</span>
+        <span class="text-theme-secondary">·</span>
+        <span id="compactBrokerPill" class="text-theme-secondary">Live Broker: Disconnected</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" id="toggleSystemHealthBtn" aria-expanded="false" aria-controls="systemHealthDetails"
+          class="sub-card-theme border border-theme hover:border-sky-500 rounded px-2.5 py-1 text-xs font-mono text-theme-primary">
+          System Health / Details ▾
+        </button>
+      </div>
+    </div>
+
+    <!-- COLLAPSIBLE SYSTEM HEALTH & BROKER DIAGNOSTICS -->
+    <div id="systemHealthDetails" class="hidden space-y-3">
     <!-- ENGINE HEALTH & FAILURE DIAGNOSTIC BANNER -->
     <div id="engineStatusBanner"
       class="mb-2 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300 text-xs flex flex-wrap items-center justify-between gap-2">
@@ -1469,13 +1527,14 @@
         </div>
       </div>
     </div>
+    </div>
 
     <!-- Navigation Tabs -->
     <div role="tablist" aria-label="Dashboard Sections"
       class="border-b border-theme mb-6 flex gap-6 text-sm font-medium overflow-x-auto scrollbar-none transition-colors">
-      <button type="button" role="tab" aria-selected="true" aria-controls="panel-research" data-action="switch-tab"
+      <button type="button" role="tab" aria-selected="false" aria-controls="panel-research" data-action="switch-tab"
         data-tab="research" id="tab-research"
-        class="pb-3 text-emerald-600 dark:text-emerald-400 tab-active flex items-center gap-2 shrink-0">
+        class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
         <i class="fa-solid fa-chart-line"></i> NIFTY Historical Research
       </button>
       <button type="button" role="tab" aria-selected="false" aria-controls="panel-charts" data-action="switch-tab"
@@ -1502,6 +1561,11 @@
         data-tab="watchlist" id="tab-watchlist"
         class="pb-3 text-theme-secondary hover:text-theme-primary flex items-center gap-2 shrink-0">
         <i class="fa-solid fa-list-check"></i> Watchlist Quick Scanner
+      </button>
+      <button type="button" role="tab" aria-selected="true" aria-controls="panel-intelligence" data-action="switch-tab"
+        data-tab="intelligence" id="tab-intelligence"
+        class="pb-3 text-emerald-600 dark:text-emerald-400 tab-active flex items-center gap-2 shrink-0">
+        <i class="fa-solid fa-compass"></i> Market Intelligence
       </button>
       <button type="button" role="tab" aria-selected="false" aria-controls="panel-fundamentals" data-action="switch-tab"
         data-tab="fundamentals" id="tab-fundamentals"
@@ -1536,7 +1600,7 @@
     </div>
 
     <!-- TAB 0: NIFTY Historical Research Workbench -->
-    <section id="panel-research" class="space-y-6">
+    <section id="panel-research" class="hidden space-y-6">
       <!-- Shown ONLY when backend returns 401 OWNER_AUTH_REQUIRED on loopback -->
       <div id="adminOwnerUnlockBar" class="card-theme border rounded-xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3 hidden">
         <div class="text-xs text-theme-secondary flex items-center gap-2">
@@ -2469,6 +2533,208 @@
               <!-- Rendered via JS -->
             </tbody>
           </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: Market Intelligence (Public NSE EOD, No Broker Auth Required) -->
+    <section id="panel-intelligence" class="space-y-6">
+      <div class="card-theme border rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-base font-semibold text-theme-primary">NSE MARKET INTELLIGENCE</h2>
+              <span class="badge bg-sky-500/10 text-sky-500 border border-sky-500/30 font-mono">1D_EOD · HISTORICAL_EOD</span>
+              <span id="miStatusBadge" class="badge bg-slate-500/10 text-slate-400 border border-slate-500/30 font-mono">LOADING...</span>
+              <span id="miDateRangeBadge" class="badge bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-mono">Source: original_10</span>
+            </div>
+            <p id="miFreshnessBanner" class="text-xs text-amber-600 dark:text-amber-400 mt-1">
+              Loading verified Public NSE EOD intelligence...
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <select id="miArchiveSelect" aria-label="Research Archive Source" class="sub-card-theme border border-theme rounded px-2.5 py-1.5 text-theme-primary font-mono">
+              <option value="original_10" selected>Original 10 Sessions</option>
+              <option value="candidate_30">Expanded 30 Sessions</option>
+              <option value="candidate_32">Expanded 32 Sessions (through 21 Dec 2026)</option>
+            </select>
+            <select id="miDateSelect" aria-label="Observation Date" class="sub-card-theme border border-theme rounded px-2.5 py-1.5 text-theme-primary font-mono"></select>
+            <select id="miLimitSelect" aria-label="Row Limit" class="sub-card-theme border border-theme rounded px-2.5 py-1.5 text-theme-primary font-mono">
+              <option value="20" selected>Top 20</option>
+              <option value="25">Top 25</option>
+              <option value="50">Top 50</option>
+              <option value="100">Top 100</option>
+            </select>
+            <button type="button" id="miRefreshBtn" class="bg-sky-600 hover:bg-sky-500 text-white px-3 py-1.5 rounded font-semibold">
+              Refresh Report
+            </button>
+            <button type="button" id="miCompareBtn" class="sub-card-theme border border-theme hover:border-sky-500 text-theme-primary px-3 py-1.5 rounded font-semibold">
+              Compare 10 vs 30
+            </button>
+          </div>
+        </div>
+
+        <div id="miKpiStrip" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
+          <div class="sub-card-theme border border-theme rounded-lg p-3">
+            <div class="text-theme-secondary">Nifty 50</div>
+            <div id="miKpiNifty50" class="text-sm font-bold font-mono text-theme-primary mt-1">--</div>
+            <div class="text-[10px] text-theme-secondary mt-0.5">EXCHANGE_OBSERVED</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-3">
+            <div class="text-theme-secondary">Nifty Bank</div>
+            <div id="miKpiBankNifty" class="text-sm font-bold font-mono text-theme-primary mt-1">--</div>
+            <div class="text-[10px] text-theme-secondary mt-0.5">EXCHANGE_OBSERVED</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-3">
+            <div class="text-theme-secondary">Advances</div>
+            <div id="miKpiAdvances" class="text-sm font-bold font-mono text-emerald-500 mt-1">--</div>
+            <div class="text-[10px] text-theme-secondary mt-0.5">Session breadth</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-3">
+            <div class="text-theme-secondary">Declines</div>
+            <div id="miKpiDeclines" class="text-sm font-bold font-mono text-rose-500 mt-1">--</div>
+            <div class="text-[10px] text-theme-secondary mt-0.5">Session breadth</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-3 col-span-2 sm:col-span-1">
+            <div class="text-theme-secondary">Above 20-DMA</div>
+            <div id="miKpiSma20" class="text-sm font-bold font-mono text-theme-primary mt-1">--</div>
+            <div class="text-[10px] text-theme-secondary mt-0.5">20-session SMA</div>
+          </div>
+        </div>
+
+        <div id="miBreadthGrid" class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+          <div class="sub-card-theme border border-theme rounded-lg p-3">
+            <div class="text-theme-secondary">Advances / Declines</div>
+            <div id="miAdvDec" class="text-sm font-bold font-mono text-theme-primary mt-1">--</div>
+            <div id="miAdRatio" class="text-[11px] text-theme-secondary mt-0.5">--</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-3">
+            <div class="text-theme-secondary">Moving Average Breadth</div>
+            <div id="miSmaBreadth" class="text-sm font-bold font-mono text-theme-primary mt-1">--</div>
+            <div id="miSmaDetail" class="text-[11px] text-theme-secondary mt-0.5">--</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-3">
+            <div class="text-theme-secondary">New 20d Highs / Lows</div>
+            <div id="miHighLow" class="text-sm font-bold font-mono text-theme-primary mt-1">--</div>
+            <div id="miHighLowDetail" class="text-[11px] text-theme-secondary mt-0.5">--</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-3">
+            <div class="text-theme-secondary">Eligible Universe &amp; Coverage</div>
+            <div id="miCoverage" class="text-sm font-bold font-mono text-theme-primary mt-1">--</div>
+            <div id="miCoverageDetail" class="text-[11px] text-theme-secondary mt-0.5">--</div>
+          </div>
+        </div>
+
+        <div id="miIndexContext" class="sub-card-theme border border-theme rounded-lg px-3 py-2 text-xs font-mono text-theme-secondary flex flex-wrap gap-4">
+          <span>Index Context: Loading Nifty 50 &amp; Nifty Bank...</span>
+        </div>
+
+        <div id="miComparisonPanel" class="hidden sub-card-theme border border-sky-500/30 rounded-lg p-4 space-y-2 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-theme-primary">Research-Data Comparison: Original 10 vs Expanded 30 Sessions (Not Proof of Predictive Performance)</span>
+            <button type="button" id="miCloseCompareBtn" class="text-theme-secondary hover:text-theme-primary font-mono">Close</button>
+          </div>
+          <div id="miComparisonBody" class="overflow-x-auto text-theme-secondary">Loading comparison...</div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start pt-2">
+          <div class="lg:col-span-8 min-w-0 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-semibold text-theme-primary">Top Opportunities (Research Only — Not an Order Instruction · Click row for evidence)</div>
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <input id="miSearchInput" type="text" placeholder="Search symbol or ISIN..." class="sub-card-theme border border-theme rounded px-2.5 py-1 text-theme-primary" />
+                <select id="miSortSelect" class="sub-card-theme border border-theme rounded px-2 py-1 text-theme-primary font-mono">
+                  <option value="score">Sort: Score</option>
+                  <option value="change">Sort: Daily Chg%</option>
+                  <option value="ret5d">Sort: 5d Return%</option>
+                  <option value="delivery">Sort: Delivery%</option>
+                  <option value="volume">Sort: Volume Ratio</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto border border-theme rounded-lg">
+              <table class="w-full text-left text-xs">
+                <thead class="sub-card-theme border-b border-theme text-theme-secondary uppercase text-[10px] tracking-wider font-semibold">
+                  <tr>
+                    <th class="py-2.5 px-3">Rank / Symbol</th>
+                    <th class="py-2.5 px-3">EOD Close / Chg%</th>
+                    <th class="py-2.5 px-3">5d Ret / Trend</th>
+                    <th class="py-2.5 px-3">Breakout</th>
+                    <th class="py-2.5 px-3">Vol Expansion</th>
+                    <th class="py-2.5 px-3">Delivery Evidence</th>
+                    <th class="py-2.5 px-3">Score / Risk</th>
+                  </tr>
+                </thead>
+                <tbody id="miShortlistBody" class="divide-y divide-theme">
+                  <tr><td colspan="7" class="py-4 px-3 text-center text-theme-secondary">Loading Market Intelligence...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="miMoversPanel" class="lg:col-span-4 min-w-0 space-y-3">
+            <div class="sub-card-theme border border-theme rounded-lg p-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="text-xs font-semibold text-theme-primary">Top Gainers (EOD)</div>
+                <span class="text-[10px] font-mono text-theme-secondary">Shortlist · Click row</span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead class="border-b border-theme text-theme-secondary text-[10px] uppercase">
+                    <tr><th class="py-1.5 pr-2">Symbol</th><th class="py-1.5 px-2">Close</th><th class="py-1.5 px-2">1d %</th><th class="py-1.5 pl-2">Score</th></tr>
+                  </thead>
+                  <tbody id="miTopGainersBody" class="divide-y divide-theme">
+                    <tr><td colspan="4" class="py-3 text-center text-theme-secondary">Loading gainers...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="sub-card-theme border border-theme rounded-lg p-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="text-xs font-semibold text-theme-primary">High-Delivery Movers (EOD)</div>
+                <span class="text-[10px] font-mono text-theme-secondary">CALCULATED · Click row</span>
+              </div>
+              <div class="text-[10px] text-theme-secondary">Delivery % alone does not establish buying strength without price/volume context.</div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead class="border-b border-theme text-theme-secondary text-[10px] uppercase">
+                    <tr><th class="py-1.5 pr-2">Symbol</th><th class="py-1.5 px-2">Deliv %</th><th class="py-1.5 px-2">1d %</th><th class="py-1.5 pl-2">Vol</th></tr>
+                  </thead>
+                  <tbody id="miHighDelivBody" class="divide-y divide-theme">
+                    <tr><td colspan="4" class="py-3 text-center text-theme-secondary">Loading delivery movers...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="miDetailBackdrop" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-[1px] z-40"></div>
+        <aside id="miDetailDrawer" role="dialog" aria-modal="true" aria-labelledby="miDetailHeader"
+          class="hidden fixed inset-y-0 right-0 z-50 w-full sm:w-[640px] lg:w-[740px] card-theme border-l border-emerald-500/30 shadow-2xl flex flex-col text-xs">
+          <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-theme">
+            <div id="miDetailHeader" class="font-semibold text-sm text-theme-primary">--</div>
+            <button type="button" id="miCloseDetailBtn" aria-label="Close detail drawer"
+              class="px-2.5 py-1 rounded border border-theme text-theme-secondary hover:text-theme-primary font-mono">Close (Esc)</button>
+          </div>
+          <div id="miDetailBody" class="flex-1 overflow-y-auto p-4 grid grid-cols-1 md:grid-cols-2 gap-3 content-start"></div>
+        </aside>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-2">
+          <div class="sub-card-theme border border-theme rounded-lg p-3 space-y-2">
+            <div class="text-xs font-semibold text-theme-primary">Avoid / Watch List (Liquidity, Caution &amp; Exclusions)</div>
+            <div id="miAvoidWatchBody" class="text-xs text-theme-secondary space-y-1 max-h-56 overflow-y-auto">Loading...</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-3 space-y-2">
+            <div class="text-xs font-semibold text-theme-primary">ETF Research Results (Separated from Equities)</div>
+            <div id="miEtfBody" class="text-xs text-theme-secondary space-y-1 max-h-56 overflow-y-auto">Loading...</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-3 space-y-2">
+            <div class="text-xs font-semibold text-theme-primary">Methodology, Liquidity Policy &amp; Provenance</div>
+            <div id="miMethodologyBody" class="text-xs text-theme-secondary space-y-1 max-h-56 overflow-y-auto">Loading...</div>
+          </div>
         </div>
       </div>
     </section>
@@ -3697,7 +3963,7 @@
       const host = window.location.hostname || '127.0.0.1';
       const proto = window.location.protocol === 'https:' ? 'https:' : 'http:';
       const fmtHost = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
-      if (window.location.port === '8080') {
+      if (window.location.port === '8080' || window.location.port === '8081') {
         return [`${proto}//${fmtHost}:8000${cleanPath}`, cleanPath];
       }
       return [cleanPath, `${proto}//${fmtHost}:8000${cleanPath}`];
@@ -5143,7 +5409,7 @@
 
     // Switch Tabs
     function switchTab(tabId) {
-      ['research', 'charts', 'scanner', 'shortlist', 'options', 'watchlist', 'fundamentals', 'positions', 'vetoed', 'verifier', 'ledger', 'setup'].forEach(t => {
+      ['research', 'charts', 'scanner', 'shortlist', 'options', 'watchlist', 'intelligence', 'fundamentals', 'positions', 'vetoed', 'verifier', 'ledger', 'setup'].forEach(t => {
         const btn = document.getElementById(`tab-${t}`);
         const panel = document.getElementById(`panel-${t}`);
         if (!btn || !panel) return;
@@ -5168,6 +5434,8 @@
         loadMarketScanner();
       } else if (tabId === 'ledger') {
         loadLedger();
+      } else if (tabId === 'intelligence') {
+        loadMarketIntelligence();
       } else if (tabId === 'setup') {
         loadSetupState();
       }
@@ -6424,9 +6692,12 @@
         setText('telUniverseDiag', 'Home Mac API unreachable');
         const row = document.getElementById('telLimitationRow');
         if (row) row.classList.add('hidden');
+        setText('compactBrokerPill', 'Live Broker: Offline');
         return;
       }
       setText('telBrokerAuth', sig.broker_auth_status || 'UNKNOWN');
+      const authStatus = sig.broker_auth_status || 'EXPLICIT_AUTH_REQUIRED';
+      setText('compactBrokerPill', authStatus === 'AUTHENTICATED' || authStatus === 'CONNECTED' ? 'Live Broker: Connected' : 'Live Broker: Disconnected');
       setText('telWsTransport', sig.transport_status || 'SOCKET_DISCONNECTED');
       const subStatus = sig.subscription_status || 'UNSUBSCRIBED';
       const subCount = Number.isFinite(sig.subscribed_instruments_count) ? sig.subscribed_instruments_count : 0;
@@ -7726,6 +7997,488 @@
     document.getElementById('publicEodRefreshBtn')?.addEventListener('click', loadPublicNseEod);
     loadPublicNseEod();
 
+    // --- NSE Market Intelligence Engine v1 Controller ---
+    let miLatestReport = null;
+    let miLastArchiveSource = null;
+    let miRequestSeq = 0;
+
+    function clearMarketIntelligenceDetail() {
+      const drawer = document.getElementById('miDetailDrawer');
+      const backdrop = document.getElementById('miDetailBackdrop');
+      if (drawer) drawer.classList.add('hidden');
+      if (backdrop) backdrop.classList.add('hidden');
+      document.body.classList.remove('overflow-hidden');
+    }
+
+    const MI_RISK_EXPLANATIONS = {
+      WEAK_MARKET_BREADTH: 'Broad market participation is weak (e.g., low % above 20-DMA or negative A/D), which increases breakout failure risk even when an individual stock looks strong.',
+      INSUFFICIENT_RISK_HISTORY: 'Fewer than 15 closed sessions are available to compute ATR(14), so volatility-extension risk cannot be fully assessed.',
+      ATR_EXTENSION: 'Price is stretched more than 2.5x ATR(14) above its reference moving average, indicating elevated short-term pullback risk.',
+      EXTREME_DAILY_MOVE: 'Single-session move reached >= 10%, indicating high intraday volatility or news-driven chasing risk.',
+      LARGE_OVERNIGHT_GAP: 'Opening gap from prior close was >= 5%, indicating overnight gap risk.',
+      LOW_LIQUIDITY: 'Turnover or share volume is below the heuristic liquidity policy (₹25L / 10,000 shares), increasing slippage risk.',
+      MISSING_LIQUIDITY_EVIDENCE: 'Verified turnover or volume data is missing for this session.',
+      IDENTITY_AMBIGUOUS: 'Same (symbol, series) mapped to multiple ISINs in the 21-session delivery window; delivery history is blocked from contributing points.',
+      UNCONFIRMED_LOW_VOLUME_BREAKOUT: 'Price broke above prior highs on below-average volume (< 1.0x), indicating weaker participation.',
+      WEAK_CLOSE_LOCATION: 'Stock closed in the lower portion of its daily range despite a positive session.',
+      BELOW_AVERAGE_VOLUME: 'Session volume was below its trailing baseline.',
+      UNAVAILABLE_VOLUME_BASELINE: 'Insufficient prior positive-volume sessions to compute a volume expansion baseline.',
+      MISSING_DELIVERY: 'No matching delivery record was found for this session.',
+      UNVERIFIED_DELIVERY: 'Current delivery record failed validation.',
+      AMBIGUOUS_DELIVERY_JOIN: 'Multiple conflicting delivery rows matched this symbol and series.',
+    };
+
+    const MI_UNAVAILABLE_EXPLANATIONS = {
+      SMA_20: '20-day moving average requires at least 20 closed sessions.',
+      BREAKOUT_20D: '20-session breakout requires 21 closed sessions (20 prior + current).',
+      RELATIVE_DELIVERY_20D: 'Relative delivery requires 21 valid delivery sessions for the same verified ISIN.',
+      RETURN_5D: '5-session return requires 6 closed sessions (5 full intervals).',
+      VOLUME_RATIO: 'Volume expansion requires at least 5 prior valid positive-volume sessions.',
+      ATR_14: 'ATR(14) requires at least 15 closed sessions.',
+    };
+
+    function openMarketIntelligenceDetail(isinOrSym) {
+      if (!miLatestReport || miLatestReport.status !== 'AVAILABLE') return;
+      const row = (miLatestReport.opportunity_shortlist || []).find(
+        r => (r.isin || r.symbol) === isinOrSym || r.symbol === isinOrSym
+      );
+      if (!row) return;
+      const panel = document.getElementById('miDetailDrawer');
+      const backdrop = document.getElementById('miDetailBackdrop');
+      const hdr = document.getElementById('miDetailHeader');
+      const body = document.getElementById('miDetailBody');
+      if (!panel || !hdr || !body) return;
+
+      const cs = row.component_scores || {};
+      const st = row.component_states || {};
+      const ov = miLatestReport.market_overview || {};
+      const snap = ov.index_snapshot || {};
+      const n50 = snap['Nifty 50'];
+      const nbn = snap['Nifty Bank'];
+      const meth = miLatestReport.methodology_and_provenance || {};
+      const prov = row.provenance || {};
+
+      const fmtPct = (v) => (v === null || v === undefined) ? 'Insufficient history' : `${Number(v) >= 0 ? '+' : ''}${Number(v).toFixed(2)}%`;
+      const fmtNum = (v, suffix = '') => (v === null || v === undefined) ? 'Insufficient history' : `${v}${suffix}`;
+
+      const compItems = [
+        { name: 'Trend Persistence', score: cs.trend_persistence ?? 0, state: st.trend_persistence || 'UNAVAILABLE' },
+        { name: 'Breakout & Candle Quality', score: cs.breakout_candle_quality ?? 0, state: st.breakout_candle_quality || 'UNAVAILABLE' },
+        { name: 'Volume Expansion', score: cs.volume_expansion ?? 0, state: st.volume_expansion || 'UNAVAILABLE' },
+        { name: 'Relative Delivery', score: cs.delivery_participation ?? 0, state: st.delivery_participation || 'UNAVAILABLE' },
+      ];
+      const strongest = compItems.slice().sort((a, b) => b.score - a.score)[0];
+      const volCappedNote = (cs.volume_expansion ?? 0) >= 25.0
+        ? 'Volume expansion reached its 25.00/25 maximum (log-scaled cap at >= 5.0x baseline).'
+        : '';
+
+      const riskFlags = row.risk_flags || [];
+      const riskHtml = riskFlags.length
+        ? riskFlags.map(f => `<div><span class="font-semibold text-amber-500">${escapeHtml(f)}:</span> ${escapeHtml(MI_RISK_EXPLANATIONS[f] || 'Risk condition flagged by deterministic engine.')}</div>`).join('')
+        : '<div class="text-emerald-500">No active risk flags observed.</div>';
+
+      const unavail = row.unavailable_evidence || [];
+      const unavailHtml = unavail.length
+        ? unavail.map(u => `<div><span class="font-semibold">${escapeHtml(u)}:</span> ${escapeHtml(MI_UNAVAILABLE_EXPLANATIONS[u] || 'Insufficient historical observations in selected archive.')}</div>`).join('')
+        : '<div>All tracked components have sufficient history.</div>';
+
+      const checks = [];
+      if (row.volume_ratio !== null && row.volume_ratio !== undefined) {
+        checks.push('Confirm whether elevated volume expansion persists in subsequent sessions rather than fading on a single-day spike.');
+      }
+      checks.push('Check whether EOD close remains above SMA5 and SMA20 without heavy distribution.');
+      if (riskFlags.includes('WEAK_MARKET_BREADTH') || (ov.pct_above_20_sma !== null && ov.pct_above_20_sma < 45)) {
+        checks.push('Reassess broad market breadth (% above 20-DMA and A/D ratio) before relying on individual breakouts.');
+      }
+      if (row.delivery_evidence_state === 'MEASURED') {
+        checks.push('Track subsequent delivery participation to verify institutional/delivery follow-through.');
+      } else {
+        checks.push('Wait for sufficient verified delivery history (21 sessions) before treating delivery as confirmed.');
+      }
+      checks.push('Review liquidity (turnover/volume) and volatility (ATR14) conditions; these are research checks, not trading instructions.');
+
+      hdr.textContent = `${row.symbol} (${row.isin || 'NO_ISIN'}) · ${row.session_date} · Score ${Number(row.total_score).toFixed(2)}/100 [${row.caution_status || 'NORMAL'}]`;
+      body.className = 'grid grid-cols-1 md:grid-cols-2 gap-3 text-xs';
+      body.innerHTML = `
+        <div class="border border-theme rounded p-3 space-y-1.5">
+          <div class="font-semibold text-theme-primary">1. Opportunity Summary</div>
+          <div class="font-mono">Symbol / ISIN: ${escapeHtml(row.symbol)} / ${escapeHtml(row.isin || 'NO_ISIN')} (${escapeHtml(row.instrument_type || 'OPERATING_EQUITY')})</div>
+          <div class="font-mono">Archive: ${escapeHtml(miLatestReport.archive_source || 'original_10')} · Observation: ${escapeHtml(row.session_date)} (${escapeHtml(miLatestReport.data_freshness || 'HISTORICAL_EOD')})</div>
+          <div class="font-mono">Composite Score: <b>${Number(row.total_score).toFixed(2)}/100</b> (${escapeHtml(row.scoring_version || 'v2_continuous_causal')})</div>
+          <div class="text-[11px] text-amber-500">Research score only — not a probability of profit, live quote, or order instruction.</div>
+        </div>
+
+        <div class="border border-theme rounded p-3 space-y-1.5">
+          <div class="font-semibold text-theme-primary">2. Why It Ranked</div>
+          <div class="font-mono space-y-0.5">
+            ${compItems.map(c => `<div>${escapeHtml(c.name)}: <b>${Number(c.score).toFixed(2)}/25</b> [${escapeHtml(c.state)}]</div>`).join('')}
+          </div>
+          <div class="text-[11px] text-theme-secondary">Strongest contributor: <b>${escapeHtml(strongest.name)}</b> (${Number(strongest.score).toFixed(2)}/25). ${escapeHtml(volCappedNote)}</div>
+        </div>
+
+        <div class="border border-theme rounded p-3 space-y-1">
+          <div class="font-semibold text-theme-primary">3. Technical Interpretation</div>
+          <div class="font-mono">EOD Close [EXCHANGE_OBSERVED]: ₹${row.close} | 1d [CALCULATED]: ${escapeHtml(fmtPct(row.daily_change_pct))} | 5d [CALCULATED]: ${escapeHtml(fmtPct(row.ret_5d_pct))}</div>
+          <div class="font-mono">Trend [CALCULATED]: ${escapeHtml(row.short_term_trend)} · SMA5: ${escapeHtml(fmtNum(row.sma_5))} | SMA20: ${escapeHtml(fmtNum(row.sma_20))}</div>
+          <div class="font-mono">Breakout [CALCULATED]: ${escapeHtml(row.breakout_20d_status || 'UNAVAILABLE')} (Prior High: ${escapeHtml(fmtNum(row.prior_window_high))})</div>
+          <div class="font-mono">Volume [CALCULATED]: ${row.volume_ratio !== null && row.volume_ratio !== undefined ? Number(row.volume_ratio).toFixed(2) + 'x baseline' : 'Insufficient history'} | Liquidity: ${escapeHtml(row.liquidity_status)}</div>
+          <div class="font-mono">Volatility [CALCULATED]: ATR14 ${escapeHtml(fmtNum(row.atr_14))} | ATR Extension: ${escapeHtml(fmtNum(row.atr_extension))}</div>
+          <div class="font-mono">Delivery: ${escapeHtml(row.delivery_evidence_state || 'UNAVAILABLE')} (${row.delivery_pct !== null && row.delivery_pct !== undefined ? Number(row.delivery_pct).toFixed(2) + '% CALC' : 'N/A'}) | Rel vs 20d Avg: ${row.relative_delivery_vs_avg_pct_points !== null && row.relative_delivery_vs_avg_pct_points !== undefined ? Number(row.relative_delivery_vs_avg_pct_points).toFixed(2) + ' pp' : 'Insufficient history'}</div>
+        </div>
+
+        <div class="border border-theme rounded p-3 space-y-1">
+          <div class="font-semibold text-theme-primary">4. Market Context (${escapeHtml(row.session_date)})</div>
+          <div class="font-mono">Breadth: ${ov.advances ?? '--'} Adv / ${ov.declines ?? '--'} Dec (A/D ${ov.advance_decline_ratio ?? '--'})</div>
+          <div class="font-mono">Above 20-DMA: ${ov.pct_above_20_sma !== null && ov.pct_above_20_sma !== undefined ? ov.pct_above_20_sma + '%' : 'Insufficient history'} | 20d H/L: ${ov.new_20d_closing_highs ?? 'Insufficient history'} / ${ov.new_20d_closing_lows ?? '--'}</div>
+          <div class="font-mono">Nifty 50: ${n50 ? n50.close : 'UNAVAILABLE'} | Nifty Bank: ${nbn ? nbn.close : 'UNAVAILABLE'}</div>
+          <div class="text-[11px] text-theme-secondary">Weak breadth increases follow-through failure risk for individual breakouts because fewer stocks participate in upward momentum.</div>
+        </div>
+
+        <div class="border border-theme rounded p-3 space-y-1.5">
+          <div class="font-semibold text-theme-primary">5. Risks &amp; Missing Evidence</div>
+          <div class="space-y-1">${riskHtml}</div>
+          <div class="pt-1 border-t border-theme space-y-1 text-theme-secondary">${unavailHtml}</div>
+        </div>
+
+        <div class="border border-theme rounded p-3 space-y-1">
+          <div class="font-semibold text-theme-primary">6. What To Check Next (Research Checks Only)</div>
+          <ul class="space-y-1 text-theme-secondary">
+            ${checks.map(c => `<li>• ${escapeHtml(c)}</li>`).join('')}
+          </ul>
+        </div>
+
+        <details class="md:col-span-2 border border-theme rounded p-3">
+          <summary class="cursor-pointer font-semibold text-theme-primary">7. Data Provenance &amp; Methodology</summary>
+          <div class="mt-2 font-mono text-[11px] text-theme-secondary space-y-1">
+            <div>Archive: ${escapeHtml(meth.archive_source || miLatestReport.archive_source || 'original_10')} | Timeframe: ${escapeHtml(meth.timeframe || '1D_EOD')} | Freshness: ${escapeHtml(meth.data_freshness || 'HISTORICAL_EOD')}</div>
+            <div>Provenance: close=${escapeHtml(prov.ohlcv || 'EXCHANGE_OBSERVED')}, daily_change=${escapeHtml(prov.daily_change_pct || 'CALCULATED')}, delivery_pct=${escapeHtml(prov.delivery_pct || 'UNAVAILABLE')}, source_delivery_pct=${escapeHtml(prov.source_delivery_pct || 'UNAVAILABLE')}</div>
+            <div>Source Files: ${escapeHtml((meth.source_files || []).join(', '))}</div>
+          </div>
+        </details>
+
+        ${(() => {
+          const oq = row.opportunity_quality;
+          const ii = row.invalidation_intelligence;
+          if (!oq || !ii) {
+            return '<div class="md:col-span-2 border border-amber-500/30 rounded p-3 text-amber-500">Sections 8–10 (Opportunity Quality &amp; Invalidation Intelligence) require backend restart to activate the updated API payload.</div>';
+          }
+          const dims = oq.dimensions || {};
+          const sum = oq.summary || {};
+          const badgeCls = (cls) => cls === 'SUPPORTED' ? 'text-emerald-400' : (cls === 'MIXED' ? 'text-amber-400' : (cls === 'WEAK' ? 'text-rose-400' : 'text-slate-400'));
+          const dimLabels = [
+            ['trend_quality', 'Trend'], ['breakout_quality', 'Breakout'], ['volume_confirmation', 'Volume'],
+            ['delivery_participation', 'Delivery'], ['liquidity_adequacy', 'Liquidity'], ['volatility_extension_risk', 'Volatility/ATR'],
+            ['broader_market_support', 'Market Breadth'], ['historical_evidence_sufficiency', 'History Sufficiency']
+          ];
+          const dimRows = dimLabels.map(([k, lbl]) => {
+            const d = dims[k] || {};
+            return `<div><span class="font-semibold ${badgeCls(d.classification)}">[${escapeHtml(d.classification || 'UNAVAILABLE')}]</span> <b>${escapeHtml(lbl)}:</b> ${escapeHtml(d.explanation || 'UNAVAILABLE')}</div>`;
+          }).join('');
+          const invRows = (ii.invalidation_conditions || []).map(c =>
+            `<li>• <span class="font-mono ${c.status === 'MONITOR' ? 'text-amber-400' : 'text-slate-400'}">[${escapeHtml(c.status)}]</span> ${escapeHtml(c.condition)}</li>`
+          ).join('');
+          const monRows = (sum.conditions_worth_monitoring || []).map(m => `<li>• ${escapeHtml(m)}</li>`).join('') || '<li>• Insufficient reference evidence to track conditions.</li>';
+          return `
+            <div class="md:col-span-2 border border-theme rounded p-3 space-y-2">
+              <div class="font-semibold text-theme-primary">8. Opportunity Quality (Separate From 0–100 Ranking Score)</div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px]">${dimRows}</div>
+              <div class="pt-1 border-t border-theme text-[11px] text-theme-secondary">
+                <b>Main Risk:</b> ${escapeHtml(sum.main_risk || 'NONE_OBSERVED')} · <b>Supporting:</b> ${(sum.strong_supporting_evidence || []).length} · <b>Conflicting/Weak:</b> ${(sum.conflicting_evidence || []).length} · <b>Missing:</b> ${(sum.missing_information || []).length}
+              </div>
+            </div>
+            <div class="border border-theme rounded p-3 space-y-1.5">
+              <div class="font-semibold text-theme-primary">9. What Could Invalidate This Setup?</div>
+              <ul class="space-y-1 text-[11px] text-theme-secondary">${invRows}</ul>
+            </div>
+            <div class="border border-theme rounded p-3 space-y-1.5">
+              <div class="font-semibold text-theme-primary">10. Evidence To Monitor</div>
+              <ul class="space-y-1 text-[11px] text-theme-secondary">${monRows}</ul>
+            </div>
+          `;
+        })()}
+      `;
+      panel.classList.remove('hidden');
+      if (backdrop) backdrop.classList.remove('hidden');
+      document.body.classList.add('overflow-hidden');
+    }
+
+    async function loadMarketIntelligence() {
+      const reqId = ++miRequestSeq;
+      const statusBadge = document.getElementById('miStatusBadge');
+      const rangeBadge = document.getElementById('miDateRangeBadge');
+      const banner = document.getElementById('miFreshnessBanner');
+      const archiveSel = document.getElementById('miArchiveSelect');
+      const dateSel = document.getElementById('miDateSelect');
+      const limitSel = document.getElementById('miLimitSelect');
+      const bodyEl = document.getElementById('miShortlistBody');
+      const idxEl = document.getElementById('miIndexContext');
+      const src = archiveSel?.value || 'original_10';
+      const sourceChanged = miLastArchiveSource !== null && miLastArchiveSource !== src;
+      miLastArchiveSource = src;
+      if (sourceChanged) {
+        miLatestReport = null;
+        clearMarketIntelligenceDetail();
+        if (dateSel) dateSel.innerHTML = '';
+        if (bodyEl) bodyEl.innerHTML = '<tr><td colspan="7" class="py-4 px-3 text-center text-theme-secondary">Loading selected archive...</td></tr>';
+      }
+      const d = sourceChanged ? '' : (dateSel?.value || '');
+      const lim = limitSel?.value || '20';
+      try {
+        const res = await apiFetch(`/api/public-eod/intelligence?source=${encodeURIComponent(src)}&date=${encodeURIComponent(d)}&limit=${encodeURIComponent(lim)}`);
+        if (reqId !== miRequestSeq) return;
+        const data = res.ok ? await res.json() : { status: 'UNAVAILABLE', reason: `HTTP_${res.status}`, archive_source: src };
+        miLatestReport = data;
+        if (dateSel && Array.isArray(data.available_dates) && data.available_dates.length > 0 && (dateSel.options.length === 0 || sourceChanged)) {
+          dateSel.innerHTML = '';
+          data.available_dates.slice().reverse().forEach(dt => {
+            const opt = document.createElement('option');
+            opt.value = dt;
+            opt.textContent = dt;
+            dateSel.appendChild(opt);
+          });
+          if (data.session_date) dateSel.value = data.session_date;
+        }
+        if (rangeBadge) {
+          const dr = data.date_range;
+          rangeBadge.textContent = dr ? `Source: ${data.archive_source || src} (${dr.start} to ${dr.end})` : `Source: ${data.archive_source || src}`;
+        }
+        if (data.status !== 'AVAILABLE') {
+          if (statusBadge) statusBadge.textContent = 'UNAVAILABLE';
+          if (banner) banner.textContent = `Market Intelligence unavailable for ${src} (${data.reason || 'NO_DATA'}).`;
+          if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="7" class="py-4 px-3 text-center text-theme-secondary">Market Intelligence data is UNAVAILABLE (${escapeHtml(data.reason || 'NO_DATA')}).</td></tr>`;
+          if (idxEl) idxEl.textContent = 'Index Context: UNAVAILABLE';
+          const cPill = document.getElementById('compactEodPill');
+          const cDate = document.getElementById('compactEodDate');
+          if (cPill) cPill.textContent = 'Public NSE EOD Unavailable';
+          if (cDate) cDate.textContent = 'Data through --';
+          return;
+        }
+        if (statusBadge) statusBadge.textContent = `AVAILABLE · ${data.session_date}`;
+        if (banner) banner.textContent = data.freshness_notice || '';
+        const cPill = document.getElementById('compactEodPill');
+        const cDate = document.getElementById('compactEodDate');
+        if (cPill) cPill.textContent = 'Public NSE EOD Active';
+        if (cDate) cDate.textContent = `Data through ${data.session_date || '--'}`;
+
+        const ov = data.market_overview || {};
+        const snap = ov.index_snapshot || {};
+        const n50 = snap['Nifty 50'];
+        const nbn = snap['Nifty Bank'];
+        const kpiN50 = document.getElementById('miKpiNifty50');
+        const kpiBnk = document.getElementById('miKpiBankNifty');
+        const kpiAdv = document.getElementById('miKpiAdvances');
+        const kpiDec = document.getElementById('miKpiDeclines');
+        const kpiSma20 = document.getElementById('miKpiSma20');
+        if (kpiN50) kpiN50.textContent = n50 ? `${n50.close}` : 'UNAVAILABLE';
+        if (kpiBnk) kpiBnk.textContent = nbn ? `${nbn.close}` : 'UNAVAILABLE';
+        if (kpiAdv) kpiAdv.textContent = ov.advances !== undefined && ov.advances !== null ? `${ov.advances}` : '--';
+        if (kpiDec) kpiDec.textContent = ov.declines !== undefined && ov.declines !== null ? `${ov.declines}` : '--';
+        if (kpiSma20) kpiSma20.textContent = ov.pct_above_20_sma !== null && ov.pct_above_20_sma !== undefined ? `${ov.pct_above_20_sma}%` : 'Insufficient history';
+
+        document.getElementById('miAdvDec').textContent = `${ov.advances} Adv / ${ov.declines} Dec / ${ov.unchanged} Unch`;
+        document.getElementById('miAdRatio').textContent = `A/D Ratio: ${ov.advance_decline_ratio ?? 'N/A'} | Advancing: ${ov.pct_advancing ?? 'N/A'}%`;
+        document.getElementById('miSmaBreadth').textContent = `5-DMA: ${ov.pct_above_5_sma ?? 'Insufficient history'}%`;
+        document.getElementById('miSmaDetail').textContent = `20-DMA: ${ov.pct_above_20_sma !== null && ov.pct_above_20_sma !== undefined ? ov.pct_above_20_sma + '%' : 'Insufficient history'} | 50-DMA: ${ov.pct_above_50_sma !== null && ov.pct_above_50_sma !== undefined ? ov.pct_above_50_sma + '%' : 'Insufficient history'}`;
+        document.getElementById('miHighLow').textContent = ov.new_20d_closing_highs !== null && ov.new_20d_closing_highs !== undefined ? `${ov.new_20d_closing_highs} High / ${ov.new_20d_closing_lows} Low (20d)` : 'Insufficient history';
+        document.getElementById('miHighLowDetail').textContent = ov.window_lookback_sessions ? `Proxy (${ov.window_lookback_sessions}d): ${ov.new_window_closing_highs} H / ${ov.new_window_closing_lows} L` : 'Insufficient history';
+        document.getElementById('miCoverage').textContent = `${ov.eligible_count} Eligible / ${ov.excluded_count} Excluded`;
+        document.getElementById('miCoverageDetail').textContent = `Zero-vol: ${ov.zero_or_missing_volume_count ?? 0} | Sessions: ${ov.available_history_sessions}`;
+
+        if (idxEl) {
+          idxEl.innerHTML = `<span><b>Nifty 50 (EXCHANGE_OBSERVED):</b> ${n50 ? `Close ${n50.close} (O:${n50.open} H:${n50.high} L:${n50.low})` : 'UNAVAILABLE'}</span><span><b>Nifty Bank (EXCHANGE_OBSERVED):</b> ${nbn ? `Close ${nbn.close} (O:${nbn.open} H:${nbn.high} L:${nbn.low})` : 'UNAVAILABLE'}</span>`;
+        }
+
+        renderMarketIntelligenceTable();
+        renderMarketMovers();
+
+        const awEl = document.getElementById('miAvoidWatchBody');
+        if (awEl) {
+          const aw = data.avoid_watch || [];
+          awEl.innerHTML = aw.length ? aw.slice(0, 15).map(item =>
+            `<div class="border-b border-theme pb-1"><span class="font-mono font-semibold">${escapeHtml(item.symbol || 'UNKNOWN')}</span> [${escapeHtml(item.instrument_type || 'UNKNOWN')} · ${escapeHtml(item.caution_status || item.category)}] — ${escapeHtml((item.reasons || []).join(', '))}</div>`
+          ).join('') : '<div>No avoid/watch exclusions recorded.</div>';
+        }
+        const etfEl = document.getElementById('miEtfBody');
+        if (etfEl) {
+          const etfs = data.etf_research_results || [];
+          etfEl.innerHTML = etfs.length ? etfs.slice(0, 15).map(item =>
+            `<div class="border-b border-theme pb-1"><span class="font-mono font-semibold">${escapeHtml(item.symbol)}</span> (${escapeHtml(item.isin || '')}) · Turn ₹${Number(item.turnover_inr || 0).toLocaleString()} · Score ${item.total_score}/100</div>`
+          ).join('') : '<div>No ETF research results in this session.</div>';
+        }
+        const methEl = document.getElementById('miMethodologyBody');
+        if (methEl) {
+          const m = data.methodology_and_provenance || {};
+          const lp = data.liquidity_policy || {};
+          const lims = (m.limitations || []).map(l => `<li>• ${escapeHtml(l)}</li>`).join('');
+          methEl.innerHTML = `<div><b>Archive:</b> ${escapeHtml(m.archive_source || src)} (${escapeHtml(m.data_freshness || 'HISTORICAL_EOD')})</div><div><b>Observation Date:</b> ${escapeHtml(m.observation_date || '--')}</div><div><b>Liquidity Policy:</b> Min Turnover ₹${Number(lp.min_turnover_inr || 0).toLocaleString()} · Min Vol ${Number(lp.min_volume_shares || 0).toLocaleString()} (Heuristic)</div><div><b>Sources:</b> ${escapeHtml((m.source_files || []).join(', '))}</div><ul class="mt-1 space-y-0.5">${lims}</ul>`;
+        }
+      } catch (err) {
+        if (reqId !== miRequestSeq) return;
+        miLatestReport = null;
+        clearMarketIntelligenceDetail();
+        if (statusBadge) statusBadge.textContent = 'UNAVAILABLE';
+        if (banner) banner.textContent = `Unable to load Market Intelligence for ${src}.`;
+        if (bodyEl) bodyEl.innerHTML = '<tr><td colspan="7" class="py-4 px-3 text-center text-theme-secondary">Unable to load Market Intelligence report.</td></tr>';
+      }
+    }
+
+    function renderMarketIntelligenceTable() {
+      const bodyEl = document.getElementById('miShortlistBody');
+      if (!bodyEl || !miLatestReport || miLatestReport.status !== 'AVAILABLE') return;
+      const q = (document.getElementById('miSearchInput')?.value || '').trim().toUpperCase();
+      const sortBy = document.getElementById('miSortSelect')?.value || 'score';
+      let rows = (miLatestReport.opportunity_shortlist || []).slice();
+      if (q) {
+        rows = rows.filter(r => (r.symbol || '').toUpperCase().includes(q) || (r.isin || '').toUpperCase().includes(q));
+      }
+      if (sortBy === 'change') rows.sort((a, b) => (b.daily_change_pct ?? -999) - (a.daily_change_pct ?? -999));
+      else if (sortBy === 'ret5d') rows.sort((a, b) => (b.ret_5d_pct ?? -999) - (a.ret_5d_pct ?? -999));
+      else if (sortBy === 'delivery') rows.sort((a, b) => (b.delivery_pct ?? -1) - (a.delivery_pct ?? -1));
+      else if (sortBy === 'volume') rows.sort((a, b) => (b.volume_ratio ?? -1) - (a.volume_ratio ?? -1));
+      else rows.sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
+
+      bodyEl.innerHTML = rows.length ? rows.map(r => {
+        const chg = r.daily_change_pct;
+        const chgStr = chg === null || chg === undefined ? 'N/A' : `${chg >= 0 ? '+' : ''}${Number(chg).toFixed(2)}%`;
+        const r5 = r.ret_5d_pct;
+        const r5Str = r5 === null || r5 === undefined ? 'Insufficient history' : `${r5 >= 0 ? '+' : ''}${Number(r5).toFixed(2)}%`;
+        const delivCalc = r.delivery_pct === null || r.delivery_pct === undefined ? 'N/A' : `${Number(r.delivery_pct).toFixed(2)}%`;
+        return `
+          <tr class="hover:bg-slate-100 dark:hover:bg-slate-800/40 cursor-pointer" data-mi-key="${escapeHtml(r.isin || r.symbol)}">
+            <td class="py-2 px-3"><div class="font-bold text-theme-primary">#${r.rank} ${escapeHtml(r.symbol)}</div><div class="text-[10px] font-mono text-theme-secondary">${escapeHtml(r.isin || 'NO_ISIN')} · ${escapeHtml(r.instrument_type || 'OPERATING_EQUITY')}</div></td>
+            <td class="py-2 px-3 font-mono"><div>₹${r.close}</div><div class="${chg >= 0 ? 'text-emerald-500' : 'text-rose-500'}">${escapeHtml(chgStr)}</div></td>
+            <td class="py-2 px-3 font-mono text-[11px]"><div>${escapeHtml(r5Str)}</div><div class="text-theme-secondary">${escapeHtml(r.short_term_trend)}</div></td>
+            <td class="py-2 px-3 font-mono text-[11px]"><div>${escapeHtml(r.breakout_20d_status || 'UNAVAILABLE')}</div><div class="text-theme-secondary">${r.window_high_breakout ? `${r.window_lookback_sessions}d High` : '--'}</div></td>
+            <td class="py-2 px-3 font-mono"><div>${r.volume_ratio !== null && r.volume_ratio !== undefined ? Number(r.volume_ratio).toFixed(2) + 'x' : 'UNAVAIL'}</div><div class="text-[10px] text-theme-secondary">${escapeHtml(r.liquidity_status || '')}</div></td>
+            <td class="py-2 px-3 font-mono"><div>${escapeHtml(r.delivery_evidence_state || 'UNAVAILABLE')}</div><div class="text-[10px] text-theme-secondary">Deliv: ${escapeHtml(delivCalc)}</div></td>
+            <td class="py-2 px-3 font-mono font-bold">${Number(r.total_score).toFixed(2)}/100<div class="text-[10px] font-normal text-amber-500">${r.risk_flags?.length ? escapeHtml(r.risk_flags.join(', ')) : 'NORMAL'}</div></td>
+          </tr>
+        `;
+      }).join('') : '<tr><td colspan="7" class="py-4 px-3 text-center text-theme-secondary">No matching opportunities for the selected filter.</td></tr>';
+    }
+
+    async function compareMarketIntelligenceArchives() {
+      const panel = document.getElementById('miComparisonPanel');
+      const body = document.getElementById('miComparisonBody');
+      const dateSel = document.getElementById('miDateSelect');
+      if (!panel || !body) return;
+      panel.classList.remove('hidden');
+      body.textContent = 'Loading 10-session vs 30-session comparison...';
+      const d = dateSel?.value || '';
+      try {
+        const [r10, r30] = await Promise.all([
+          apiFetch(`/api/public-eod/intelligence?source=original_10&date=${encodeURIComponent(d)}&limit=10`),
+          apiFetch(`/api/public-eod/intelligence?source=candidate_30&date=${encodeURIComponent(d)}&limit=10`),
+        ]);
+        const d10 = r10.ok ? await r10.json() : { status: 'UNAVAILABLE' };
+        const d30 = r30.ok ? await r30.json() : { status: 'UNAVAILABLE' };
+        if (d10.status !== 'AVAILABLE' || d30.status !== 'AVAILABLE') {
+          body.textContent = `Comparison unavailable (original_10=${d10.status}, candidate_30=${d30.status}).`;
+          return;
+        }
+        const ov10 = d10.market_overview || {};
+        const ov30 = d30.market_overview || {};
+        const top10 = (d10.opportunity_shortlist || []).slice(0, 3).map(x => `${x.symbol} (${x.total_score})`).join(', ');
+        const top30 = (d30.opportunity_shortlist || []).slice(0, 3).map(x => `${x.symbol} (${x.total_score})`).join(', ');
+        const meas10 = (d10.opportunity_shortlist || []).filter(x => x.delivery_evidence_state === 'MEASURED').length;
+        const meas30 = (d30.opportunity_shortlist || []).filter(x => x.delivery_evidence_state === 'MEASURED').length;
+        body.innerHTML = `
+          <table class="w-full text-left font-mono text-xs border border-theme">
+            <thead class="border-b border-theme"><tr><th class="py-1.5 px-2">Metric (${escapeHtml(d30.session_date)})</th><th class="py-1.5 px-2">Original 10 Sessions</th><th class="py-1.5 px-2">Expanded 30 Sessions</th></tr></thead>
+            <tbody class="divide-y divide-theme">
+              <tr><td class="py-1.5 px-2">Eligible Universe</td><td class="py-1.5 px-2">${ov10.eligible_count}</td><td class="py-1.5 px-2">${ov30.eligible_count}</td></tr>
+              <tr><td class="py-1.5 px-2">Above 20-SMA</td><td class="py-1.5 px-2">${ov10.pct_above_20_sma ?? 'Insufficient history'}</td><td class="py-1.5 px-2">${ov30.pct_above_20_sma ?? 'Insufficient history'}%</td></tr>
+              <tr><td class="py-1.5 px-2">Delivery MEASURED (Top 10)</td><td class="py-1.5 px-2">${meas10}/10</td><td class="py-1.5 px-2">${meas30}/10</td></tr>
+              <tr><td class="py-1.5 px-2">Top 3 Ranked</td><td class="py-1.5 px-2">${escapeHtml(top10)}</td><td class="py-1.5 px-2">${escapeHtml(top30)}</td></tr>
+            </tbody>
+          </table>
+        `;
+      } catch (err) {
+        body.textContent = 'Comparison failed to load.';
+      }
+    }
+
+    document.getElementById('miArchiveSelect')?.addEventListener('change', loadMarketIntelligence);
+    document.getElementById('miDateSelect')?.addEventListener('change', loadMarketIntelligence);
+    document.getElementById('miLimitSelect')?.addEventListener('change', loadMarketIntelligence);
+    document.getElementById('miRefreshBtn')?.addEventListener('click', loadMarketIntelligence);
+    document.getElementById('miCompareBtn')?.addEventListener('click', compareMarketIntelligenceArchives);
+    document.getElementById('miCloseCompareBtn')?.addEventListener('click', () => document.getElementById('miComparisonPanel')?.classList.add('hidden'));
+    document.getElementById('miCloseDetailBtn')?.addEventListener('click', clearMarketIntelligenceDetail);
+    document.getElementById('miDetailBackdrop')?.addEventListener('click', clearMarketIntelligenceDetail);
+    document.getElementById('toggleSystemHealthBtn')?.addEventListener('click', () => {
+      const box = document.getElementById('systemHealthDetails');
+      const btn = document.getElementById('toggleSystemHealthBtn');
+      if (!box || !btn) return;
+      const isHidden = box.classList.toggle('hidden');
+      btn.setAttribute('aria-expanded', String(!isHidden));
+      btn.textContent = isHidden ? 'System Health / Details ▾' : 'System Health / Details ▴';
+    });
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') clearMarketIntelligenceDetail();
+    });
+    document.getElementById('miShortlistBody')?.addEventListener('click', (ev) => {
+      const tr = ev.target?.closest?.('tr[data-mi-key]');
+      if (!tr) return;
+      openMarketIntelligenceDetail(tr.getAttribute('data-mi-key'));
+    });
+    document.getElementById('miTopGainersBody')?.addEventListener('click', (ev) => {
+      const tr = ev.target?.closest?.('tr[data-mi-key]');
+      if (!tr) return;
+      openMarketIntelligenceDetail(tr.getAttribute('data-mi-key'));
+    });
+    document.getElementById('miHighDelivBody')?.addEventListener('click', (ev) => {
+      const tr = ev.target?.closest?.('tr[data-mi-key]');
+      if (!tr) return;
+      openMarketIntelligenceDetail(tr.getAttribute('data-mi-key'));
+    });
+    document.getElementById('miSearchInput')?.addEventListener('input', renderMarketIntelligenceTable);
+    document.getElementById('miSortSelect')?.addEventListener('change', renderMarketIntelligenceTable);
+
+    function renderMarketMovers() {
+      const gainBody = document.getElementById('miTopGainersBody');
+      const delivBody = document.getElementById('miHighDelivBody');
+      if (!miLatestReport || miLatestReport.status !== 'AVAILABLE') {
+        if (gainBody) gainBody.innerHTML = '<tr><td colspan="4" class="py-3 text-center text-theme-secondary">UNAVAILABLE</td></tr>';
+        if (delivBody) delivBody.innerHTML = '<tr><td colspan="4" class="py-3 text-center text-theme-secondary">UNAVAILABLE</td></tr>';
+        return;
+      }
+      const shortlist = miLatestReport.opportunity_shortlist || [];
+      if (gainBody) {
+        const gainers = shortlist
+          .filter(r => r.daily_change_pct !== null && r.daily_change_pct !== undefined)
+          .slice()
+          .sort((a, b) => Number(b.daily_change_pct) - Number(a.daily_change_pct))
+          .slice(0, 8);
+        gainBody.innerHTML = gainers.length ? gainers.map(r => {
+          const chg = Number(r.daily_change_pct);
+          return `<tr class="hover:bg-slate-100 dark:hover:bg-slate-800/40 cursor-pointer" data-mi-key="${escapeHtml(r.isin || r.symbol)}">
+            <td class="py-1.5 pr-2 font-semibold text-theme-primary">${escapeHtml(r.symbol)}</td>
+            <td class="py-1.5 px-2 font-mono">₹${r.close}</td>
+            <td class="py-1.5 px-2 font-mono ${chg >= 0 ? 'text-emerald-500' : 'text-rose-500'}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</td>
+            <td class="py-1.5 pl-2 font-mono">${r.total_score}/100</td>
+          </tr>`;
+        }).join('') : '<tr><td colspan="4" class="py-3 text-center text-theme-secondary">No gainers in shortlist.</td></tr>';
+      }
+      if (delivBody) {
+        const delivs = shortlist
+          .filter(r => r.delivery_pct !== null && r.delivery_pct !== undefined)
+          .slice()
+          .sort((a, b) => Number(b.delivery_pct) - Number(a.delivery_pct))
+          .slice(0, 8);
+        delivBody.innerHTML = delivs.length ? delivs.map(r => {
+          const chg = r.daily_change_pct !== null && r.daily_change_pct !== undefined ? `${Number(r.daily_change_pct) >= 0 ? '+' : ''}${Number(r.daily_change_pct).toFixed(2)}%` : 'N/A';
+          const vol = r.volume_ratio !== null && r.volume_ratio !== undefined ? `${Number(r.volume_ratio).toFixed(2)}x` : 'N/A';
+          return `<tr class="hover:bg-slate-100 dark:hover:bg-slate-800/40 cursor-pointer" data-mi-key="${escapeHtml(r.isin || r.symbol)}">
+            <td class="py-1.5 pr-2 font-semibold text-theme-primary">${escapeHtml(r.symbol)}</td>
+            <td class="py-1.5 px-2 font-mono text-emerald-400">${Number(r.delivery_pct).toFixed(2)}%</td>
+            <td class="py-1.5 px-2 font-mono">${escapeHtml(chg)}</td>
+            <td class="py-1.5 pl-2 font-mono">${escapeHtml(vol)}</td>
+          </tr>`;
+        }).join('') : '<tr><td colspan="4" class="py-3 text-center text-theme-secondary">No delivery movers in shortlist.</td></tr>';
+      }
+    }
+
     // --- NSE Market-Wide Opportunity Scanner Controller ---
     let scannerRequestSeq = 0;
 
@@ -8467,7 +9220,7 @@
 
     // Initialize and auto-refresh every 5 seconds
     refreshScan();
-    loadHistoricalSessions();
+    switchTab('intelligence');
     loadAdminResearchPanel();
     setInterval(refreshScan, 5000);
   </script>
