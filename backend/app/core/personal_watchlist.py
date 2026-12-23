@@ -280,6 +280,7 @@ class PersonalWatchlistStore:
                 avoid_by_sym.setdefault(str(aw["symbol"]).upper(), aw)
 
         quotes_map = live_quotes_by_symbol if (live_eligible and isinstance(live_quotes_by_symbol, dict)) else {}
+        now_iso = _utc_now_iso()
         enriched: List[Dict[str, Any]] = []
         for it in items:
             sym = it["symbol"]
@@ -294,6 +295,7 @@ class PersonalWatchlistStore:
                     "freshness": eod_report.get("data_freshness") or "HISTORICAL_EOD",
                     "session_date": match.get("session_date") or eod_report.get("session_date"),
                     "archive_source": eod_report.get("archive_source") or archive_source,
+                    "last_enriched_at_utc": now_iso,
                     "close": match.get("close"),
                     "daily_change_pct": match.get("daily_change_pct"),
                     "delivery_pct": match.get("delivery_pct"),
@@ -311,6 +313,7 @@ class PersonalWatchlistStore:
                     "freshness": eod_report.get("data_freshness") or "HISTORICAL_EOD",
                     "session_date": eod_report.get("session_date"),
                     "archive_source": eod_report.get("archive_source") or archive_source,
+                    "last_enriched_at_utc": now_iso,
                     "close": avoid_match.get("close"),
                     "daily_change_pct": avoid_match.get("daily_change_pct"),
                     "delivery_pct": None,
@@ -330,6 +333,7 @@ class PersonalWatchlistStore:
                     "freshness": "UNAVAILABLE",
                     "session_date": eod_report.get("session_date") or session_date,
                     "archive_source": eod_report.get("archive_source") or archive_source,
+                    "last_enriched_at_utc": None,
                     "close": None,
                     "daily_change_pct": None,
                     "delivery_pct": None,
@@ -348,6 +352,7 @@ class PersonalWatchlistStore:
                     "cmp": lq.get("cmp"),
                     "change_pct": lq.get("change_pct"),
                     "exchange_time": lq.get("exchange_time"),
+                    "last_updated_at_utc": now_iso,
                 }
             else:
                 live_block = {
@@ -355,7 +360,21 @@ class PersonalWatchlistStore:
                     "cmp": None,
                     "change_pct": None,
                     "exchange_time": None,
+                    "last_updated_at_utc": None,
                 }
+
+            timestamps_block = {
+                "added_at_utc": it.get("added_at_utc"),
+                "eod_session_date": eod_block.get("session_date"),
+                "last_eod_enriched_at_utc": eod_block.get("last_enriched_at_utc"),
+                "last_live_updated_at_utc": live_block.get("last_updated_at_utc"),
+                "live_exchange_time": live_block.get("exchange_time"),
+                "effective_last_updated_utc": (
+                    live_block.get("last_updated_at_utc")
+                    or eod_block.get("last_enriched_at_utc")
+                    or it.get("added_at_utc")
+                ),
+            }
 
             enriched.append(
                 {
@@ -363,10 +382,11 @@ class PersonalWatchlistStore:
                     "watchlist_status": STATUS_SAVED,
                     "eod": eod_block,
                     "live": live_block,
+                    "timestamps": timestamps_block,
                 }
             )
 
-        refreshed_at = _utc_now_iso()
+        refreshed_at = now_iso
         return {
             "items": enriched,
             "count": len(enriched),

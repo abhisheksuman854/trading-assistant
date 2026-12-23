@@ -1916,7 +1916,7 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-center gap-2">
         <!-- Active Session Identity Indicator -->
         <div id="adminSessionIdentityPill"
           class="sub-card-theme border border-theme text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-2"
@@ -3094,6 +3094,7 @@
               <span id="pwCountSummary" class="tl-badge-sm sub-card-theme border border-theme text-theme-primary">0 saved</span>
               <span id="pwLatestDateSummary" class="tl-badge-sm sub-card-theme border border-theme text-theme-secondary">Latest EOD: --</span>
               <span id="pwEodAvailSummary" class="tl-badge-sm sub-card-theme border border-theme text-theme-secondary">EOD: --</span>
+              <span id="pwLastRefreshedSummary" class="tl-badge-sm sub-card-theme border border-theme text-theme-secondary">Refreshed: --</span>
               <span id="pwBrokerBadge" class="tl-badge-sm bg-amber-500/10 text-amber-400 border border-amber-500/30">BROKER DISCONNECTED</span>
               <span id="pwSyncBadge" class="tl-badge-sm bg-slate-500/10 text-slate-400 border border-slate-500/30">BROKER SYNC NOT AVAILABLE / NOT VERIFIED</span>
             </div>
@@ -3101,6 +3102,16 @@
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <input id="pwFilterInput" type="text" placeholder="Filter saved..." aria-label="Filter saved instruments"
               class="tl-control sub-card-theme border border-theme px-2.5 text-theme-primary w-36" />
+            <select id="pwSortField" aria-label="Sort saved instruments"
+              class="tl-control sub-card-theme border border-theme px-2.5 text-theme-primary">
+              <option value="symbol" selected>Sort: Symbol</option>
+              <option value="score">Sort: Opportunity Score</option>
+              <option value="close">Sort: Last EOD Close</option>
+              <option value="delivery">Sort: Delivery %</option>
+              <option value="updated">Sort: Last Updated</option>
+            </select>
+            <button type="button" id="pwSortDirBtn" aria-label="Toggle sort direction"
+              class="tl-control sub-card-theme border border-theme hover:border-sky-500 text-theme-primary px-2.5 font-mono">↑ Asc</button>
             <select id="pwArchiveSelect" aria-label="Personal Watchlist EOD Archive"
               class="tl-control sub-card-theme border border-theme px-2.5 text-theme-primary tl-num">
               <option value="original_10">Original 10 Sessions</option>
@@ -3278,8 +3289,8 @@
               Loading verified Public NSE EOD intelligence...
             </p>
           </div>
-          <div class="flex flex-wrap items-center gap-2 text-xs">
-            <select id="miArchiveSelect" aria-label="Research Archive Source" class="sub-card-theme border border-theme rounded px-2.5 py-1.5 text-theme-primary font-mono">
+          <div class="flex flex-wrap items-center gap-2 text-xs min-w-0">
+            <select id="miArchiveSelect" aria-label="Research Archive Source" class="sub-card-theme border border-theme rounded px-2.5 py-1.5 text-theme-primary font-mono" style="max-width: 100%;">
               <option value="original_10" selected>Original 10 Sessions</option>
               <option value="candidate_30">Expanded 30 Sessions</option>
               <option value="candidate_32">Expanded 32 Sessions (through 21 Dec 2026)</option>
@@ -3489,7 +3500,7 @@
           </div>
           <div class="sub-card-theme border border-theme rounded-lg p-3 space-y-2">
             <div class="text-xs font-semibold text-theme-primary">Methodology, Liquidity Policy &amp; Provenance</div>
-            <div id="miMethodologyBody" class="text-xs text-theme-secondary space-y-1 max-h-56 overflow-y-auto">Loading...</div>
+            <div id="miMethodologyBody" class="text-xs text-theme-secondary space-y-1 max-h-56 overflow-y-auto" style="overflow-wrap: anywhere;">Loading...</div>
           </div>
         </div>
       </div>
@@ -9589,6 +9600,53 @@
     let pwRequestSeq = 0;
     let pwLoadState = 'INITIAL_LOADING';
     let pwHasLoadedOnce = false;
+    const pwSortState = { field: 'symbol', dir: 'asc' };
+
+    function formatShortTs(isoStr) {
+      if (!isoStr) return 'Unavailable';
+      const ms = Date.parse(isoStr);
+      if (!Number.isFinite(ms)) return 'Unavailable';
+      return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    }
+
+    function sortPersonalWatchlistItems(rawItems) {
+      const list = (rawItems || []).slice();
+      const field = pwSortState.field || 'symbol';
+      const dirMult = pwSortState.dir === 'desc' ? -1 : 1;
+
+      const numericVal = (it) => {
+        const eod = it.eod || {};
+        let raw = null;
+        if (field === 'score') raw = eod.opportunity_score;
+        else if (field === 'close') raw = eod.close;
+        else if (field === 'delivery') raw = eod.delivery_pct;
+        else if (field === 'updated') {
+          const ts = it.timestamps?.effective_last_updated_utc || eod.last_enriched_at_utc || it.added_at_utc;
+          const ms = ts ? Date.parse(ts) : NaN;
+          return Number.isFinite(ms) ? ms : null;
+        }
+        if (raw === null || raw === undefined || raw === '') return null;
+        const n = Number(raw);
+        return Number.isFinite(n) ? n : null;
+      };
+
+      list.sort((a, b) => {
+        if (field === 'symbol') {
+          const cmp = String(a.symbol || '').toUpperCase().localeCompare(String(b.symbol || '').toUpperCase());
+          return cmp * dirMult;
+        }
+        const va = numericVal(a);
+        const vb = numericVal(b);
+        if (va === null && vb === null) {
+          return String(a.symbol || '').toUpperCase().localeCompare(String(b.symbol || '').toUpperCase());
+        }
+        if (va === null) return 1;
+        if (vb === null) return -1;
+        if (va !== vb) return (va - vb) * dirMult;
+        return String(a.symbol || '').toUpperCase().localeCompare(String(b.symbol || '').toUpperCase());
+      });
+      return list;
+    }
 
     function isInstrumentSaved(symbol, isin = null) {
       const sym = String(symbol || '').trim().toUpperCase();
@@ -9632,13 +9690,18 @@
       const countEl = document.getElementById('pwCountSummary');
       const dateEl = document.getElementById('pwLatestDateSummary');
       const availEl = document.getElementById('pwEodAvailSummary');
+      const refreshedEl = document.getElementById('pwLastRefreshedSummary');
 
       const data = personalWatchlistData || { items: [] };
       const allItems = data.items || [];
       const filterQ = (document.getElementById('pwFilterInput')?.value || '').trim().toUpperCase();
-      const items = filterQ
+      const filtered = filterQ
         ? allItems.filter(it => String(it.symbol || '').toUpperCase().includes(filterQ) || String(it.isin || '').toUpperCase().includes(filterQ))
         : allItems;
+      const items = sortPersonalWatchlistItems(filtered);
+
+      const dirBtn = document.getElementById('pwSortDirBtn');
+      if (dirBtn) dirBtn.textContent = pwSortState.dir === 'desc' ? '↓ Desc' : '↑ Asc';
 
       const conn = data.broker_connection_status || 'BROKER DISCONNECTED';
       if (brokerBadge) {
@@ -9653,6 +9716,9 @@
       if (availEl) {
         const availCnt = allItems.filter(it => it.eod?.status === 'EOD DATA AVAILABLE').length;
         availEl.textContent = allItems.length ? `EOD: ${availCnt}/${allItems.length} available` : 'EOD: Ready';
+      }
+      if (refreshedEl) {
+        refreshedEl.textContent = data.last_refreshed_at_utc ? `Refreshed: ${formatShortTs(data.last_refreshed_at_utc)}` : 'Refreshed: --';
       }
       if (noticeEl) {
         noticeEl.textContent = conn === 'AUTHENTICATED'
@@ -9684,11 +9750,11 @@
                     <span class="font-semibold text-sm text-theme-primary">${escapeHtml(it.symbol)}</span>
                     <span class="tl-badge-sm bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">${escapeHtml(it.watchlist_status || 'SAVED')}</span>
                   </div>
-                  <div class="text-[11px] text-theme-secondary mt-0.5">${escapeHtml(eod.isin || it.isin || 'ISIN unavailable')} · ${escapeHtml(it.exchange || 'NSE')}</div>
+                  <div class="text-[11px] text-theme-secondary mt-0.5">${escapeHtml(eod.isin || it.isin || 'ISIN unavailable')} · ${escapeHtml(it.exchange || 'NSE')} · Added ${escapeHtml(formatShortTs(it.timestamps?.added_at_utc || it.added_at_utc))}</div>
                 </td>
                 <td class="py-3 px-3">
                   ${eodAvail
-                    ? `<div class="tl-num text-theme-primary">₹${Number(eod.close).toFixed(2)}</div><div class="text-[11px] text-theme-secondary">${escapeHtml(eod.session_date || '--')} · ${escapeHtml(eod.archive_source || '')} · HISTORICAL_EOD</div>`
+                    ? `<div class="tl-num text-theme-primary">₹${Number(eod.close).toFixed(2)}</div><div class="text-[11px] text-theme-secondary">${escapeHtml(eod.session_date || '--')} · ${escapeHtml(eod.archive_source || '')} · EOD synced ${escapeHtml(formatShortTs(eod.last_enriched_at_utc))}</div>`
                     : `<div class="text-amber-400 font-medium">${escapeHtml(eod.availability_detail === 'ARCHIVE_UNAVAILABLE' ? 'ARCHIVE UNAVAILABLE' : 'ABSENT FROM ARCHIVE')}</div><div class="text-[11px] text-theme-secondary">${escapeHtml(eod.availability_detail === 'ARCHIVE_UNAVAILABLE' ? 'Selected archive or date is unavailable.' : `Not present in ${eod.archive_source || 'selected archive'}.`)}</div>`
                   }
                 </td>
@@ -9702,7 +9768,7 @@
                 <td class="py-3 px-3 text-right tl-num text-theme-primary">${escapeHtml(scoreStr)}</td>
                 <td class="py-3 px-3 text-right tl-num">
                   ${liveAvail
-                    ? `<div class="text-emerald-400">₹${Number(live.cmp).toFixed(2)}</div><div class="text-[10px] text-emerald-400">LIVE QUOTE AVAILABLE</div>`
+                    ? `<div class="text-emerald-400">₹${Number(live.cmp).toFixed(2)}</div><div class="text-[10px] text-emerald-400">LIVE · ${escapeHtml(formatShortTs(live.exchange_time || live.last_updated_at_utc))}</div>`
                     : `<div class="text-theme-secondary">Unavailable</div><div class="text-[10px] text-theme-secondary">${escapeHtml(live.status || 'LIVE QUOTE UNAVAILABLE')}</div>`
                   }
                 </td>
@@ -9935,6 +10001,16 @@
     });
 
     document.getElementById('pwFilterInput')?.addEventListener('input', renderPersonalWatchlist);
+    document.getElementById('pwSortField')?.addEventListener('change', (ev) => {
+      const val = ev.target?.value || 'symbol';
+      pwSortState.field = val;
+      pwSortState.dir = val === 'symbol' ? 'asc' : 'desc';
+      renderPersonalWatchlist();
+    });
+    document.getElementById('pwSortDirBtn')?.addEventListener('click', () => {
+      pwSortState.dir = pwSortState.dir === 'asc' ? 'desc' : 'asc';
+      renderPersonalWatchlist();
+    });
     document.getElementById('pwRefreshBtn')?.addEventListener('click', loadPersonalWatchlist);
     document.getElementById('pwArchiveSelect')?.addEventListener('change', loadPersonalWatchlist);
 

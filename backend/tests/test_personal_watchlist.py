@@ -324,6 +324,84 @@ class TestPersonalWatchlist(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_06_timestamps_legacy_compat_and_frontend_sorting(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            state_dir = Path(td)
+            # Legacy v0/v1 entry missing observation_date and last_refreshed_at_utc
+            legacy_payload = {
+                "schema_version": 1,
+                "items": [{"symbol": "LEGACYCO", "isin": "INE111A01011"}],
+            }
+            (state_dir / PersonalWatchlistStore.FILENAME).write_text(
+                json.dumps(legacy_payload), encoding="utf-8"
+            )
+            store = PersonalWatchlistStore(state_dir=state_dir)
+            self.assertEqual(len(store.list_raw_items()), 1)
+
+            fake_report = {
+                "status": "AVAILABLE",
+                "archive_source": "candidate_32",
+                "session_date": "2026-12-21",
+                "data_freshness": "HISTORICAL_EOD",
+                "opportunity_shortlist": [
+                    {
+                        "symbol": "LEGACYCO",
+                        "isin": "INE111A01011",
+                        "session_date": "2026-12-21",
+                        "close": 250.0,
+                        "daily_change_pct": 1.5,
+                        "delivery_pct": 55.0,
+                        "delivery_evidence_state": "MEASURED",
+                        "total_score": 78.0,
+                    }
+                ],
+            }
+            # Disconnected: EOD enriched timestamp present; live timestamps must be None
+            v_disc = store.build_enriched_view(
+                archive_source="candidate_32",
+                eod_lookup_fn=lambda _s, _d: fake_report,
+                live_snapshot={"data_status": "UNAVAILABLE", "signals": {"broker_auth_status": "EXPLICIT_AUTH_REQUIRED"}},
+            )
+            ts_disc = v_disc["items"][0]["timestamps"]
+            self.assertIsNotNone(ts_disc["last_eod_enriched_at_utc"])
+            self.assertIsNone(ts_disc["last_live_updated_at_utc"])
+            self.assertIsNone(ts_disc["live_exchange_time"])
+            self.assertEqual(ts_disc["eod_session_date"], "2026-12-21")
+
+            # Failed EOD lookup: last_eod_enriched_at_utc must be None
+            v_fail = store.build_enriched_view(
+                archive_source="candidate_32",
+                eod_lookup_fn=lambda _s, _d: {"status": "UNAVAILABLE", "reason": "NO_DATA"},
+                live_snapshot={"data_status": "UNAVAILABLE", "signals": {"broker_auth_status": "EXPLICIT_AUTH_REQUIRED"}},
+            )
+            self.assertIsNone(v_fail["items"][0]["timestamps"]["last_eod_enriched_at_utc"])
+
+            # Live eligible: live timestamps populated separately from EOD
+            v_live = store.build_enriched_view(
+                archive_source="candidate_32",
+                eod_lookup_fn=lambda _s, _d: fake_report,
+                live_snapshot={"data_status": "LIVE", "signals": {"broker_auth_status": "AUTHENTICATED"}},
+                live_quotes_by_symbol={"LEGACYCO": {"cmp": 252.0, "change_pct": 0.8, "exchange_time": "2026-12-23T15:15:00+05:30"}},
+            )
+            ts_live = v_live["items"][0]["timestamps"]
+            self.assertIsNotNone(ts_live["last_live_updated_at_utc"])
+            self.assertEqual(ts_live["live_exchange_time"], "2026-12-23T15:15:00+05:30")
+
+        html = (Path(__file__).resolve().parents[2] / "frontend" / "index.html").read_text(encoding="utf-8")
+        for token in (
+            'id="pwSortField"',
+            'id="pwSortDirBtn"',
+            'id="pwLastRefreshedSummary"',
+            'sortPersonalWatchlistItems',
+            'formatShortTs',
+            'value="symbol"',
+            'value="score"',
+            'value="close"',
+            'value="delivery"',
+            'value="updated"',
+        ):
+            self.assertIn(token, html)
+
 
 if __name__ == "__main__":
     unittest.main()
