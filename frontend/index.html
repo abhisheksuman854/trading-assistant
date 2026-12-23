@@ -372,6 +372,14 @@
       padding: 0.75rem;
     }
 
+    .p-3\.5 {
+      padding: 0.875rem;
+    }
+
+    .gap-3\.5 {
+      gap: 0.875rem;
+    }
+
     .p-4 {
       padding: 1rem;
     }
@@ -564,8 +572,91 @@
       overflow-x: auto;
     }
 
+    .overflow-y-auto {
+      overflow-y: auto;
+    }
+
     .min-w-0 {
       min-width: 0;
+    }
+
+    .text-right {
+      text-align: right;
+    }
+
+    .tl-num {
+      font-variant-numeric: tabular-nums;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .tl-control {
+      height: 34px;
+      line-height: 1.25;
+      border-radius: 0.375rem;
+    }
+
+    .tl-badge-sm {
+      display: inline-flex;
+      align-items: center;
+      font-size: 11px;
+      line-height: 1.2;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      font-weight: 600;
+    }
+
+    .sticky-th th {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .tl-skeleton {
+      display: inline-block;
+      height: 0.75rem;
+      border-radius: 0.25rem;
+      background: rgba(148, 163, 184, 0.18);
+      width: 100%;
+    }
+
+    @keyframes tl-spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .tl-spinner {
+      display: inline-block;
+      width: 0.7rem;
+      height: 0.7rem;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 9999px;
+      animation: tl-spin 0.65s linear infinite;
+      flex-shrink: 0;
+    }
+
+    .tl-cta-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      white-space: nowrap;
+    }
+
+    .tl-cta-btn:focus-visible {
+      outline: 2px solid #38bdf8;
+      outline-offset: 1px;
+    }
+
+    @media (min-width: 768px) {
+      .md\:block {
+        display: block !important;
+      }
+
+      .md\:hidden {
+        display: none !important;
+      }
     }
 
     #miDetailBackdrop {
@@ -581,15 +672,33 @@
       bottom: 0;
       right: 0;
       z-index: 50;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      max-height: 100vh;
+      overflow: hidden;
       width: 100%;
       max-width: 100vw;
       border-left: 1px solid rgba(16, 185, 129, 0.35);
       box-shadow: -12px 0 36px rgba(0, 0, 0, 0.45);
     }
 
+    #miDetailBody {
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
     @media (min-width: 640px) {
       #miDetailDrawer {
         width: 640px;
+      }
+    }
+
+    @media (min-width: 768px) {
+      .md\:col-span-2 {
+        grid-column: span 2 / span 2;
       }
     }
 
@@ -2057,11 +2166,17 @@
 
           <div class="ws-group" data-ws-group="screener">
             <div class="ws-group-title">3. Screener &amp; Watchlist</div>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-personal-watchlist" data-action="switch-tab"
+              data-tab="personal-watchlist" id="tab-personal-watchlist" data-workspace="screener" title="My Personal Watchlist"
+              class="nav-item">
+              <i class="fa-solid fa-eye shrink-0"></i>
+              <span class="sidebar-label">My Personal Watchlist</span>
+            </button>
             <button type="button" role="tab" aria-selected="false" aria-controls="panel-watchlist" data-action="switch-tab"
-              data-tab="watchlist" id="tab-watchlist" data-workspace="screener" title="Public EOD & Live Watchlist"
+              data-tab="watchlist" id="tab-watchlist" data-workspace="screener" title="Public NSE EOD Research"
               class="nav-item">
               <i class="fa-solid fa-list-check shrink-0"></i>
-              <span class="sidebar-label">Watchlist Quick Scanner</span>
+              <span class="sidebar-label">Public NSE EOD Research</span>
             </button>
           </div>
 
@@ -2968,7 +3083,67 @@
       </div>
     </section>
 
-    <!-- TAB 3: Watchlist & Public NSE EOD Research -->
+    <!-- TAB: My Personal Watchlist (Local-First) -->
+    <section id="panel-personal-watchlist" class="hidden space-y-5">
+      <div class="card-theme border rounded-xl p-5 space-y-4" id="personalWatchlistSection">
+        <div class="flex flex-wrap items-start justify-between gap-4 border-b border-theme pb-4">
+          <div class="space-y-1.5">
+            <h2 class="text-lg font-semibold text-theme-primary tracking-tight">My Personal Watchlist</h2>
+            <p class="text-xs text-theme-secondary">Track saved instruments and review their latest verified market evidence.</p>
+            <div id="pwSummaryBar" class="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-theme-secondary">
+              <span id="pwCountSummary" class="tl-badge-sm sub-card-theme border border-theme text-theme-primary">0 saved</span>
+              <span id="pwLatestDateSummary" class="tl-badge-sm sub-card-theme border border-theme text-theme-secondary">Latest EOD: --</span>
+              <span id="pwEodAvailSummary" class="tl-badge-sm sub-card-theme border border-theme text-theme-secondary">EOD: --</span>
+              <span id="pwBrokerBadge" class="tl-badge-sm bg-amber-500/10 text-amber-400 border border-amber-500/30">BROKER DISCONNECTED</span>
+              <span id="pwSyncBadge" class="tl-badge-sm bg-slate-500/10 text-slate-400 border border-slate-500/30">BROKER SYNC NOT AVAILABLE / NOT VERIFIED</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <input id="pwFilterInput" type="text" placeholder="Filter saved..." aria-label="Filter saved instruments"
+              class="tl-control sub-card-theme border border-theme px-2.5 text-theme-primary w-36" />
+            <select id="pwArchiveSelect" aria-label="Personal Watchlist EOD Archive"
+              class="tl-control sub-card-theme border border-theme px-2.5 text-theme-primary tl-num">
+              <option value="original_10">Original 10 Sessions</option>
+              <option value="candidate_30">Expanded 30 Sessions</option>
+              <option value="candidate_32" selected>Expanded 32 Sessions (21 Dec)</option>
+            </select>
+            <input id="pwSymbolInput" type="text" placeholder="Add symbol (e.g. RELIANCE)" aria-label="Add stock symbol"
+              class="tl-control sub-card-theme border border-theme px-2.5 text-theme-primary tl-num uppercase w-44" />
+            <button type="button" id="pwAddBtn" class="tl-control bg-emerald-600 hover:bg-emerald-500 text-white px-3 font-semibold">+ Add Stock</button>
+            <button type="button" id="pwRefreshBtn" class="tl-control sub-card-theme border border-theme hover:border-sky-500 text-theme-primary px-3 font-semibold">Refresh</button>
+          </div>
+        </div>
+
+        <p id="pwNoticeBanner" class="text-xs text-theme-secondary">
+          Angel One is not connected. Personal Watchlist works offline using verified Public NSE EOD data — no broker account required. Locally saved stocks are stored in TradeLens and do not automatically sync to the Angel One app.
+        </p>
+
+        <div id="pwActionFeedback" class="hidden text-xs font-medium"></div>
+
+        <div class="hidden md:block overflow-x-auto border border-theme rounded-lg max-h-[560px] overflow-y-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="sticky-th sub-card-theme border-b border-theme text-theme-secondary uppercase text-[10px] tracking-wider font-semibold">
+              <tr>
+                <th class="py-2.5 px-3">Instrument</th>
+                <th class="py-2.5 px-3">Latest EOD</th>
+                <th class="py-2.5 px-3 text-right">1D Change</th>
+                <th class="py-2.5 px-3 text-right">Delivery</th>
+                <th class="py-2.5 px-3 text-right">Opportunity Score</th>
+                <th class="py-2.5 px-3 text-right">Live Quote</th>
+                <th class="py-2.5 px-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="personalWatchlistBody" class="divide-y divide-theme">
+              <tr><td colspan="7" class="py-5 px-4 text-center text-theme-secondary">Loading Personal Watchlist...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="pwMobileCards" class="md:hidden space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Public NSE EOD Research & Live Watchlist -->
     <section id="panel-watchlist" class="hidden space-y-6">
       <div class="card-theme border rounded-xl p-5 space-y-4" id="publicNseEodSection">
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -2983,6 +3158,11 @@
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs">
+            <select id="publicEodArchiveSelect" aria-label="Public NSE EOD Archive Source" class="sub-card-theme border border-theme rounded px-2.5 py-1.5 text-theme-primary font-mono">
+              <option value="original_10">Original 10 Sessions</option>
+              <option value="candidate_30">Expanded 30 Sessions</option>
+              <option value="candidate_32">Expanded 32 Sessions (21 Dec)</option>
+            </select>
             <select id="publicEodSymbolSelect" class="sub-card-theme border border-theme rounded px-2.5 py-1.5 text-theme-primary font-mono">
               <option value="Nifty 50">Nifty 50 (Index)</option>
               <option value="Nifty Bank">Nifty Bank (Index)</option>
@@ -3007,6 +3187,13 @@
           <div id="publicEodChartEmpty" class="hidden text-center text-xs text-theme-secondary py-6">
             Public NSE EOD chart data is currently UNAVAILABLE.
           </div>
+        </div>
+
+        <div id="wlContextBanner" class="hidden sub-card-theme border border-sky-500/30 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span id="wlContextText" class="text-theme-primary">--</span>
+          <button type="button" id="wlBackToMiBtn" class="px-2.5 py-1 rounded border border-theme sub-card-theme text-theme-primary hover:border-sky-500 font-semibold">
+            ← Back to Market Intelligence
+          </button>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
@@ -3113,6 +3300,21 @@
           </div>
         </div>
 
+        <div id="miWorkflowStrip" class="sub-card-theme border border-theme rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <span class="font-semibold text-theme-secondary uppercase tracking-wider">Decision Workflow:</span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" data-mi-step="conditions" class="px-2 py-1 rounded border border-theme hover:border-sky-500 text-theme-primary font-medium">1. Market Conditions</button>
+            <span class="text-theme-secondary">→</span>
+            <button type="button" data-mi-step="opportunities" class="px-2 py-1 rounded border border-theme hover:border-sky-500 text-theme-primary font-medium">2. Opportunity Discovery</button>
+            <span class="text-theme-secondary">→</span>
+            <button type="button" data-mi-step="evidence" class="px-2 py-1 rounded border border-theme hover:border-sky-500 text-theme-primary font-medium">3. Evidence Review</button>
+            <span class="text-theme-secondary">→</span>
+            <button type="button" data-mi-step="risk" class="px-2 py-1 rounded border border-theme hover:border-amber-500 text-theme-primary font-medium">4. Risk Assessment</button>
+            <span class="text-theme-secondary">→</span>
+            <button type="button" data-mi-step="watchlist" class="px-2 py-1 rounded border border-theme hover:border-emerald-500 text-theme-primary font-medium">5. Watchlist Tracking</button>
+          </div>
+        </div>
+
         <div id="miKpiStrip" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
           <div class="sub-card-theme border border-theme rounded-lg p-3">
             <div class="text-theme-secondary">Nifty 50</div>
@@ -3139,6 +3341,10 @@
             <div id="miKpiSma20" class="text-sm font-bold font-mono text-theme-primary mt-1">--</div>
             <div class="text-[10px] text-theme-secondary mt-0.5">20-session SMA</div>
           </div>
+        </div>
+
+        <div id="miConditionsSummary" class="sub-card-theme border border-theme rounded-lg px-3 py-2 text-xs text-theme-secondary">
+          Loading market conditions summary...
         </div>
 
         <div id="miBreadthGrid" class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
@@ -3176,10 +3382,13 @@
           <div id="miComparisonBody" class="overflow-x-auto text-theme-secondary">Loading comparison...</div>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start pt-2">
+        <div id="miShortlistSection" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start pt-2">
           <div class="lg:col-span-8 min-w-0 space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="text-xs font-semibold text-theme-primary">Top Opportunities (Research Only — Not an Order Instruction · Click row for evidence)</div>
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="text-xs font-semibold text-theme-primary">Top Opportunities (Research Only — Not an Order Instruction · Click row for evidence)</div>
+                <span id="miShortlistContext" class="text-[10px] font-mono text-theme-secondary">--</span>
+              </div>
               <div class="flex flex-wrap items-center gap-2 text-xs">
                 <input id="miSearchInput" type="text" placeholder="Search symbol or ISIN..." class="sub-card-theme border border-theme rounded px-2.5 py-1 text-theme-primary" />
                 <select id="miSortSelect" class="sub-card-theme border border-theme rounded px-2 py-1 text-theme-primary font-mono">
@@ -3253,11 +3462,19 @@
         <div id="miDetailBackdrop" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-[1px] z-40"></div>
         <aside id="miDetailDrawer" role="dialog" aria-modal="true" aria-labelledby="miDetailHeader"
           class="hidden fixed inset-y-0 right-0 z-50 w-full sm:w-[640px] lg:w-[740px] card-theme border-l border-emerald-500/30 shadow-2xl flex flex-col text-xs">
-          <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-theme">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-theme">
             <div id="miDetailHeader" class="font-semibold text-sm text-theme-primary">--</div>
-            <button type="button" id="miCloseDetailBtn" aria-label="Close detail drawer"
-              class="px-2.5 py-1 rounded border border-theme text-theme-secondary hover:text-theme-primary font-mono">Close (Esc)</button>
+            <div id="miDetailJumpBar" class="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <button type="button" data-mi-jump="miSecEvidence" class="tl-cta-btn px-2 py-1 rounded border border-theme text-theme-secondary hover:text-theme-primary">Evidence</button>
+              <button type="button" data-mi-jump="miSecRisks" class="tl-cta-btn px-2 py-1 rounded border border-theme text-amber-400 hover:border-amber-500">Risks</button>
+              <button type="button" data-mi-jump="miSecInvalidation" class="tl-cta-btn px-2 py-1 rounded border border-theme text-theme-secondary hover:text-theme-primary">Invalidation</button>
+              <button type="button" id="miSaveWatchlistBtn" class="tl-cta-btn min-w-[126px] px-2 py-1 rounded border border-sky-500/40 bg-sky-500/10 text-sky-400 hover:bg-sky-500/20 font-semibold">+ Save to Watchlist</button>
+              <button type="button" id="miOpenWatchlistBtn" class="tl-cta-btn min-w-[124px] px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 font-semibold">Watchlist Lookup →</button>
+              <button type="button" id="miCloseDetailBtn" aria-label="Close detail drawer"
+                class="tl-cta-btn px-2.5 py-1 rounded border border-theme text-theme-secondary hover:text-theme-primary font-mono">Close (Esc)</button>
+            </div>
           </div>
+          <div id="miDrawerActionFeedback" class="hidden px-4 py-2 border-b border-theme text-xs flex flex-wrap items-center justify-between gap-2"></div>
           <div id="miDetailBody" class="flex-1 overflow-y-auto p-4 grid grid-cols-1 md:grid-cols-2 gap-3 content-start"></div>
         </aside>
 
@@ -3755,7 +3972,7 @@
           <span class="text-xs text-theme-secondary font-mono"
             id="setupProgressFileLabel">.ops_state/stage_b_progress.json</span>
         </div>
-        <div id="setupOverviewGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div id="setupOverviewGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <!-- Rendered cleanly by JS via escapeHtml -->
         </div>
         <div id="setupEnvAndDevicesSummary" class="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
@@ -5962,7 +6179,8 @@
       scanner: { workspace: 'Opportunities', label: 'NSE Opportunity Scanner' },
       shortlist: { workspace: 'Opportunities', label: 'Top Shortlisted Trades' },
       vetoed: { workspace: 'Opportunities', label: 'Vetoed Gatekeeper' },
-      watchlist: { workspace: 'Screener & Watchlist', label: 'Watchlist Quick Scanner' },
+      'personal-watchlist': { workspace: 'Screener & Watchlist', label: 'My Personal Watchlist' },
+      watchlist: { workspace: 'Screener & Watchlist', label: 'Public NSE EOD Research' },
       options: { workspace: 'Stock Analysis & Charts', label: 'F&O Option Strike Selector' },
       verifier: { workspace: 'Stock Analysis & Charts', label: 'Tip Sanity Verifier' },
       fundamentals: { workspace: 'Research & Portfolio', label: 'Fundamental Health & DCF' },
@@ -6007,7 +6225,7 @@
     function switchTab(tabId, workspaceOverride = null) {
       const ovBtn = document.getElementById('ws-overview-btn');
       const useOverviewHighlight = workspaceOverride === 'overview' && tabId === 'scanner';
-      ['research', 'charts', 'scanner', 'shortlist', 'options', 'watchlist', 'intelligence', 'fundamentals', 'positions', 'vetoed', 'verifier', 'ledger', 'setup'].forEach(t => {
+      ['research', 'charts', 'scanner', 'shortlist', 'options', 'personal-watchlist', 'watchlist', 'intelligence', 'fundamentals', 'positions', 'vetoed', 'verifier', 'ledger', 'setup'].forEach(t => {
         const btn = document.getElementById(`tab-${t}`);
         const panel = document.getElementById(`panel-${t}`);
         if (!btn || !panel) return;
@@ -6047,7 +6265,11 @@
       } else if (tabId === 'ledger') {
         loadLedger();
       } else if (tabId === 'intelligence') {
-        loadMarketIntelligence();
+        if (!miLatestReport) loadMarketIntelligence();
+      } else if (tabId === 'personal-watchlist') {
+        loadPersonalWatchlist();
+      } else if (tabId === 'watchlist') {
+        if (!publicEodState.date) loadPublicNseEod();
       } else if (tabId === 'setup') {
         loadSetupState();
       }
@@ -7583,7 +7805,7 @@
         verification: { text: 'Verification Command', cls: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' }
       };
       const meta = labels[m] || labels.verification;
-      return `<span class="badge border ${meta.cls}">${escapeHtml(meta.text)}</span>`;
+      return `<span class="badge border shrink-0 whitespace-nowrap ${meta.cls}">${escapeHtml(meta.text)}</span>`;
     }
 
     function setSetupBanner(message, isError = false, isWarning = false) {
@@ -7891,12 +8113,12 @@
         gridEl.innerHTML = cards.map(c => {
           const m = statusVisualMeta(c.status);
           return `
-            <div class="sub-card-theme rounded-xl p-3.5 border space-y-1.5">
-              <div class="flex items-center justify-between gap-2">
+            <div class="sub-card-theme rounded-xl p-4 border space-y-2 min-w-0 flex flex-col justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-xs font-semibold text-theme-secondary">${escapeHtml(c.label)}</span>
-                <span class="badge border ${m.cls}">${escapeHtml(m.icon)} ${escapeHtml(m.label)}</span>
+                <span class="badge border shrink-0 whitespace-nowrap text-[10px] ${m.cls}">${escapeHtml(m.icon)} ${escapeHtml(m.label)}</span>
               </div>
-              <div class="text-xs text-theme-primary">${escapeHtml(c.detail)}</div>
+              <div class="text-xs text-theme-primary leading-relaxed">${escapeHtml(c.detail)}</div>
             </div>
           `;
         }).join('');
@@ -8086,9 +8308,9 @@
             `).join('');
             return `
               <details class="setup-details sub-card-theme rounded-xl border p-1">
-                <summary class="text-sm font-bold text-theme-primary">
-                  <span>${escapeHtml(rec.title)}</span>
-                  <span class="flex items-center gap-2">${machineBadgeHtml(rec.machine)}<span class="details-chevron text-xs">▶</span></span>
+                <summary class="text-sm font-bold text-theme-primary" style="min-height: 52px;">
+                  <span class="min-w-0">${escapeHtml(rec.title)}</span>
+                  <span class="flex items-center gap-2 shrink-0">${machineBadgeHtml(rec.machine)}<span class="details-chevron text-xs">▶</span></span>
                 </summary>
                 <div class="p-3 pt-1 space-y-2.5 text-xs">
                   <p class="text-theme-secondary"><strong class="text-theme-primary">Likely Cause:</strong> ${escapeHtml(rec.cause)}</p>
@@ -8473,6 +8695,8 @@
 
     // --- Public NSE EOD Research Controller (No Broker Auth Required) ---
     const publicEodState = {
+      source: 'original_10',
+      lastSource: null,
       date: '',
       search: '',
       offset: 0,
@@ -8492,31 +8716,51 @@
       const pageInfoEl = document.getElementById('publicEodPaginationInfo');
       const prevBtn = document.getElementById('publicEodPrevBtn');
       const nextBtn = document.getElementById('publicEodNextBtn');
+      const refreshBtn = document.getElementById('publicEodRefreshBtn');
+      const archiveSel = document.getElementById('publicEodArchiveSelect');
+      const src = archiveSel?.value || publicEodState.source || 'original_10';
+      const sourceChanged = publicEodState.lastSource !== null && publicEodState.lastSource !== src;
+      publicEodState.source = src;
+      publicEodState.lastSource = src;
       const sym = document.getElementById('publicEodSymbolSelect')?.value || 'Nifty 50';
       const dateSel = document.getElementById('publicEodDateSelect');
       const searchQ = document.getElementById('publicEodSearchInput')?.value || '';
-      publicEodState.date = dateSel?.value || '';
+      if (sourceChanged && dateSel) {
+        dateSel.innerHTML = '';
+        publicEodState.date = '';
+      } else {
+        publicEodState.date = dateSel?.value || publicEodState.date || '';
+      }
       publicEodState.search = searchQ;
       const reqId = ++publicEodState.requestSeq;
+      const hadRows = Boolean(publicEodState.hasLoadedOnce) && !sourceChanged;
+      if (refreshBtn) {
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = 'Refreshing...';
+      }
+      if (!hadRows && bodyEl) {
+        bodyEl.innerHTML = renderSkeletonRows(8, 5);
+      }
 
       try {
         const [chartRes, wlRes] = await Promise.all([
-          apiFetch(`/api/public-eod/chart?symbol=${encodeURIComponent(sym)}&limit=60`),
-          apiFetch(`/api/public-eod/watchlist?date=${encodeURIComponent(publicEodState.date)}&search=${encodeURIComponent(publicEodState.search)}&limit=${publicEodState.limit}&offset=${publicEodState.offset}`),
+          apiFetch(`/api/public-eod/chart?source=${encodeURIComponent(src)}&symbol=${encodeURIComponent(sym)}&limit=60`),
+          apiFetch(`/api/public-eod/watchlist?source=${encodeURIComponent(src)}&date=${encodeURIComponent(publicEodState.date)}&search=${encodeURIComponent(publicEodState.search)}&limit=${publicEodState.limit}&offset=${publicEodState.offset}`),
         ]);
-        if (reqId !== publicEodState.requestSeq) return;
+        if (reqId !== publicEodState.requestSeq) return false;
+        if (!chartRes.ok && !wlRes.ok) throw new Error(`HTTP_${wlRes.status}`);
         const chartData = chartRes.ok ? await chartRes.json() : { status: 'UNAVAILABLE', bars: [] };
         const wlData = wlRes.ok ? await wlRes.json() : { status: 'UNAVAILABLE', rows: [], matched_rows: 0, has_more: false, offset: 0 };
 
         if (statusBadge) {
-          statusBadge.textContent = chartData.status === 'AVAILABLE'
-            ? `PUBLIC EOD · LATEST ${chartData.latest_available_session}`
-            : 'PUBLIC EOD UNAVAILABLE';
+          statusBadge.textContent = wlData.status === 'AVAILABLE'
+            ? `${src} · ${wlData.session_date}`
+            : `${src} · UNAVAILABLE`;
         }
         if (provText) {
           provText.textContent = chartData.status === 'AVAILABLE'
-            ? `Source: ${chartData.data_source} | Range: ${chartData.earliest_session} → ${chartData.latest_available_session} (${chartData.bar_count} daily sessions) | Intraday: false`
-            : 'Verified Public NSE EOD archive is currently UNAVAILABLE.';
+            ? `Archive: ${src} | Source: ${chartData.data_source} | Range: ${chartData.earliest_session} → ${chartData.latest_available_session} (${chartData.bar_count} daily sessions) | Intraday: false`
+            : `Verified Public NSE EOD archive (${src}) is currently UNAVAILABLE.`;
         }
         if (chartMeta) {
           const gapNote = chartData.has_gaps ? ` | Gaps: ${(chartData.missing_calendar_sessions || []).join(', ')}` : ' | No calendar gaps in range';
@@ -8559,14 +8803,19 @@
           }
         }
 
-        if (dateSel && Array.isArray(wlData.available_dates) && wlData.available_dates.length > 0 && dateSel.options.length === 0) {
+        if (dateSel && Array.isArray(wlData.available_dates) && wlData.available_dates.length > 0 && (dateSel.options.length === 0 || sourceChanged)) {
+          dateSel.innerHTML = '';
           wlData.available_dates.slice().reverse().forEach(d => {
             const opt = document.createElement('option');
             opt.value = d;
             opt.textContent = d;
             dateSel.appendChild(opt);
           });
-          if (wlData.session_date) dateSel.value = wlData.session_date;
+          if (publicEodState.date && wlData.available_dates.includes(publicEodState.date)) {
+            dateSel.value = publicEodState.date;
+          } else if (wlData.session_date) {
+            dateSel.value = wlData.session_date;
+          }
         }
 
         if (bodyEl) {
@@ -8607,21 +8856,49 @@
                 <td class="py-2 px-3 font-mono ${chg >= 0 ? 'text-emerald-500' : 'text-rose-500'}">${escapeHtml(chgStr)}</td>
                 <td class="py-2 px-3 font-mono">${escapeHtml(dq)}</td>
                 <td class="py-2 px-3 font-mono">${escapeHtml(dp)}</td>
-                <td class="py-2 px-3"><span class="badge bg-sky-500/10 text-sky-500 border border-sky-500/30 text-[10px]">${escapeHtml(r.availability_status)} · ${escapeHtml(r.freshness_status)}</span><div class="text-[10px] text-theme-secondary">Deliv: ${escapeHtml(r.delivery_status)}</div></td>
+                <td class="py-2 px-3">
+                  <span class="badge bg-sky-500/10 text-sky-500 border border-sky-500/30 text-[10px]">${escapeHtml(r.availability_status)} · ${escapeHtml(r.freshness_status)}</span>
+                  <div class="text-[10px] text-theme-secondary">Deliv: ${escapeHtml(r.delivery_status)}</div>
+                  <button type="button" data-eod-watch="${escapeHtml(r.symbol)}" data-eod-isin="${escapeHtml(r.isin || '')}"
+                    class="mt-1 px-2 py-0.5 rounded border text-[10px] font-mono ${isInstrumentSaved(r.symbol, r.isin) ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400' : 'border-theme text-theme-secondary hover:text-theme-primary'}">${isInstrumentSaved(r.symbol, r.isin) ? 'Saved ✓' : '+ Watch'}</button>
+                </td>
               </tr>
             `;
-          }).join('') : '<tr><td colspan="8" class="py-4 px-3 text-center text-theme-secondary">Public NSE EOD Watchlist is UNAVAILABLE for the selected filter.</td></tr>';
+          }).join('') : `<tr><td colspan="8" class="py-4 px-3 text-center text-theme-secondary">${wlData.status !== 'AVAILABLE'
+            ? `Archive coverage unavailable for ${escapeHtml(src)} (${escapeHtml(wlData.reason || 'UNAVAILABLE')}).`
+            : `Instrument absent from ${escapeHtml(src)} on ${escapeHtml(wlData.session_date || publicEodState.date || 'selected date')} for the current filter.`
+          }</td></tr>`;
+          publicEodState.hasLoadedOnce = true;
+          return true;
         }
       } catch (err) {
-        if (reqId !== publicEodState.requestSeq) return;
-        if (statusBadge) statusBadge.textContent = 'PUBLIC EOD UNAVAILABLE';
-        if (pageInfoEl) pageInfoEl.textContent = 'Showing 0 of 0';
-        if (prevBtn) prevBtn.disabled = true;
-        if (nextBtn) nextBtn.disabled = true;
-        if (bodyEl) bodyEl.innerHTML = '<tr><td colspan="8" class="py-4 px-3 text-center text-theme-secondary">Unable to load Public NSE EOD Research.</td></tr>';
+        if (reqId !== publicEodState.requestSeq) return false;
+        if (statusBadge) statusBadge.textContent = hadRows ? 'REFRESH ERROR (STALE)' : 'PUBLIC EOD UNAVAILABLE';
+        if (provText) {
+          provText.innerHTML = hadRows
+            ? '<span class="text-amber-400">Refresh failed; showing previously loaded Public NSE EOD data.</span> <button type="button" id="publicEodRetryBtn" class="underline text-sky-400 ml-1">Retry</button>'
+            : 'Unable to load Public NSE EOD Research. <button type="button" id="publicEodRetryBtn" class="underline text-sky-400 ml-1">Retry</button>';
+          document.getElementById('publicEodRetryBtn')?.addEventListener('click', loadPublicNseEod);
+        }
+        if (!hadRows) {
+          if (pageInfoEl) pageInfoEl.textContent = 'Showing 0 of 0';
+          if (prevBtn) prevBtn.disabled = true;
+          if (nextBtn) nextBtn.disabled = true;
+          if (bodyEl) bodyEl.innerHTML = '<tr><td colspan="8" class="py-4 px-3 text-center text-theme-secondary">Unable to load Public NSE EOD Research.</td></tr>';
+        }
+        return false;
+      } finally {
+        if (reqId === publicEodState.requestSeq && refreshBtn) {
+          refreshBtn.disabled = false;
+          refreshBtn.textContent = 'Refresh Public EOD';
+        }
       }
     }
 
+    document.getElementById('publicEodArchiveSelect')?.addEventListener('change', () => {
+      publicEodState.offset = 0;
+      loadPublicNseEod();
+    });
     document.getElementById('publicEodSymbolSelect')?.addEventListener('change', loadPublicNseEod);
     document.getElementById('publicEodDateSelect')?.addEventListener('change', () => {
       publicEodState.offset = 0;
@@ -8648,12 +8925,19 @@
     let miLastArchiveSource = null;
     let miRequestSeq = 0;
 
+    let miCurrentDrawerRow = null;
+    let miLastClickedKey = null;
+
     function clearMarketIntelligenceDetail() {
       const drawer = document.getElementById('miDetailDrawer');
       const backdrop = document.getElementById('miDetailBackdrop');
       if (drawer) drawer.classList.add('hidden');
       if (backdrop) backdrop.classList.add('hidden');
       document.body.classList.remove('overflow-hidden');
+      if (miLastClickedKey) {
+        const activeRow = document.querySelector(`#miShortlistBody tr[data-mi-key="${CSS.escape(miLastClickedKey)}"]`);
+        if (activeRow) activeRow.scrollIntoView({ block: 'nearest' });
+      }
     }
 
     const MI_RISK_EXPLANATIONS = {
@@ -8689,6 +8973,9 @@
         r => (r.isin || r.symbol) === isinOrSym || r.symbol === isinOrSym
       );
       if (!row) return;
+      miCurrentDrawerRow = row;
+      miLastClickedKey = row.isin || row.symbol;
+      syncDrawerWatchButton();
       const panel = document.getElementById('miDetailDrawer');
       const backdrop = document.getElementById('miDetailBackdrop');
       const hdr = document.getElementById('miDetailHeader');
@@ -8707,11 +8994,46 @@
       const fmtPct = (v) => (v === null || v === undefined) ? 'Insufficient history' : `${Number(v) >= 0 ? '+' : ''}${Number(v).toFixed(2)}%`;
       const fmtNum = (v, suffix = '') => (v === null || v === undefined) ? 'Insufficient history' : `${v}${suffix}`;
 
+      const MI_EVIDENCE_META = {
+        MEASURED: { cls: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400', desc: 'Directly supported by available underlying market observations.' },
+        EXCHANGE_OBSERVED: { cls: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400', desc: 'Directly observed from official exchange EOD records.' },
+        CALC: { cls: 'border-sky-500/30 bg-sky-500/10 text-sky-400', desc: 'Calculated from available inputs using deterministic formulas.' },
+        CALCULATED: { cls: 'border-sky-500/30 bg-sky-500/10 text-sky-400', desc: 'Calculated from available inputs using deterministic formulas.' },
+        ESTIMATED: { cls: 'border-amber-500/30 bg-amber-500/10 text-amber-400', desc: 'An estimate with assumptions or limitations.' },
+        UNAVAILABLE: { cls: 'border-slate-500/30 bg-slate-500/10 text-slate-400', desc: 'Required evidence is missing or cannot be verified.' },
+        INSUFFICIENT_HISTORY: { cls: 'border-slate-500/30 bg-slate-500/10 text-slate-400', desc: 'Insufficient historical sessions in the selected archive.' },
+      };
+      const miEvidenceBadge = (kind, labelOverride = null) => {
+        const key = String(kind || 'UNAVAILABLE').toUpperCase();
+        const meta = MI_EVIDENCE_META[key] || MI_EVIDENCE_META.UNAVAILABLE;
+        const lbl = labelOverride || key;
+        return `<span title="${escapeHtml(meta.desc)}" class="inline-block px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold ${meta.cls}">${escapeHtml(lbl)}</span>`;
+      };
+
+      const MI_COMPONENT_HELP = {
+        'Trend Persistence': 'Measures how the instrument’s observed price behaviour aligns with the engine’s moving-average and multi-session trend criteria.',
+        'Breakout & Candle Quality': 'Measures whether the latest close cleared prior session highs and finished strongly within its daily trading range.',
+        'Volume Expansion': 'Measures how today’s traded volume compares against the instrument’s trailing baseline volume.',
+        'Relative Delivery': 'Measures how verified delivery participation compares against the instrument’s 20-session delivery history.',
+      };
+
+      const MI_RISK_WHY_MATTERS = {
+        WEAK_MARKET_BREADTH: 'When broad participation is weak, individual breakouts face higher follow-through failure risk even if the stock’s own ranking is high.',
+        INSUFFICIENT_RISK_HISTORY: 'Without ATR(14), it is harder to judge whether price is already over-extended relative to normal daily volatility.',
+        ATR_EXTENSION: 'Extended prices carry higher short-term pullback risk if momentum pauses.',
+        EXTREME_DAILY_MOVE: 'Large single-session spikes can reflect news-driven chasing and wider intraday reversals.',
+        LARGE_OVERNIGHT_GAP: 'Wide opening gaps increase uncertainty around near-term support and liquidity.',
+        LOW_LIQUIDITY: 'Lower turnover or volume increases slippage risk and reduces confidence in price signals.',
+        MISSING_LIQUIDITY_EVIDENCE: 'Without verified turnover and volume, tradability cannot be confirmed.',
+        IDENTITY_AMBIGUOUS: 'Conflicting ISIN history prevents reliable cross-session delivery comparison.',
+        UNCONFIRMED_LOW_VOLUME_BREAKOUT: 'Breakouts on below-average volume historically have weaker participation support.',
+      };
+
       const compItems = [
-        { name: 'Trend Persistence', score: cs.trend_persistence ?? 0, state: st.trend_persistence || 'UNAVAILABLE' },
-        { name: 'Breakout & Candle Quality', score: cs.breakout_candle_quality ?? 0, state: st.breakout_candle_quality || 'UNAVAILABLE' },
-        { name: 'Volume Expansion', score: cs.volume_expansion ?? 0, state: st.volume_expansion || 'UNAVAILABLE' },
-        { name: 'Relative Delivery', score: cs.delivery_participation ?? 0, state: st.delivery_participation || 'UNAVAILABLE' },
+        { name: 'Trend Persistence', score: cs.trend_persistence ?? 0, max: 25, state: st.trend_persistence || 'UNAVAILABLE' },
+        { name: 'Breakout & Candle Quality', score: cs.breakout_candle_quality ?? 0, max: 25, state: st.breakout_candle_quality || 'UNAVAILABLE' },
+        { name: 'Volume Expansion', score: cs.volume_expansion ?? 0, max: 25, state: st.volume_expansion || 'UNAVAILABLE' },
+        { name: 'Relative Delivery', score: cs.delivery_participation ?? 0, max: 25, state: st.delivery_participation || 'UNAVAILABLE' },
       ];
       const strongest = compItems.slice().sort((a, b) => b.score - a.score)[0];
       const volCappedNote = (cs.volume_expansion ?? 0) >= 25.0
@@ -8720,13 +9042,21 @@
 
       const riskFlags = row.risk_flags || [];
       const riskHtml = riskFlags.length
-        ? riskFlags.map(f => `<div><span class="font-semibold text-amber-500">${escapeHtml(f)}:</span> ${escapeHtml(MI_RISK_EXPLANATIONS[f] || 'Risk condition flagged by deterministic engine.')}</div>`).join('')
-        : '<div class="text-emerald-500">No active risk flags observed.</div>';
+        ? riskFlags.map(f => {
+            const what = MI_RISK_EXPLANATIONS[f] || 'Risk condition flagged by deterministic engine.';
+            const why = MI_RISK_WHY_MATTERS[f] || 'Factor this condition into your independent risk review rather than relying solely on rank.';
+            return `<div class="rounded border border-amber-500/30 bg-amber-500/5 p-2 space-y-0.5">
+              <div class="font-mono font-semibold text-amber-400">${escapeHtml(f)}</div>
+              <div class="text-[11px] text-theme-primary">${escapeHtml(what)}</div>
+              <div class="text-[11px] text-theme-secondary"><b>Why it matters:</b> ${escapeHtml(why)}</div>
+            </div>`;
+          }).join('')
+        : '<div class="rounded border border-emerald-500/30 bg-emerald-500/5 p-2 text-emerald-400">No active risk flags observed in this session.</div>';
 
       const unavail = row.unavailable_evidence || [];
       const unavailHtml = unavail.length
-        ? unavail.map(u => `<div><span class="font-semibold">${escapeHtml(u)}:</span> ${escapeHtml(MI_UNAVAILABLE_EXPLANATIONS[u] || 'Insufficient historical observations in selected archive.')}</div>`).join('')
-        : '<div>All tracked components have sufficient history.</div>';
+        ? unavail.map(u => `<div class="text-[11px]"><span class="font-mono font-semibold text-theme-primary">${escapeHtml(u)}:</span> ${escapeHtml(MI_UNAVAILABLE_EXPLANATIONS[u] || 'Insufficient historical observations in selected archive.')}</div>`).join('')
+        : '<div class="text-[11px] text-emerald-400">All tracked evidence dimensions have sufficient history.</div>';
 
       const checks = [];
       if (row.volume_ratio !== null && row.volume_ratio !== undefined) {
@@ -8744,51 +9074,77 @@
       checks.push('Review liquidity (turnover/volume) and volatility (ATR14) conditions; these are research checks, not trading instructions.');
 
       hdr.textContent = `${row.symbol} (${row.isin || 'NO_ISIN'}) · ${row.session_date} · Score ${Number(row.total_score).toFixed(2)}/100 [${row.caution_status || 'NORMAL'}]`;
-      body.className = 'grid grid-cols-1 md:grid-cols-2 gap-3 text-xs';
+      body.className = 'flex-1 overflow-y-auto p-4 grid grid-cols-1 md:grid-cols-2 gap-3 content-start text-xs';
       body.innerHTML = `
-        <div class="border border-theme rounded p-3 space-y-1.5">
-          <div class="font-semibold text-theme-primary">1. Opportunity Summary</div>
-          <div class="font-mono">Symbol / ISIN: ${escapeHtml(row.symbol)} / ${escapeHtml(row.isin || 'NO_ISIN')} (${escapeHtml(row.instrument_type || 'OPERATING_EQUITY')})</div>
-          <div class="font-mono">Archive: ${escapeHtml(miLatestReport.archive_source || 'original_10')} · Observation: ${escapeHtml(row.session_date)} (${escapeHtml(miLatestReport.data_freshness || 'HISTORICAL_EOD')})</div>
-          <div class="font-mono">Composite Score: <b>${Number(row.total_score).toFixed(2)}/100</b> (${escapeHtml(row.scoring_version || 'v2_continuous_causal')})</div>
-          <div class="text-[11px] text-amber-500">Research score only — not a probability of profit, live quote, or order instruction.</div>
+        <div class="md:col-span-2 sub-card-theme border border-theme rounded-lg px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-theme-secondary">
+          <span class="font-semibold text-theme-primary">Evidence Key:</span>
+          <span>${miEvidenceBadge('MEASURED')} Direct market observation</span>
+          <span>${miEvidenceBadge('CALC')} Deterministic formula</span>
+          <span>${miEvidenceBadge('ESTIMATED')} Estimate with assumptions</span>
+          <span>${miEvidenceBadge('UNAVAILABLE')} Missing / unverified</span>
         </div>
 
-        <div class="border border-theme rounded p-3 space-y-1.5">
-          <div class="font-semibold text-theme-primary">2. Why It Ranked</div>
-          <div class="font-mono space-y-0.5">
-            ${compItems.map(c => `<div>${escapeHtml(c.name)}: <b>${Number(c.score).toFixed(2)}/25</b> [${escapeHtml(c.state)}]</div>`).join('')}
+        <div class="border border-theme rounded-lg p-3.5 space-y-2 min-w-0">
+          <div class="text-xs font-bold uppercase tracking-wider text-theme-primary border-b border-theme pb-1.5">1. Opportunity Summary</div>
+          <div class="grid grid-cols-1 gap-1 text-[11px]">
+            <div><span class="text-theme-secondary">Symbol / ISIN:</span> <span class="font-mono text-theme-primary break-words">${escapeHtml(row.symbol)} / ${escapeHtml(row.isin || 'NO_ISIN')} (${escapeHtml(row.instrument_type || 'OPERATING_EQUITY')})</span></div>
+            <div><span class="text-theme-secondary">Archive / Date:</span> <span class="font-mono text-theme-primary">${escapeHtml(miLatestReport.archive_source || 'original_10')} · ${escapeHtml(row.session_date)} (${escapeHtml(miLatestReport.data_freshness || 'HISTORICAL_EOD')})</span></div>
+            <div><span class="text-theme-secondary">Composite Score:</span> <span class="font-mono font-bold text-theme-primary">${Number(row.total_score).toFixed(2)}/100</span> <span class="font-mono text-theme-secondary">(${escapeHtml(row.scoring_version || 'v2_continuous_causal')})</span></div>
           </div>
-          <div class="text-[11px] text-theme-secondary">Strongest contributor: <b>${escapeHtml(strongest.name)}</b> (${Number(strongest.score).toFixed(2)}/25). ${escapeHtml(volCappedNote)}</div>
+          <div class="rounded border border-sky-500/25 bg-sky-500/5 p-2 text-[11px] text-theme-secondary">
+            Opportunity score is a relative ranking measure based on the configured evidence dimensions. It is not a probability of profit, a return forecast or a guarantee.
+          </div>
         </div>
 
-        <div class="border border-theme rounded p-3 space-y-1">
-          <div class="font-semibold text-theme-primary">3. Technical Interpretation</div>
-          <div class="font-mono">EOD Close [EXCHANGE_OBSERVED]: ₹${row.close} | 1d [CALCULATED]: ${escapeHtml(fmtPct(row.daily_change_pct))} | 5d [CALCULATED]: ${escapeHtml(fmtPct(row.ret_5d_pct))}</div>
-          <div class="font-mono">Trend [CALCULATED]: ${escapeHtml(row.short_term_trend)} · SMA5: ${escapeHtml(fmtNum(row.sma_5))} | SMA20: ${escapeHtml(fmtNum(row.sma_20))}</div>
-          <div class="font-mono">Breakout [CALCULATED]: ${escapeHtml(row.breakout_20d_status || 'UNAVAILABLE')} (Prior High: ${escapeHtml(fmtNum(row.prior_window_high))})</div>
-          <div class="font-mono">Volume [CALCULATED]: ${row.volume_ratio !== null && row.volume_ratio !== undefined ? Number(row.volume_ratio).toFixed(2) + 'x baseline' : 'Insufficient history'} | Liquidity: ${escapeHtml(row.liquidity_status)}</div>
-          <div class="font-mono">Volatility [CALCULATED]: ATR14 ${escapeHtml(fmtNum(row.atr_14))} | ATR Extension: ${escapeHtml(fmtNum(row.atr_extension))}</div>
-          <div class="font-mono">Delivery: ${escapeHtml(row.delivery_evidence_state || 'UNAVAILABLE')} (${row.delivery_pct !== null && row.delivery_pct !== undefined ? Number(row.delivery_pct).toFixed(2) + '% CALC' : 'N/A'}) | Rel vs 20d Avg: ${row.relative_delivery_vs_avg_pct_points !== null && row.relative_delivery_vs_avg_pct_points !== undefined ? Number(row.relative_delivery_vs_avg_pct_points).toFixed(2) + ' pp' : 'Insufficient history'}</div>
+        <div id="miSecEvidence" class="border border-theme rounded-lg p-3.5 space-y-2 min-w-0">
+          <div class="text-xs font-bold uppercase tracking-wider text-theme-primary border-b border-theme pb-1.5">2. Why It Ranked</div>
+          <div class="space-y-2">
+            ${compItems.map(c => {
+              const pct = Math.max(0, Math.min(100, (Number(c.score) / c.max) * 100));
+              return `<div class="space-y-0.5">
+                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                  <span class="font-semibold text-theme-primary">${escapeHtml(c.name)}</span>
+                  <span class="flex items-center gap-1.5 font-mono"><b>${Number(c.score).toFixed(2)}/${c.max}</b> ${miEvidenceBadge(c.state)}</span>
+                </div>
+                <div class="h-1.5 rounded bg-slate-800/70 overflow-hidden"><div class="h-full bg-emerald-500/70" style="width:${pct.toFixed(1)}%"></div></div>
+                <div class="text-[11px] text-theme-secondary">${escapeHtml(MI_COMPONENT_HELP[c.name] || '')}</div>
+              </div>`;
+            }).join('')}
+          </div>
+          <div class="pt-1 border-t border-theme text-[11px] text-theme-secondary">Strongest contributor: <b class="text-theme-primary">${escapeHtml(strongest.name)}</b> (${Number(strongest.score).toFixed(2)}/25). ${escapeHtml(volCappedNote)}</div>
         </div>
 
-        <div class="border border-theme rounded p-3 space-y-1">
-          <div class="font-semibold text-theme-primary">4. Market Context (${escapeHtml(row.session_date)})</div>
-          <div class="font-mono">Breadth: ${ov.advances ?? '--'} Adv / ${ov.declines ?? '--'} Dec (A/D ${ov.advance_decline_ratio ?? '--'})</div>
-          <div class="font-mono">Above 20-DMA: ${ov.pct_above_20_sma !== null && ov.pct_above_20_sma !== undefined ? ov.pct_above_20_sma + '%' : 'Insufficient history'} | 20d H/L: ${ov.new_20d_closing_highs ?? 'Insufficient history'} / ${ov.new_20d_closing_lows ?? '--'}</div>
-          <div class="font-mono">Nifty 50: ${n50 ? n50.close : 'UNAVAILABLE'} | Nifty Bank: ${nbn ? nbn.close : 'UNAVAILABLE'}</div>
-          <div class="text-[11px] text-theme-secondary">Weak breadth increases follow-through failure risk for individual breakouts because fewer stocks participate in upward momentum.</div>
+        <div class="border border-theme rounded-lg p-3.5 space-y-1.5 min-w-0">
+          <div class="text-xs font-bold uppercase tracking-wider text-theme-primary border-b border-theme pb-1.5">3. Technical Interpretation</div>
+          <div class="space-y-1 text-[11px]">
+            <div class="flex flex-wrap items-center gap-1.5"><span class="text-theme-secondary">EOD Close:</span> <span class="font-mono text-theme-primary">₹${row.close}</span> ${miEvidenceBadge('EXCHANGE_OBSERVED', 'MEASURED')} <span class="text-theme-secondary">| 1d:</span> <span class="font-mono text-theme-primary">${escapeHtml(fmtPct(row.daily_change_pct))}</span> <span class="text-theme-secondary">| 5d:</span> <span class="font-mono text-theme-primary">${escapeHtml(fmtPct(row.ret_5d_pct))}</span> ${miEvidenceBadge('CALC')}</div>
+            <div class="flex flex-wrap items-center gap-1.5"><span class="text-theme-secondary">Trend:</span> <span class="font-mono text-theme-primary">${escapeHtml(row.short_term_trend)} · SMA5 ${escapeHtml(fmtNum(row.sma_5))} | SMA20 ${escapeHtml(fmtNum(row.sma_20))}</span> ${miEvidenceBadge('CALC')}</div>
+            <div class="flex flex-wrap items-center gap-1.5"><span class="text-theme-secondary">Breakout:</span> <span class="font-mono text-theme-primary">${escapeHtml(row.breakout_20d_status || 'UNAVAILABLE')} (Prior High: ${escapeHtml(fmtNum(row.prior_window_high))})</span> ${miEvidenceBadge(row.breakout_20d_status && row.breakout_20d_status !== 'UNAVAILABLE_INSUFFICIENT_HISTORY' ? 'CALC' : 'UNAVAILABLE')}</div>
+            <div class="flex flex-wrap items-center gap-1.5"><span class="text-theme-secondary">Volume:</span> <span class="font-mono text-theme-primary">${row.volume_ratio !== null && row.volume_ratio !== undefined ? Number(row.volume_ratio).toFixed(2) + 'x baseline' : 'Insufficient history'} | Liquidity: ${escapeHtml(row.liquidity_status)}</span> ${miEvidenceBadge(row.volume_ratio !== null && row.volume_ratio !== undefined ? 'CALC' : 'UNAVAILABLE')}</div>
+            <div class="flex flex-wrap items-center gap-1.5"><span class="text-theme-secondary">Volatility:</span> <span class="font-mono text-theme-primary">ATR14 ${escapeHtml(fmtNum(row.atr_14))} | Ext ${escapeHtml(fmtNum(row.atr_extension))}</span> ${miEvidenceBadge(row.atr_14 !== null && row.atr_14 !== undefined ? 'CALC' : 'UNAVAILABLE')}</div>
+            <div class="flex flex-wrap items-center gap-1.5"><span class="text-theme-secondary">Delivery:</span> <span class="font-mono text-theme-primary">${row.delivery_pct !== null && row.delivery_pct !== undefined ? Number(row.delivery_pct).toFixed(2) + '%' : 'N/A'} (Rel 20d: ${row.relative_delivery_vs_avg_pct_points !== null && row.relative_delivery_vs_avg_pct_points !== undefined ? Number(row.relative_delivery_vs_avg_pct_points).toFixed(2) + ' pp' : 'Insufficient history'})</span> ${miEvidenceBadge(row.delivery_evidence_state || 'UNAVAILABLE')}</div>
+          </div>
         </div>
 
-        <div class="border border-theme rounded p-3 space-y-1.5">
-          <div class="font-semibold text-theme-primary">5. Risks &amp; Missing Evidence</div>
-          <div class="space-y-1">${riskHtml}</div>
-          <div class="pt-1 border-t border-theme space-y-1 text-theme-secondary">${unavailHtml}</div>
+        <div class="border border-theme rounded-lg p-3.5 space-y-1.5 min-w-0">
+          <div class="text-xs font-bold uppercase tracking-wider text-theme-primary border-b border-theme pb-1.5">4. Market Context (${escapeHtml(row.session_date)})</div>
+          <div class="space-y-1 text-[11px]">
+            <div><span class="text-theme-secondary">Breadth:</span> <span class="font-mono text-theme-primary">${ov.advances ?? '--'} Adv / ${ov.declines ?? '--'} Dec (A/D ${ov.advance_decline_ratio ?? '--'})</span></div>
+            <div><span class="text-theme-secondary">Above 20-DMA:</span> <span class="font-mono text-theme-primary">${ov.pct_above_20_sma !== null && ov.pct_above_20_sma !== undefined ? ov.pct_above_20_sma + '%' : 'Insufficient history'}</span> <span class="text-theme-secondary">| 20d H/L:</span> <span class="font-mono text-theme-primary">${ov.new_20d_closing_highs ?? 'Insufficient history'} / ${ov.new_20d_closing_lows ?? '--'}</span></div>
+            <div><span class="text-theme-secondary">Indices:</span> <span class="font-mono text-theme-primary">Nifty 50 ${n50 ? n50.close : 'UNAVAILABLE'} | Nifty Bank ${nbn ? nbn.close : 'UNAVAILABLE'}</span> ${miEvidenceBadge('MEASURED')}</div>
+          </div>
+          <div class="text-[11px] text-theme-secondary pt-1 border-t border-theme">Weak breadth increases follow-through failure risk for individual breakouts because fewer stocks participate in upward momentum.</div>
         </div>
 
-        <div class="border border-theme rounded p-3 space-y-1">
-          <div class="font-semibold text-theme-primary">6. What To Check Next (Research Checks Only)</div>
-          <ul class="space-y-1 text-theme-secondary">
+        <div id="miSecRisks" class="border border-amber-500/30 rounded-lg p-3.5 space-y-2 min-w-0">
+          <div class="text-xs font-bold uppercase tracking-wider text-amber-400 border-b border-theme pb-1.5">5. Risks &amp; Missing Evidence</div>
+          <div class="space-y-1.5">${riskHtml}</div>
+          <div class="pt-1.5 border-t border-theme space-y-1 text-theme-secondary">${unavailHtml}</div>
+        </div>
+
+        <div class="border border-theme rounded-lg p-3.5 space-y-1.5 min-w-0">
+          <div class="text-xs font-bold uppercase tracking-wider text-theme-primary border-b border-theme pb-1.5">6. What To Check Next (Research Checks Only)</div>
+          <ul class="space-y-1 text-[11px] text-theme-secondary">
             ${checks.map(c => `<li>• ${escapeHtml(c)}</li>`).join('')}
           </ul>
         </div>
@@ -8832,7 +9188,7 @@
                 <b>Main Risk:</b> ${escapeHtml(sum.main_risk || 'NONE_OBSERVED')} · <b>Supporting:</b> ${(sum.strong_supporting_evidence || []).length} · <b>Conflicting/Weak:</b> ${(sum.conflicting_evidence || []).length} · <b>Missing:</b> ${(sum.missing_information || []).length}
               </div>
             </div>
-            <div class="border border-theme rounded p-3 space-y-1.5">
+            <div id="miSecInvalidation" class="border border-theme rounded p-3 space-y-1.5">
               <div class="font-semibold text-theme-primary">9. What Could Invalidate This Setup?</div>
               <ul class="space-y-1 text-[11px] text-theme-secondary">${invRows}</ul>
             </div>
@@ -8848,6 +9204,12 @@
       document.body.classList.add('overflow-hidden');
     }
 
+    function renderSkeletonRows(colCount, rowCount = 4) {
+      return Array.from({ length: rowCount }).map(() =>
+        `<tr>${Array.from({ length: colCount }).map(() => '<td class="py-3 px-3"><span class="tl-skeleton"></span></td>').join('')}</tr>`
+      ).join('');
+    }
+
     async function loadMarketIntelligence() {
       const reqId = ++miRequestSeq;
       const statusBadge = document.getElementById('miStatusBadge');
@@ -8856,23 +9218,31 @@
       const archiveSel = document.getElementById('miArchiveSelect');
       const dateSel = document.getElementById('miDateSelect');
       const limitSel = document.getElementById('miLimitSelect');
+      const refreshBtn = document.getElementById('miRefreshBtn');
       const bodyEl = document.getElementById('miShortlistBody');
       const idxEl = document.getElementById('miIndexContext');
       const src = archiveSel?.value || 'original_10';
       const sourceChanged = miLastArchiveSource !== null && miLastArchiveSource !== src;
       miLastArchiveSource = src;
+      if (refreshBtn) {
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = 'Refreshing...';
+      }
       if (sourceChanged) {
         miLatestReport = null;
         clearMarketIntelligenceDetail();
         if (dateSel) dateSel.innerHTML = '';
-        if (bodyEl) bodyEl.innerHTML = '<tr><td colspan="7" class="py-4 px-3 text-center text-theme-secondary">Loading selected archive...</td></tr>';
+        if (bodyEl) bodyEl.innerHTML = renderSkeletonRows(7, 6);
+      } else if (!miLatestReport && bodyEl) {
+        bodyEl.innerHTML = renderSkeletonRows(7, 6);
       }
       const d = sourceChanged ? '' : (dateSel?.value || '');
       const lim = limitSel?.value || '20';
       try {
         const res = await apiFetch(`/api/public-eod/intelligence?source=${encodeURIComponent(src)}&date=${encodeURIComponent(d)}&limit=${encodeURIComponent(lim)}`);
         if (reqId !== miRequestSeq) return;
-        const data = res.ok ? await res.json() : { status: 'UNAVAILABLE', reason: `HTTP_${res.status}`, archive_source: src };
+        if (!res.ok) throw new Error(`HTTP_${res.status}`);
+        const data = await res.json();
         miLatestReport = data;
         if (dateSel && Array.isArray(data.available_dates) && data.available_dates.length > 0 && (dateSel.options.length === 0 || sourceChanged)) {
           dateSel.innerHTML = '';
@@ -8897,6 +9267,8 @@
           const cDate = document.getElementById('compactEodDate');
           if (cPill) cPill.textContent = 'Public NSE EOD Unavailable';
           if (cDate) cDate.textContent = 'Data through --';
+          const condEl = document.getElementById('miConditionsSummary');
+          if (condEl) condEl.textContent = `Market conditions UNAVAILABLE for ${src} (${data.reason || 'NO_DATA'}). Live broker data is separate from Public NSE EOD.`;
           return;
         }
         if (statusBadge) statusBadge.textContent = `AVAILABLE · ${data.session_date}`;
@@ -8907,6 +9279,16 @@
         if (cDate) cDate.textContent = `Data through ${data.session_date || '--'}`;
 
         const ov = data.market_overview || {};
+        const condEl = document.getElementById('miConditionsSummary');
+        if (condEl) {
+          const dma20Text = ov.pct_above_20_sma !== null && ov.pct_above_20_sma !== undefined ? `${ov.pct_above_20_sma}% above 20-DMA` : '20-DMA breadth unavailable (<20 sessions)';
+          const brokerText = document.getElementById('compactBrokerPill')?.textContent || 'Live Broker: Disconnected';
+          condEl.textContent = `EOD Market Context (${data.session_date} · ${data.archive_source || src}): ${ov.advances ?? '--'} Adv / ${ov.declines ?? '--'} Dec · ${dma20Text} · Historical EOD observations only (${brokerText}).`;
+        }
+        const ctxEl = document.getElementById('miShortlistContext');
+        if (ctxEl) {
+          ctxEl.textContent = `${data.archive_source || src} · ${data.session_date} · ${(data.opportunity_shortlist || []).length} ranked`;
+        }
         const snap = ov.index_snapshot || {};
         const n50 = snap['Nifty 50'];
         const nbn = snap['Nifty Bank'];
@@ -8960,11 +9342,24 @@
         }
       } catch (err) {
         if (reqId !== miRequestSeq) return;
-        miLatestReport = null;
-        clearMarketIntelligenceDetail();
-        if (statusBadge) statusBadge.textContent = 'UNAVAILABLE';
-        if (banner) banner.textContent = `Unable to load Market Intelligence for ${src}.`;
-        if (bodyEl) bodyEl.innerHTML = '<tr><td colspan="7" class="py-4 px-3 text-center text-theme-secondary">Unable to load Market Intelligence report.</td></tr>';
+        const hasPrior = Boolean(miLatestReport && miLatestReport.status === 'AVAILABLE');
+        if (statusBadge) statusBadge.textContent = hasPrior ? `STALE · ${miLatestReport.session_date}` : 'ERROR';
+        if (banner) {
+          banner.innerHTML = hasPrior
+            ? `Refresh failed (${escapeHtml(err?.message || 'NETWORK_ERROR')}); displaying previously loaded ${escapeHtml(miLatestReport.session_date)} data. <button type="button" id="miRetryBtn" class="underline text-sky-400 ml-1">Retry</button>`
+            : `Unable to load Market Intelligence for ${escapeHtml(src)}. <button type="button" id="miRetryBtn" class="underline text-sky-400 ml-1">Retry</button>`;
+          document.getElementById('miRetryBtn')?.addEventListener('click', loadMarketIntelligence);
+        }
+        if (!hasPrior) {
+          miLatestReport = null;
+          clearMarketIntelligenceDetail();
+          if (bodyEl) bodyEl.innerHTML = '<tr><td colspan="7" class="py-4 px-3 text-center text-theme-secondary">Unable to load Market Intelligence report.</td></tr>';
+        }
+      } finally {
+        if (reqId === miRequestSeq && refreshBtn) {
+          refreshBtn.disabled = false;
+          refreshBtn.textContent = 'Refresh Report';
+        }
       }
     }
 
@@ -8991,7 +9386,14 @@
         const delivCalc = r.delivery_pct === null || r.delivery_pct === undefined ? 'N/A' : `${Number(r.delivery_pct).toFixed(2)}%`;
         return `
           <tr class="hover:bg-slate-100 dark:hover:bg-slate-800/40 cursor-pointer" data-mi-key="${escapeHtml(r.isin || r.symbol)}">
-            <td class="py-2 px-3"><div class="font-bold text-theme-primary">#${r.rank} ${escapeHtml(r.symbol)}</div><div class="text-[10px] font-mono text-theme-secondary">${escapeHtml(r.isin || 'NO_ISIN')} · ${escapeHtml(r.instrument_type || 'OPERATING_EQUITY')}</div></td>
+            <td class="py-2 px-3">
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="font-bold text-theme-primary">#${r.rank} ${escapeHtml(r.symbol)}</span>
+                <button type="button" data-mi-watch="${escapeHtml(r.symbol)}" data-mi-isin="${escapeHtml(r.isin || '')}"
+                  class="px-1.5 py-0.5 rounded border text-[10px] font-mono shrink-0 ${isInstrumentSaved(r.symbol, r.isin) ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400' : 'border-theme text-theme-secondary hover:text-theme-primary'}">${isInstrumentSaved(r.symbol, r.isin) ? 'Saved ✓' : '+ Watch'}</button>
+              </div>
+              <div class="text-[10px] font-mono text-theme-secondary">${escapeHtml(r.isin || 'NO_ISIN')} · ${escapeHtml(r.instrument_type || 'OPERATING_EQUITY')}</div>
+            </td>
             <td class="py-2 px-3 font-mono"><div>₹${r.close}</div><div class="${chg >= 0 ? 'text-emerald-500' : 'text-rose-500'}">${escapeHtml(chgStr)}</div></td>
             <td class="py-2 px-3 font-mono text-[11px]"><div>${escapeHtml(r5Str)}</div><div class="text-theme-secondary">${escapeHtml(r.short_term_trend)}</div></td>
             <td class="py-2 px-3 font-mono text-[11px]"><div>${escapeHtml(r.breakout_20d_status || 'UNAVAILABLE')}</div><div class="text-theme-secondary">${r.window_high_breakout ? `${r.window_lookback_sessions}d High` : '--'}</div></td>
@@ -9064,6 +9466,15 @@
       if (ev.key === 'Escape') clearMarketIntelligenceDetail();
     });
     document.getElementById('miShortlistBody')?.addEventListener('click', (ev) => {
+      const watchBtn = ev.target?.closest?.('button[data-mi-watch]');
+      if (watchBtn) {
+        ev.stopPropagation();
+        const sym = watchBtn.getAttribute('data-mi-watch');
+        const isin = watchBtn.getAttribute('data-mi-isin') || null;
+        const src = document.getElementById('miArchiveSelect')?.value || 'original_10';
+        togglePersonalWatchlistItem({ symbol: sym, isin, source_archive: src });
+        return;
+      }
       const tr = ev.target?.closest?.('tr[data-mi-key]');
       if (!tr) return;
       openMarketIntelligenceDetail(tr.getAttribute('data-mi-key'));
@@ -9080,6 +9491,507 @@
     });
     document.getElementById('miSearchInput')?.addEventListener('input', renderMarketIntelligenceTable);
     document.getElementById('miSortSelect')?.addEventListener('change', renderMarketIntelligenceTable);
+
+    function setDrawerActionFeedback(msg, isError = false, retryFn = null) {
+      const el = document.getElementById('miDrawerActionFeedback');
+      if (!el) return;
+      if (!msg) {
+        el.classList.add('hidden');
+        el.innerHTML = '';
+        return;
+      }
+      el.classList.remove('hidden');
+      el.className = isError
+        ? 'px-4 py-2 border-b border-rose-500/30 bg-rose-500/10 text-rose-400 text-xs flex flex-wrap items-center justify-between gap-2'
+        : 'px-4 py-2 border-b border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-xs flex flex-wrap items-center justify-between gap-2';
+      el.innerHTML = `<span>${escapeHtml(msg)}</span>${retryFn ? '<button type="button" id="miDrawerRetryBtn" class="underline font-semibold text-sky-400">Retry</button>' : ''}`;
+      if (retryFn) {
+        document.getElementById('miDrawerRetryBtn')?.addEventListener('click', () => {
+          setDrawerActionFeedback('');
+          retryFn();
+        });
+      }
+    }
+
+    document.getElementById('miDetailJumpBar')?.addEventListener('click', (ev) => {
+      const btn = ev.target?.closest?.('button[data-mi-jump]');
+      if (!btn) return;
+      const targetId = btn.getAttribute('data-mi-jump');
+      document.querySelectorAll('#miDetailJumpBar button[data-mi-jump]').forEach(b => {
+        b.classList.remove('border-sky-500', 'text-theme-primary', 'font-semibold');
+        b.setAttribute('aria-pressed', 'false');
+      });
+      btn.classList.add('border-sky-500', 'text-theme-primary', 'font-semibold');
+      btn.setAttribute('aria-pressed', 'true');
+      const el = document.getElementById(targetId);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
+    let miLookupPending = false;
+
+    async function openInstrumentInWatchlist(symbol) {
+      if (!symbol || miLookupPending) return;
+      miLookupPending = true;
+      const btn = document.getElementById('miOpenWatchlistBtn');
+      const prevHtml = btn?.innerHTML;
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="tl-spinner" aria-hidden="true"></span><span>Opening...</span>';
+      }
+      setDrawerActionFeedback('');
+      try {
+        const src = document.getElementById('miArchiveSelect')?.value || 'original_10';
+        const obsDate = document.getElementById('miDateSelect')?.value || miCurrentDrawerRow?.session_date || '';
+        const pubArchSel = document.getElementById('publicEodArchiveSelect');
+        if (pubArchSel) pubArchSel.value = src;
+        publicEodState.source = src;
+        publicEodState.date = obsDate;
+        const pubDateSel = document.getElementById('publicEodDateSelect');
+        if (pubDateSel && obsDate) {
+          pubDateSel.innerHTML = `<option value="${escapeHtml(obsDate)}">${escapeHtml(obsDate)}</option>`;
+          pubDateSel.value = obsDate;
+        }
+        const searchEl = document.getElementById('publicEodSearchInput');
+        if (searchEl) searchEl.value = symbol;
+        publicEodState.offset = 0;
+        const ok = await loadPublicNseEod();
+        if (ok === false) throw new Error('Watchlist lookup failed.');
+        const wlBanner = document.getElementById('wlContextBanner');
+        const wlText = document.getElementById('wlContextText');
+        if (wlBanner && wlText) {
+          wlText.textContent = `Filtered for ${symbol} in Public NSE EOD Research (${src}${obsDate ? ' · ' + obsDate : ''}).`;
+          wlBanner.classList.remove('hidden');
+        }
+        clearMarketIntelligenceDetail();
+        switchTab('watchlist');
+      } catch (err) {
+        setDrawerActionFeedback(`Unable to open Watchlist Lookup for ${symbol}.`, true, () => openInstrumentInWatchlist(symbol));
+      } finally {
+        miLookupPending = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = prevHtml || 'Watchlist Lookup →';
+        }
+      }
+    }
+
+    document.getElementById('miOpenWatchlistBtn')?.addEventListener('click', () => {
+      if (miCurrentDrawerRow?.symbol) openInstrumentInWatchlist(miCurrentDrawerRow.symbol);
+    });
+
+    document.getElementById('wlBackToMiBtn')?.addEventListener('click', () => {
+      switchTab('intelligence');
+    });
+
+    // --- Personal Watchlist (Local-First) Controller ---
+    let personalWatchlistData = { items: [], count: 0 };
+    let pwPendingAction = false;
+    let pwRequestSeq = 0;
+    let pwLoadState = 'INITIAL_LOADING';
+    let pwHasLoadedOnce = false;
+
+    function isInstrumentSaved(symbol, isin = null) {
+      const sym = String(symbol || '').trim().toUpperCase();
+      const normIsin = String(isin || '').trim().toUpperCase();
+      return (personalWatchlistData.items || []).some(it =>
+        (normIsin && String(it.isin || '').toUpperCase() === normIsin)
+        || (sym && String(it.symbol || '').toUpperCase() === sym)
+      );
+    }
+
+    function syncDrawerWatchButton() {
+      const btn = document.getElementById('miSaveWatchlistBtn');
+      if (!btn || !miCurrentDrawerRow) return;
+      const saved = isInstrumentSaved(miCurrentDrawerRow.symbol, miCurrentDrawerRow.isin);
+      btn.disabled = false;
+      btn.textContent = saved ? 'Saved ✓' : '+ Save to Watchlist';
+      btn.className = saved
+        ? 'tl-cta-btn min-w-[126px] px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-400 font-semibold'
+        : 'tl-cta-btn min-w-[126px] px-2 py-1 rounded border border-sky-500/40 bg-sky-500/10 text-sky-400 hover:bg-sky-500/20 font-semibold';
+    }
+
+    function setPersonalWatchlistFeedback(msg, isError = false) {
+      const el = document.getElementById('pwActionFeedback');
+      if (!el) return;
+      if (!msg) {
+        el.classList.add('hidden');
+        el.textContent = '';
+        return;
+      }
+      el.classList.remove('hidden');
+      el.className = isError ? 'text-xs font-medium text-rose-400' : 'text-xs font-medium text-emerald-400';
+      el.textContent = msg;
+    }
+
+    function renderPersonalWatchlist() {
+      const bodyEl = document.getElementById('personalWatchlistBody');
+      const mobileEl = document.getElementById('pwMobileCards');
+      const brokerBadge = document.getElementById('pwBrokerBadge');
+      const syncBadge = document.getElementById('pwSyncBadge');
+      const noticeEl = document.getElementById('pwNoticeBanner');
+      const countEl = document.getElementById('pwCountSummary');
+      const dateEl = document.getElementById('pwLatestDateSummary');
+      const availEl = document.getElementById('pwEodAvailSummary');
+
+      const data = personalWatchlistData || { items: [] };
+      const allItems = data.items || [];
+      const filterQ = (document.getElementById('pwFilterInput')?.value || '').trim().toUpperCase();
+      const items = filterQ
+        ? allItems.filter(it => String(it.symbol || '').toUpperCase().includes(filterQ) || String(it.isin || '').toUpperCase().includes(filterQ))
+        : allItems;
+
+      const conn = data.broker_connection_status || 'BROKER DISCONNECTED';
+      if (brokerBadge) {
+        brokerBadge.textContent = conn;
+        brokerBadge.className = conn === 'AUTHENTICATED'
+          ? 'tl-badge-sm bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
+          : 'tl-badge-sm bg-amber-500/10 text-amber-400 border border-amber-500/30';
+      }
+      if (syncBadge) syncBadge.textContent = data.broker_sync_status || 'BROKER SYNC NOT AVAILABLE / NOT VERIFIED';
+      if (countEl) countEl.textContent = `${allItems.length} saved`;
+      if (dateEl) dateEl.textContent = `Latest EOD: ${data.session_date || '--'}`;
+      if (availEl) {
+        const availCnt = allItems.filter(it => it.eod?.status === 'EOD DATA AVAILABLE').length;
+        availEl.textContent = allItems.length ? `EOD: ${availCnt}/${allItems.length} available` : 'EOD: Ready';
+      }
+      if (noticeEl) {
+        noticeEl.textContent = conn === 'AUTHENTICATED'
+          ? 'Angel One is authenticated. Live quotes enrich saved stocks only when LIVE freshness gates pass. Locally saved stocks are stored in TradeLens and do not automatically sync to the Angel One app.'
+          : 'Angel One is not connected. Personal Watchlist works offline using verified Public NSE EOD data — no broker account required. Locally saved stocks are stored in TradeLens and do not automatically sync to the Angel One app.';
+      }
+
+      if (bodyEl) {
+        if (!allItems.length) {
+          bodyEl.innerHTML = '<tr><td colspan="7" class="py-6 px-4 text-center text-theme-secondary">Your Personal Watchlist is empty. Save any stock from <b>Market Intelligence</b>, the <b>Detail Drawer</b>, <b>Public NSE EOD Research</b>, or add a symbol above (e.g. <code>RELIANCE</code>).</td></tr>';
+        } else if (!items.length) {
+          bodyEl.innerHTML = '<tr><td colspan="7" class="py-5 px-4 text-center text-theme-secondary">No saved instruments match your filter.</td></tr>';
+        } else {
+          bodyEl.innerHTML = items.map(it => {
+            const eod = it.eod || {};
+            const live = it.live || {};
+            const eodAvail = eod.status === 'EOD DATA AVAILABLE';
+            const chg = eod.daily_change_pct;
+            const dirIcon = chg === null || chg === undefined ? '' : (Number(chg) >= 0 ? '▲ ' : '▼ ');
+            const chgStr = chg === null || chg === undefined ? '--' : `${dirIcon}${Number(chg) >= 0 ? '+' : ''}${Number(chg).toFixed(2)}%`;
+            const delivStr = eod.delivery_pct === null || eod.delivery_pct === undefined ? '--' : `${Number(eod.delivery_pct).toFixed(2)}%`;
+            const scoreStr = eod.opportunity_score === null || eod.opportunity_score === undefined ? '--' : `${Number(eod.opportunity_score).toFixed(2)}/100`;
+            const liveAvail = live.status === 'LIVE QUOTE AVAILABLE' && live.cmp !== null && live.cmp !== undefined;
+
+            return `
+              <tr class="hover:bg-slate-100 dark:hover:bg-slate-800/40">
+                <td class="py-3 px-3">
+                  <div class="flex items-center gap-2">
+                    <span class="font-semibold text-sm text-theme-primary">${escapeHtml(it.symbol)}</span>
+                    <span class="tl-badge-sm bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">${escapeHtml(it.watchlist_status || 'SAVED')}</span>
+                  </div>
+                  <div class="text-[11px] text-theme-secondary mt-0.5">${escapeHtml(eod.isin || it.isin || 'ISIN unavailable')} · ${escapeHtml(it.exchange || 'NSE')}</div>
+                </td>
+                <td class="py-3 px-3">
+                  ${eodAvail
+                    ? `<div class="tl-num text-theme-primary">₹${Number(eod.close).toFixed(2)}</div><div class="text-[11px] text-theme-secondary">${escapeHtml(eod.session_date || '--')} · ${escapeHtml(eod.archive_source || '')} · HISTORICAL_EOD</div>`
+                    : `<div class="text-amber-400 font-medium">${escapeHtml(eod.availability_detail === 'ARCHIVE_UNAVAILABLE' ? 'ARCHIVE UNAVAILABLE' : 'ABSENT FROM ARCHIVE')}</div><div class="text-[11px] text-theme-secondary">${escapeHtml(eod.availability_detail === 'ARCHIVE_UNAVAILABLE' ? 'Selected archive or date is unavailable.' : `Not present in ${eod.archive_source || 'selected archive'}.`)}</div>`
+                  }
+                </td>
+                <td class="py-3 px-3 text-right tl-num ${chg === null || chg === undefined ? 'text-theme-secondary' : (Number(chg) >= 0 ? 'text-emerald-500' : 'text-rose-500')}">
+                  ${escapeHtml(chgStr)}
+                </td>
+                <td class="py-3 px-3 text-right tl-num text-theme-primary">
+                  <div>${escapeHtml(delivStr)}</div>
+                  <div class="text-[10px] text-theme-secondary">${eodAvail ? escapeHtml(eod.delivery_evidence_state || 'UNAVAILABLE') : ''}</div>
+                </td>
+                <td class="py-3 px-3 text-right tl-num text-theme-primary">${escapeHtml(scoreStr)}</td>
+                <td class="py-3 px-3 text-right tl-num">
+                  ${liveAvail
+                    ? `<div class="text-emerald-400">₹${Number(live.cmp).toFixed(2)}</div><div class="text-[10px] text-emerald-400">LIVE QUOTE AVAILABLE</div>`
+                    : `<div class="text-theme-secondary">Unavailable</div><div class="text-[10px] text-theme-secondary">${escapeHtml(live.status || 'LIVE QUOTE UNAVAILABLE')}</div>`
+                  }
+                </td>
+                <td class="py-3 px-3 text-right">
+                  <div class="inline-flex items-center gap-1.5">
+                    <button type="button" data-pw-inspect="${escapeHtml(it.symbol)}" class="px-2.5 py-1 rounded border border-theme text-theme-primary hover:border-sky-500 text-[11px] font-medium">Details</button>
+                    <button type="button" data-pw-remove="${escapeHtml(it.key || it.symbol)}" class="px-2.5 py-1 rounded border border-rose-500/30 text-rose-400 hover:bg-rose-500/10 text-[11px] font-medium">Remove</button>
+                  </div>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        }
+      }
+
+      if (mobileEl) {
+        if (!items.length) {
+          mobileEl.innerHTML = `<div class="sub-card-theme border border-theme rounded-lg p-4 text-xs text-theme-secondary text-center">${!allItems.length ? 'Your Personal Watchlist is empty. Save a stock from Market Intelligence or enter a symbol above.' : 'No saved instruments match your filter.'}</div>`;
+        } else {
+          mobileEl.innerHTML = items.map(it => {
+            const eod = it.eod || {};
+            const eodAvail = eod.status === 'EOD DATA AVAILABLE';
+            const chg = eod.daily_change_pct;
+            const chgStr = chg === null || chg === undefined ? '--' : `${Number(chg) >= 0 ? '▲ +' : '▼ '}${Number(chg).toFixed(2)}%`;
+            return `
+              <div class="sub-card-theme border border-theme rounded-lg p-3 space-y-2 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <span class="font-semibold text-sm text-theme-primary">${escapeHtml(it.symbol)}</span>
+                    <span class="ml-1.5 text-[11px] text-theme-secondary">${escapeHtml(eod.isin || it.isin || it.exchange || 'NSE')}</span>
+                  </div>
+                  <span class="tl-badge-sm bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">${escapeHtml(it.watchlist_status || 'SAVED')}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2 text-[11px]">
+                  <span class="text-theme-secondary">${eodAvail ? `EOD (${escapeHtml(eod.session_date || '--')}): <b class="tl-num text-theme-primary">₹${Number(eod.close).toFixed(2)}</b>` : '<span class="text-amber-400">EOD DATA UNAVAILABLE</span>'}</span>
+                  <span class="tl-num ${chg === null || chg === undefined ? 'text-theme-secondary' : (Number(chg) >= 0 ? 'text-emerald-500' : 'text-rose-500')}">${escapeHtml(chgStr)}</span>
+                </div>
+                <div class="flex items-center justify-end gap-2 pt-1 border-t border-theme">
+                  <button type="button" data-pw-inspect="${escapeHtml(it.symbol)}" class="px-3 py-1.5 rounded border border-theme text-theme-primary text-[11px] font-medium">Details</button>
+                  <button type="button" data-pw-remove="${escapeHtml(it.key || it.symbol)}" class="px-3 py-1.5 rounded border border-rose-500/30 text-rose-400 text-[11px] font-medium">Remove</button>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      syncDrawerWatchButton();
+      if (miLatestReport && miLatestReport.status === 'AVAILABLE') renderMarketIntelligenceTable();
+    }
+
+    async function loadPersonalWatchlist() {
+      const reqId = ++pwRequestSeq;
+      const src = document.getElementById('pwArchiveSelect')?.value || document.getElementById('miArchiveSelect')?.value || 'candidate_32';
+      const refreshBtn = document.getElementById('pwRefreshBtn');
+      const bodyEl = document.getElementById('personalWatchlistBody');
+      const mobileEl = document.getElementById('pwMobileCards');
+      pwLoadState = pwHasLoadedOnce ? 'REFRESHING' : 'INITIAL_LOADING';
+      if (refreshBtn) {
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = 'Refreshing...';
+      }
+      if (!pwHasLoadedOnce) {
+        if (bodyEl) bodyEl.innerHTML = renderSkeletonRows(7, 3);
+        if (mobileEl) mobileEl.innerHTML = '<div class="sub-card-theme border border-theme rounded-lg p-3"><span class="tl-skeleton"></span></div>';
+      }
+      try {
+        const res = await apiFetch(`/api/personal-watchlist?source=${encodeURIComponent(src)}`);
+        if (reqId !== pwRequestSeq) return;
+        if (!res.ok) throw new Error(`HTTP_${res.status}`);
+        personalWatchlistData = await res.json();
+        pwHasLoadedOnce = true;
+        pwLoadState = (personalWatchlistData.items || []).length ? 'LOADED' : 'EMPTY';
+        renderPersonalWatchlist();
+      } catch (err) {
+        if (reqId !== pwRequestSeq) return;
+        pwLoadState = 'ERROR';
+        const errEl = document.getElementById('pwActionFeedback');
+        if (errEl) {
+          errEl.classList.remove('hidden');
+          errEl.className = 'text-xs font-medium text-amber-400';
+          errEl.innerHTML = pwHasLoadedOnce
+            ? `Refresh failed (${escapeHtml(err?.message || 'NETWORK_ERROR')}); preserving previously loaded watchlist. <button type="button" id="pwRetryBtn" class="underline text-sky-400 ml-1">Retry</button>`
+            : `Unable to load Personal Watchlist (${escapeHtml(err?.message || 'NETWORK_ERROR')}). <button type="button" id="pwRetryBtn" class="underline text-sky-400 ml-1">Retry</button>`;
+          document.getElementById('pwRetryBtn')?.addEventListener('click', loadPersonalWatchlist);
+        }
+        if (!pwHasLoadedOnce && bodyEl) {
+          bodyEl.innerHTML = '<tr><td colspan="7" class="py-5 px-4 text-center text-rose-400">Unable to load Personal Watchlist. Click Retry above.</td></tr>';
+        }
+      } finally {
+        if (reqId === pwRequestSeq && refreshBtn) {
+          refreshBtn.disabled = false;
+          refreshBtn.textContent = 'Refresh';
+        }
+      }
+    }
+
+    async function addToPersonalWatchlist(payload) {
+      if (pwPendingAction) return;
+      pwPendingAction = true;
+      const addBtn = document.getElementById('pwAddBtn');
+      const prevTxt = addBtn?.textContent;
+      if (addBtn) {
+        addBtn.disabled = true;
+        addBtn.textContent = 'Saving...';
+      }
+      try {
+        const res = await apiFetch('/api/personal-watchlist/add', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setPersonalWatchlistFeedback(data.error || 'Failed to save stock.', true);
+          return false;
+        }
+        setPersonalWatchlistFeedback(data.already_saved ? `${data.item.symbol} is already SAVED.` : `Saved ${data.item.symbol} to My Personal Watchlist.`);
+        await loadPersonalWatchlist();
+        return true;
+      } catch (err) {
+        setPersonalWatchlistFeedback('Unable to save stock to Personal Watchlist.', true);
+        return false;
+      } finally {
+        pwPendingAction = false;
+        if (addBtn) {
+          addBtn.disabled = false;
+          addBtn.textContent = prevTxt || '+ Add Stock';
+        }
+      }
+    }
+
+    async function removeFromPersonalWatchlist(payload, btnEl = null) {
+      if (pwPendingAction) return;
+      pwPendingAction = true;
+      const prevTxt = btnEl?.textContent;
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = 'Removing...';
+      }
+      try {
+        const res = await apiFetch('/api/personal-watchlist/remove', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setPersonalWatchlistFeedback(data.error || 'Failed to remove stock.', true);
+          return false;
+        }
+        setPersonalWatchlistFeedback(data.removed ? `Removed ${data.item?.symbol || ''} from My Personal Watchlist.` : 'Instrument was not in Personal Watchlist.');
+        await loadPersonalWatchlist();
+        return true;
+      } catch (err) {
+        setPersonalWatchlistFeedback('Unable to remove stock from Personal Watchlist.', true);
+        return false;
+      } finally {
+        pwPendingAction = false;
+        if (btnEl && btnEl.isConnected) {
+          btnEl.disabled = false;
+          btnEl.textContent = prevTxt || 'Remove';
+        }
+      }
+    }
+
+    async function togglePersonalWatchlistItem(payload) {
+      if (isInstrumentSaved(payload.symbol, payload.isin)) {
+        await removeFromPersonalWatchlist({ symbol: payload.symbol, isin: payload.isin });
+      } else {
+        await addToPersonalWatchlist(payload);
+      }
+    }
+
+    document.getElementById('miSaveWatchlistBtn')?.addEventListener('click', async () => {
+      if (!miCurrentDrawerRow || pwPendingAction) return;
+      const btn = document.getElementById('miSaveWatchlistBtn');
+      const src = document.getElementById('miArchiveSelect')?.value || 'original_10';
+      const wasSaved = isInstrumentSaved(miCurrentDrawerRow.symbol, miCurrentDrawerRow.isin);
+      setDrawerActionFeedback('');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<span class="tl-spinner" aria-hidden="true"></span><span>${wasSaved ? 'Removing...' : 'Saving...'}</span>`;
+      }
+      const ok = wasSaved
+        ? await removeFromPersonalWatchlist({ symbol: miCurrentDrawerRow.symbol, isin: miCurrentDrawerRow.isin || null })
+        : await addToPersonalWatchlist({
+            symbol: miCurrentDrawerRow.symbol,
+            isin: miCurrentDrawerRow.isin || null,
+            instrument_name: miCurrentDrawerRow.symbol,
+            source_archive: src,
+            observation_date: miCurrentDrawerRow.session_date || null,
+          });
+      if (!ok) {
+        syncDrawerWatchButton();
+        setDrawerActionFeedback(
+          `Unable to ${wasSaved ? 'remove' : 'save'} ${miCurrentDrawerRow.symbol}.`,
+          true,
+          () => document.getElementById('miSaveWatchlistBtn')?.click()
+        );
+      } else {
+        syncDrawerWatchButton();
+      }
+    });
+
+    document.getElementById('publicEodWatchlistBody')?.addEventListener('click', (ev) => {
+      const btn = ev.target?.closest?.('button[data-eod-watch]');
+      if (!btn) return;
+      const src = document.getElementById('publicEodArchiveSelect')?.value || 'original_10';
+      const dt = document.getElementById('publicEodDateSelect')?.value || null;
+      togglePersonalWatchlistItem({
+        symbol: btn.getAttribute('data-eod-watch'),
+        isin: btn.getAttribute('data-eod-isin') || null,
+        source_archive: src,
+        observation_date: dt,
+      });
+    });
+
+    document.getElementById('pwAddBtn')?.addEventListener('click', () => {
+      const inp = document.getElementById('pwSymbolInput');
+      const sym = (inp?.value || '').trim().toUpperCase();
+      if (!sym) {
+        setPersonalWatchlistFeedback('Enter an NSE symbol (e.g. RELIANCE) to save.', true);
+        return;
+      }
+      const src = document.getElementById('pwArchiveSelect')?.value || 'candidate_32';
+      addToPersonalWatchlist({ symbol: sym, source_archive: src }).then(() => {
+        if (inp) inp.value = '';
+      });
+    });
+
+    document.getElementById('pwFilterInput')?.addEventListener('input', renderPersonalWatchlist);
+    document.getElementById('pwRefreshBtn')?.addEventListener('click', loadPersonalWatchlist);
+    document.getElementById('pwArchiveSelect')?.addEventListener('change', loadPersonalWatchlist);
+
+    async function handlePersonalWatchlistPanelClick(ev) {
+      const rmBtn = ev.target?.closest?.('button[data-pw-remove]');
+      if (rmBtn) {
+        removeFromPersonalWatchlist({ key: rmBtn.getAttribute('data-pw-remove') }, rmBtn);
+        return;
+      }
+      const inspBtn = ev.target?.closest?.('button[data-pw-inspect]');
+      if (inspBtn) {
+        const sym = inspBtn.getAttribute('data-pw-inspect');
+        const pwSrc = document.getElementById('pwArchiveSelect')?.value || 'candidate_32';
+        const miSel = document.getElementById('miArchiveSelect');
+        if (miSel && miSel.value !== pwSrc) {
+          miSel.value = pwSrc;
+          miLastArchiveSource = null;
+        }
+        switchTab('intelligence');
+        if (!miLatestReport || (miLatestReport.archive_source && miLatestReport.archive_source !== pwSrc)) {
+          const panel = document.getElementById('miDetailDrawer');
+          const backdrop = document.getElementById('miDetailBackdrop');
+          const hdr = document.getElementById('miDetailHeader');
+          const body = document.getElementById('miDetailBody');
+          if (panel && hdr && body) {
+            hdr.textContent = `${sym} · Loading research evidence...`;
+            body.innerHTML = '<div class="md:col-span-2 p-4 text-xs text-theme-secondary">Loading verified research evidence...</div>';
+            panel.classList.remove('hidden');
+            if (backdrop) backdrop.classList.remove('hidden');
+          }
+          await loadMarketIntelligence();
+        }
+        openMarketIntelligenceDetail(sym);
+      }
+    }
+
+    document.getElementById('personalWatchlistBody')?.addEventListener('click', handlePersonalWatchlistPanelClick);
+    document.getElementById('pwMobileCards')?.addEventListener('click', handlePersonalWatchlistPanelClick);
+
+    document.getElementById('miWorkflowStrip')?.addEventListener('click', (ev) => {
+      const step = ev.target?.getAttribute?.('data-mi-step');
+      if (!step) return;
+      if (step === 'conditions') {
+        document.getElementById('miKpiStrip')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (step === 'opportunities') {
+        document.getElementById('miShortlistSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (step === 'evidence' || step === 'risk') {
+        const targetRow = miCurrentDrawerRow || (miLatestReport?.opportunity_shortlist || [])[0];
+        if (targetRow) {
+          openMarketIntelligenceDetail(targetRow.isin || targetRow.symbol);
+          const jumpId = step === 'risk' ? 'miSecRisks' : 'miSecEvidence';
+          setTimeout(() => document.getElementById(jumpId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+        }
+      } else if (step === 'watchlist') {
+        switchTab('personal-watchlist');
+      }
+    });
 
     function renderMarketMovers() {
       const gainBody = document.getElementById('miTopGainersBody');
@@ -9874,6 +10786,7 @@
     // Initialize and auto-refresh every 5 seconds
     refreshScan();
     switchTab('intelligence');
+    loadPersonalWatchlist();
     loadAdminResearchPanel();
     setInterval(refreshScan, 5000);
   </script>

@@ -269,11 +269,16 @@ class TradeLensAppRuntime:
         )
         from backend.app.core.public_nse_eod import PublicNseEodService
         self.public_nse_eod = PublicNseEodService(environ=self.environ)
+        self._public_nse_eod_by_source: Dict[str, PublicNseEodService] = {
+            "original_10": self.public_nse_eod,
+        }
         from backend.app.core.market_intelligence import ARCHIVE_SOURCES, MarketIntelligenceService
         self.market_intelligence = MarketIntelligenceService(environ=self.environ)
         self._market_intelligence_by_source: Dict[str, MarketIntelligenceService] = {
             "original_10": self.market_intelligence,
         }
+        from backend.app.core.personal_watchlist import PersonalWatchlistStore
+        self.personal_watchlist = PersonalWatchlistStore(state_dir=self.state_dir)
         self.httpd: Optional[ThreadingTradeLensServer] = None
         self.logger = self._setup_logger()
         self.ws_logger = build_redacted_logger(
@@ -317,6 +322,58 @@ class TradeLensAppRuntime:
                 archive_source=archive_source,
             )
         return self._market_intelligence_by_source[archive_source]
+
+    def get_public_nse_eod_service(self, archive_source: str = "original_10"):
+        from backend.app.core.market_intelligence import ARCHIVE_SOURCES
+        from backend.app.core.public_nse_eod import PublicNseEodService
+        if archive_source not in ARCHIVE_SOURCES:
+            raise ValueError(f"Unsupported archive_source: {archive_source!r}")
+        if archive_source not in self._public_nse_eod_by_source:
+            self._public_nse_eod_by_source[archive_source] = PublicNseEodService(
+                data_root=self.public_nse_eod.data_root,
+                environ=self.environ,
+                archive_subdir=ARCHIVE_SOURCES[archive_source],
+            )
+        return self._public_nse_eod_by_source[archive_source]
+
+    def get_personal_watchlist_view(
+        self,
+        archive_source: str = "original_10",
+        session_date: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        snap = self.get_health_payload()
+        signals = snap.get("signals") or {}
+        live_eligible = (
+            snap.get("data_status") == "LIVE"
+            and signals.get("broker_auth_status") == "AUTHENTICATED"
+        )
+        live_quotes_by_symbol: Dict[str, Dict[str, Any]] = {}
+        if live_eligible:
+            with self._universe_lock:
+                cached = list(self._universe_cache or [])
+            for rec in cached:
+                sym = str(rec.get("symbol") or "").strip().upper()
+                if not sym:
+                    continue
+                cmp_val = rec.get("cmp")
+                if cmp_val is None and rec.get("candles"):
+                    cmp_val = rec["candles"][-1].get("close")
+                if cmp_val is not None:
+                    live_quotes_by_symbol[sym] = {
+                        "cmp": cmp_val,
+                        "change_pct": rec.get("live_change_pct"),
+                        "exchange_time": signals.get("last_exchange_timestamp"),
+                    }
+        return self.personal_watchlist.build_enriched_view(
+            archive_source=archive_source,
+            session_date=session_date,
+            eod_lookup_fn=lambda src, dt: self.get_market_intelligence_service(src).generate_report(
+                session_date=dt,
+                limit=5000,
+            ),
+            live_snapshot=snap,
+            live_quotes_by_symbol=live_quotes_by_symbol,
+        )
 
     def _collect_all_secrets(self) -> List[str]:
         secrets_list = list(
@@ -1291,27 +1348,78 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                 return
 
             if path == "/api/public-eod/status":
-                self._send_json(200, runtime.public_nse_eod.get_status(), allowed_origin=dec.allowed_origin)
+                from backend.app.core.market_intelligence import ARCHIVE_SOURCES
+                raw_source = (query.get("source", ["original_10"])[0] or "original_10").strip()
+                if raw_source not in ARCHIVE_SOURCES:
+                    self._send_json(400, {"error": "Invalid 'source' query parameter."}, allowed_origin=dec.allowed_origin)
+                    return
+                payload = runtime.get_public_nse_eod_service(raw_source).get_status()
+                payload["archive_source"] = raw_source
+                self._send_json(200, payload, allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/personal-watchlist":
+                from backend.app.core.market_intelligence import ARCHIVE_SOURCES
+                raw_source = (query.get("source", ["original_10"])[0] or "original_10").strip()
+                if raw_source not in ARCHIVE_SOURCES:
+                    self._send_json(
+                        400,
+                        {"error": "Invalid 'source' query parameter; expected 'original_10', 'candidate_30', or 'candidate_32'."},
+                        allowed_origin=dec.allowed_origin,
+                    )
+                    return
+                raw_date = (query.get("date", [None])[0] or "").strip() or None
+                if raw_date is not None:
+                    try:
+                        from datetime import date as _dt_date
+                        _dt_date.fromisoformat(raw_date)
+                    except ValueError:
+                        self._send_json(
+                            400,
+                            {"error": "Invalid 'date' query parameter; expected YYYY-MM-DD."},
+                            allowed_origin=dec.allowed_origin,
+                        )
+                        return
+                self._send_json(
+                    200,
+                    runtime.get_personal_watchlist_view(archive_source=raw_source, session_date=raw_date),
+                    allowed_origin=dec.allowed_origin,
+                )
                 return
 
             if path == "/api/public-eod/instruments":
-                self._send_json(200, runtime.public_nse_eod.list_instruments(), allowed_origin=dec.allowed_origin)
+                from backend.app.core.market_intelligence import ARCHIVE_SOURCES
+                raw_source = (query.get("source", ["original_10"])[0] or "original_10").strip()
+                if raw_source not in ARCHIVE_SOURCES:
+                    self._send_json(400, {"error": "Invalid 'source' query parameter."}, allowed_origin=dec.allowed_origin)
+                    return
+                payload = runtime.get_public_nse_eod_service(raw_source).list_instruments()
+                payload["archive_source"] = raw_source
+                self._send_json(200, payload, allowed_origin=dec.allowed_origin)
                 return
 
             if path == "/api/public-eod/chart":
+                from backend.app.core.market_intelligence import ARCHIVE_SOURCES
+                raw_source = (query.get("source", ["original_10"])[0] or "original_10").strip()
+                if raw_source not in ARCHIVE_SOURCES:
+                    self._send_json(400, {"error": "Invalid 'source' query parameter."}, allowed_origin=dec.allowed_origin)
+                    return
                 sym = query.get("symbol", ["Nifty 50"])[0]
                 try:
                     lim = max(1, min(500, int(query.get("limit", ["60"])[0])))
                 except ValueError:
                     lim = 60
-                self._send_json(
-                    200,
-                    runtime.public_nse_eod.get_daily_chart(symbol=sym, limit=lim),
-                    allowed_origin=dec.allowed_origin,
-                )
+                payload = runtime.get_public_nse_eod_service(raw_source).get_daily_chart(symbol=sym, limit=lim)
+                payload["archive_source"] = raw_source
+                self._send_json(200, payload, allowed_origin=dec.allowed_origin)
                 return
 
             if path == "/api/public-eod/watchlist":
+                from backend.app.core.market_intelligence import ARCHIVE_SOURCES
+                raw_source = (query.get("source", ["original_10"])[0] or "original_10").strip()
+                if raw_source not in ARCHIVE_SOURCES:
+                    self._send_json(400, {"error": "Invalid 'source' query parameter."}, allowed_origin=dec.allowed_origin)
+                    return
                 s_date = query.get("date", [None])[0]
                 search_q = query.get("search", [None])[0]
                 try:
@@ -1338,16 +1446,14 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                             allowed_origin=dec.allowed_origin,
                         )
                         return
-                self._send_json(
-                    200,
-                    runtime.public_nse_eod.get_watchlist(
-                        session_date=s_date,
-                        limit=lim,
-                        offset=offset_val,
-                        search=search_q,
-                    ),
-                    allowed_origin=dec.allowed_origin,
+                payload = runtime.get_public_nse_eod_service(raw_source).get_watchlist(
+                    session_date=s_date,
+                    limit=lim,
+                    offset=offset_val,
+                    search=search_q,
                 )
+                payload["archive_source"] = raw_source
+                self._send_json(200, payload, allowed_origin=dec.allowed_origin)
                 return
 
             if path == "/api/public-eod/intelligence":
@@ -2217,6 +2323,41 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                         runtime.ledger.update_settings(initial_capital, max_daily_loss_pct),
                         allowed_origin=decision.allowed_origin,
                     )
+                except Exception as exc:
+                    self._send_json(
+                        400,
+                        {"error": redact_runtime_text(str(exc), environ=runtime.environ)},
+                        allowed_origin=decision.allowed_origin,
+                    )
+                return
+
+            if path == "/api/personal-watchlist/add":
+                try:
+                    res = runtime.personal_watchlist.add_item(
+                        symbol=payload.get("symbol"),
+                        isin=payload.get("isin"),
+                        instrument_name=payload.get("instrument_name"),
+                        exchange=payload.get("exchange", "NSE"),
+                        source_archive=payload.get("source_archive"),
+                        observation_date=payload.get("observation_date"),
+                    )
+                    self._send_json(200, res, allowed_origin=decision.allowed_origin)
+                except Exception as exc:
+                    self._send_json(
+                        400,
+                        {"error": redact_runtime_text(str(exc), environ=runtime.environ)},
+                        allowed_origin=decision.allowed_origin,
+                    )
+                return
+
+            if path == "/api/personal-watchlist/remove":
+                try:
+                    res = runtime.personal_watchlist.remove_item(
+                        key=payload.get("key"),
+                        symbol=payload.get("symbol"),
+                        isin=payload.get("isin"),
+                    )
+                    self._send_json(200, res, allowed_origin=decision.allowed_origin)
                 except Exception as exc:
                     self._send_json(
                         400,
