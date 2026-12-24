@@ -41,6 +41,7 @@ ARCHIVE_SOURCES: Dict[str, str] = {
     "original_10": "normalized",
     "candidate_30": "normalized_candidate_30",
     "candidate_32": "normalized_candidate_32",
+    "candidate_34": "normalized_candidate_34",
 }
 DEFAULT_ARCHIVE_SOURCE = "original_10"
 RELATIVE_DELIVERY_TRAILING_WINDOW = 20

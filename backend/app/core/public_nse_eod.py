@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import csv
 import json
-from datetime import date, timedelta
+import os
+import time
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from app.data.session_clock import IndianMarketSessionClock
+from app.data.session_clock import IST_ZONE, IndianMarketSessionClock
 from backend.app.config.paths import resolve_research_data_root
 
 
@@ -53,7 +55,7 @@ def _safe_int(val: Any) -> Optional[int]:
 class PublicNseEodService:
     """Read-only Public NSE EOD Research service for Daily EOD Charts & EOD Watchlist."""
 
-    ALLOWED_ARCHIVE_SUBDIRS = {"normalized", "normalized_candidate_30", "normalized_candidate_32"}
+    ALLOWED_ARCHIVE_SUBDIRS = {"normalized", "normalized_candidate_30", "normalized_candidate_32", "normalized_candidate_34"}
 
     def __init__(
         self,
@@ -154,6 +156,265 @@ class PublicNseEodService:
             },
             "fo_oi_unit_status": "UNAVAILABLE_UNVERIFIED_UNITS",
             "supported_provenance_categories": list(SUPPORTED_PROVENANCE_CATEGORIES),
+        }
+
+    def get_latest_index_snapshots(
+        self,
+        symbols: Sequence[Tuple[str, str]] = (("NIFTY 50", "Nifty 50"), ("BANKNIFTY", "Nifty Bank")),
+        *,
+        now_ist: Optional[datetime] = None,
+    ) -> List[Dict[str, Any]]:
+        """
+        Return verified HISTORICAL_EOD index snapshots from indices_daily.csv.
+        Never labels EOD values as LIVE or DELAYED and never substitutes missing values with 0.
+        """
+        idx_rows = self._load_indices_rows()
+        by_name: Dict[str, List[Tuple[str, Dict[str, Any]]]] = {}
+        for row in idx_rows:
+            name = str(row.get("index_name") or "").strip()
+            dt_str = str(row.get("date") or "").strip()
+            if not name or not dt_str:
+                continue
+            by_name.setdefault(name.lower(), []).append((dt_str, row))
+
+        ref_now = IndianMarketSessionClock.to_ist(now_ist) if now_ist else IndianMarketSessionClock.now_ist()
+        expected_latest = self.latest_expected_completed_session(now_ist=ref_now)
+        out: List[Dict[str, Any]] = []
+
+        for display_sym, csv_name in symbols:
+            entries = sorted(by_name.get(csv_name.lower(), []), key=lambda item: item[0])
+            if not entries:
+                out.append(
+                    {
+                        "symbol": display_sym,
+                        "index_name": csv_name,
+                        "exchange": "NSE",
+                        "value": None,
+                        "previous_close": None,
+                        "change_pts": None,
+                        "change_pct": None,
+                        "session_date": None,
+                        "data_status": "UNAVAILABLE",
+                        "presentation_status": "UNAVAILABLE",
+                        "source": "PUBLIC_NSE_EOD",
+                        "reason": f"Verified EOD index data for {csv_name} is not available.",
+                    }
+                )
+                continue
+
+            latest_dt, latest_row = entries[-1]
+            close_val = _safe_float(latest_row.get("close"))
+            if close_val is None:
+                out.append(
+                    {
+                        "symbol": display_sym,
+                        "index_name": csv_name,
+                        "exchange": "NSE",
+                        "value": None,
+                        "previous_close": None,
+                        "change_pts": None,
+                        "change_pct": None,
+                        "session_date": latest_dt,
+                        "data_status": "UNAVAILABLE",
+                        "presentation_status": "UNAVAILABLE",
+                        "source": "PUBLIC_NSE_EOD",
+                        "reason": f"Closing value missing for {csv_name} on {latest_dt}.",
+                    }
+                )
+                continue
+
+            prev_close = _safe_float(entries[-2][1].get("close")) if len(entries) >= 2 else None
+            prev_session_date = entries[-2][0] if len(entries) >= 2 else None
+            if prev_close is not None and prev_close > 0:
+                chg_pts = round(close_val - prev_close, 2)
+                chg_pct = round((chg_pts / prev_close) * 100.0, 2)
+            else:
+                chg_pts = None
+                chg_pct = None
+
+            missing_after = self.missing_sessions_between(latest_dt, expected_latest)
+            is_stale = len(missing_after) > 5
+            pres_status = "STALE" if is_stale else "HISTORICAL_EOD"
+            out.append(
+                {
+                    "symbol": display_sym,
+                    "index_name": csv_name,
+                    "exchange": "NSE",
+                    "value": round(close_val, 2),
+                    "previous_close": round(prev_close, 2) if prev_close is not None else None,
+                    "previous_session_date": prev_session_date,
+                    "change_pts": chg_pts,
+                    "change_pct": chg_pct,
+                    "session_date": latest_dt,
+                    "source_timestamp": f"{latest_dt}T15:30:00+05:30",
+                    "data_status": "HISTORICAL_EOD",
+                    "presentation_status": pres_status,
+                    "source": "PUBLIC_NSE_EOD",
+                    "is_stale": is_stale,
+                    "missing_sessions_count": len(missing_after),
+                }
+            )
+        return out
+
+    def latest_expected_completed_session(self, *, now_ist: Optional[datetime] = None) -> str:
+        """
+        Return the latest completed NSE trading session date (YYYY-MM-DD).
+        Before 18:00 IST on a trading day, today's EOD is not assumed published yet.
+        """
+        ref = IndianMarketSessionClock.to_ist(now_ist) if now_ist else IndianMarketSessionClock.now_ist()
+        d = ref.date()
+        if self.clock.is_trading_day(d) and (ref.hour, ref.minute) >= (18, 0):
+            return d.isoformat()
+        d = d - timedelta(days=1)
+        while not self.clock.is_trading_day(d):
+            d = d - timedelta(days=1)
+        return d.isoformat()
+
+    def missing_sessions_between(self, latest_imported: Optional[str], expected_latest: str) -> List[str]:
+        """List completed NSE trading days strictly after latest_imported up to expected_latest."""
+        if not latest_imported:
+            return [expected_latest]
+        try:
+            start_d = date.fromisoformat(latest_imported) + timedelta(days=1)
+            end_d = date.fromisoformat(expected_latest)
+        except ValueError:
+            return []
+        missing: List[str] = []
+        cur = start_d
+        while cur <= end_d:
+            if self.clock.is_trading_day(cur):
+                missing.append(cur.isoformat())
+            cur += timedelta(days=1)
+        return missing
+
+    def get_sync_status(
+        self,
+        *,
+        archive_source: str = "original_10",
+        sync_state_path: Optional[Path] = None,
+        now_ist: Optional[datetime] = None,
+    ) -> Dict[str, Any]:
+        """Return the single trustworthy EOD synchronization status contract."""
+        st = self.get_status()
+        latest_imported = st.get("latest_date")
+        expected_latest = self.latest_expected_completed_session(now_ist=now_ist)
+        missing = self.missing_sessions_between(latest_imported, expected_latest)
+
+        persisted: Dict[str, Any] = {}
+        if sync_state_path and Path(sync_state_path).exists():
+            try:
+                loaded = json.loads(Path(sync_state_path).read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    persisted = loaded
+            except Exception:
+                persisted = {}
+
+        if st["status"] == "AVAILABLE" and not missing:
+            avail = "UP_TO_DATE"
+            sync_label = "UP TO DATE"
+        elif st["status"] == "AVAILABLE":
+            avail = "STALE_MISSING_SESSIONS"
+            persisted_state = str(persisted.get("sync_state") or "")
+            if persisted_state in {"WAITING FOR NSE PUBLICATION", "SYNC FAILED", "SYNCING"}:
+                sync_label = persisted_state
+            elif len(missing) > 5:
+                sync_label = "STALE"
+            else:
+                sync_label = "MISSING SESSIONS"
+        elif st["status"] == "PARTIAL_OR_INCOMPLETE":
+            avail = "PARTIAL"
+            sync_label = "SYNC FAILED"
+        else:
+            avail = "UNAVAILABLE"
+            sync_label = "STALE"
+
+        from backend.app.runtime.eod_sync import inspect_scheduler_status
+        sched = inspect_scheduler_status()
+
+        return {
+            "archive_source": archive_source,
+            "sync_state": sync_label,
+            "last_fetch_attempt_at": persisted.get("last_fetch_attempt_at"),
+            "last_successful_fetch_at": persisted.get("last_successful_fetch_at"),
+            "last_validated_session_date": persisted.get("last_validated_session_date") or latest_imported,
+            "last_imported_session_date": latest_imported,
+            "last_dashboard_session_date": latest_imported,
+            "expected_latest_session_date": expected_latest,
+            "source_name": "PUBLIC_NSE_EOD (nsearchives.nseindia.com)",
+            "source_status": "SCHEDULED_LAUNCHD" if sched["scheduler_enabled"] else "MANUAL_SYNC_ONLY_NO_SCHEDULER",
+            "validation_status": "VALIDATED" if st["status"] == "AVAILABLE" else st["status"],
+            "missing_sessions": missing,
+            "last_error": persisted.get("last_error"),
+            "availability_status": avail,
+            "scheduler_installed": sched["scheduler_installed"],
+            "scheduler_enabled": sched["scheduler_enabled"],
+            "scheduler_active": sched["scheduler_enabled"],
+            "last_scheduler_execution": persisted.get("last_scheduler_execution"),
+            "next_scheduled_execution": "Mon-Fri 18:30 IST" if sched["scheduler_enabled"] else None,
+        }
+
+    def sync_missing_sessions(
+        self,
+        *,
+        acquire_fn: Callable[[str], Dict[str, Any]],
+        sync_state_path: Path,
+        archive_source: str = "original_10",
+        max_retries: int = 2,
+        backoff_seconds: float = 0.0,
+        now_ist: Optional[datetime] = None,
+    ) -> Dict[str, Any]:
+        """
+        Safely synchronize missing NSE EOD sessions with bounded retries and atomic watermark updates.
+        Never advances last_validated_session_date on failed or partial acquisition.
+        """
+        pre = self.get_sync_status(archive_source=archive_source, sync_state_path=sync_state_path, now_ist=now_ist)
+        missing = list(pre["missing_sessions"])
+        attempt_ts = datetime.now(timezone.utc).isoformat()
+        existing_watermark = pre.get("last_validated_session_date")
+        existing_success_ts = pre.get("last_successful_fetch_at")
+
+        acquired: List[str] = []
+        last_error: Optional[str] = None
+
+        for dt_str in missing:
+            ok = False
+            for attempt in range(max_retries + 1):
+                try:
+                    res = acquire_fn(dt_str)
+                    if isinstance(res, dict) and res.get("status") in {"ACQUIRED", "VALIDATED", "SUCCESS"}:
+                        acquired.append(dt_str)
+                        existing_watermark = dt_str
+                        existing_success_ts = datetime.now(timezone.utc).isoformat()
+                        ok = True
+                        break
+                    last_error = str((res or {}).get("error") or f"Incomplete acquisition for {dt_str}")
+                except FileNotFoundError as exc:
+                    last_error = str(exc)
+                    break  # 404 holiday/not published -> do not retry
+                except Exception as exc:
+                    last_error = str(exc)
+                if attempt < max_retries and backoff_seconds > 0:
+                    time.sleep(backoff_seconds * (2 ** attempt))
+            if not ok:
+                break
+
+        state_payload = {
+            "last_fetch_attempt_at": attempt_ts,
+            "last_successful_fetch_at": existing_success_ts,
+            "last_validated_session_date": existing_watermark,
+            "last_error": last_error,
+        }
+        sync_state_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = sync_state_path.with_suffix(".json.tmp")
+        tmp_path.write_text(json.dumps(state_payload, indent=2), encoding="utf-8")
+        os.replace(tmp_path, sync_state_path)
+
+        return {
+            "acquired_sessions": acquired,
+            "remaining_missing_sessions": [d for d in missing if d not in acquired],
+            "last_validated_session_date": existing_watermark,
+            "last_error": last_error,
+            "ok": len(acquired) == len(missing) and last_error is None,
         }
 
     def list_instruments(self) -> Dict[str, Any]:

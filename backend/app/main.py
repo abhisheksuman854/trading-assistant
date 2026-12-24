@@ -329,6 +329,18 @@ class TradeLensAppRuntime:
             )
         return self._market_intelligence_by_source[archive_source]
 
+    def default_eod_archive_source(self) -> str:
+        """Select the freshest locally available verified NSE EOD archive without fallback fabrication."""
+        from backend.app.core.market_intelligence import ARCHIVE_SOURCES
+        for candidate in ("candidate_34", "candidate_32", "candidate_30", "original_10"):
+            if candidate not in ARCHIVE_SOURCES:
+                continue
+            svc = self.get_public_nse_eod_service(candidate)
+            idx_path, cm_path, _ = svc._paths()
+            if idx_path.exists() and cm_path.exists():
+                return candidate
+        return "original_10"
+
     def get_public_nse_eod_service(self, archive_source: str = "original_10"):
         from backend.app.core.market_intelligence import ARCHIVE_SOURCES
         from backend.app.core.public_nse_eod import PublicNseEodService
@@ -924,7 +936,8 @@ class TradeLensAppRuntime:
                 freshness_status=freshness_state,
                 age_seconds=age_seconds,
             )
-        return []
+        eod_source = self.default_eod_archive_source()
+        return self.get_public_nse_eod_service(eod_source).get_latest_index_snapshots()
 
     def get_scan_payload(self, sentiment: str = "BULLISH", top_n: int = 5) -> Dict[str, Any]:
         stocks, snap = self._active_stock_universe()
@@ -1409,7 +1422,10 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                                 token=query.get("token", [None])[0],
                             )
                         elif op == "positions":
-                            payload = svc.get_positions(prov_id)
+                            seg_vals = query.get("segment")
+                            if seg_vals and len(seg_vals) > 1:
+                                raise ValueError("Multiple segment parameters are not allowed.")
+                            payload = svc.get_positions(prov_id, segment=(seg_vals[0] if seg_vals else None))
                         elif op == "holdings":
                             payload = svc.get_holdings(prov_id)
                         else:
@@ -1459,6 +1475,18 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
             if path == "/api/indices":
                 _, snap = runtime._active_stock_universe()
                 indices = runtime._resolve_indices_for_status(snap)
+                eod_source = runtime.default_eod_archive_source()
+                eod_svc = runtime.get_public_nse_eod_service(eod_source)
+                sync_state_path = runtime.state_dir / "eod_sync_status.json"
+                eod_sync = eod_svc.get_sync_status(archive_source=eod_source, sync_state_path=sync_state_path)
+                eod_snapshot_status = "UNAVAILABLE"
+                eod_session_date = eod_sync.get("last_imported_session_date")
+                if not indices:
+                    indices = eod_svc.get_latest_index_snapshots()
+                if any(item.get("presentation_status") == "HISTORICAL_EOD" for item in indices):
+                    eod_snapshot_status = "HISTORICAL_EOD"
+                elif any(item.get("presentation_status") == "STALE" for item in indices):
+                    eod_snapshot_status = "STALE"
                 diag_fn = getattr(runtime.provider, "get_instrument_diagnostics", None)
                 inst_diag = diag_fn() if callable(diag_fn) and getattr(runtime.provider, "is_authenticated", False) else {}
                 ws_diag = dict(runtime.ws_feed.get_diagnostics())
@@ -1468,6 +1496,11 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                     {
                         "indices": indices,
                         "data_status": snap["data_status"],
+                        "live_feed_status": snap["data_status"],
+                        "eod_snapshot_status": eod_snapshot_status,
+                        "eod_session_date": eod_session_date,
+                        "eod_archive_source": eod_source,
+                        "eod_sync_status": eod_sync,
                         "engine_status": snap["engine_status"],
                         "failure_reasons": snap["failure_reasons"],
                         "signals": snap["signals"],
@@ -1538,6 +1571,20 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                     return
                 payload = runtime.get_public_nse_eod_service(raw_source).get_status()
                 payload["archive_source"] = raw_source
+                self._send_json(200, payload, allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/public-eod/sync-status":
+                from backend.app.core.market_intelligence import ARCHIVE_SOURCES
+                default_src = runtime.default_eod_archive_source()
+                raw_source = (query.get("source", [default_src])[0] or default_src).strip()
+                if raw_source not in ARCHIVE_SOURCES:
+                    self._send_json(400, {"error": "Invalid 'source' query parameter."}, allowed_origin=dec.allowed_origin)
+                    return
+                payload = runtime.get_public_nse_eod_service(raw_source).get_sync_status(
+                    archive_source=raw_source,
+                    sync_state_path=runtime.state_dir / "eod_sync_status.json",
+                )
                 self._send_json(200, payload, allowed_origin=dec.allowed_origin)
                 return
 
@@ -2168,6 +2215,16 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                     environ=runtime.environ,
                 )
                 self._send_json(200, redacted, allowed_origin=decision.allowed_origin)
+                return
+
+            if path == "/api/public-eod/sync":
+                from backend.app.runtime.eod_sync import run_eod_sync
+                res = run_eod_sync(
+                    data_root=runtime.public_nse_eod.data_root,
+                    state_dir=runtime.state_dir,
+                )
+                code = 200 if res.get("ok") else (202 if res.get("sync_state") == "WAITING FOR NSE PUBLICATION" else 502)
+                self._send_json(code, res, allowed_origin=decision.allowed_origin)
                 return
 
             if path == "/api/runtime/shutdown":

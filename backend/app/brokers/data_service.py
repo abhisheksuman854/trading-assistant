@@ -13,6 +13,15 @@ from backend.app.brokers.contracts import ProviderId
 from backend.app.brokers.registry import BrokerProviderRegistry, UnknownProviderError
 
 _AMBIGUOUS_SYMBOL_RE = re.compile(r"[\s:,/;]")
+_ALLOWED_POSITION_SEGMENTS = frozenset({"CASH", "FNO"})
+# Operations whose adapter methods are explicitly implemented and safe for read-only
+# verification while their live-provider capability state remains NOT_VERIFIED.
+_IMPLEMENTED_UNVERIFIED_PORTFOLIO_OPS = frozenset(
+    {
+        (ProviderId.GROWW, BrokerCapability.PORTFOLIO_HOLDINGS),
+        (ProviderId.GROWW, BrokerCapability.OPEN_POSITIONS),
+    }
+)
 
 
 def _serialize_value(obj: Any) -> Any:
@@ -149,12 +158,31 @@ class UnifiedBrokerDataService:
             provenance=provenance,
         )
 
-    def get_positions(self, provider_id: Union[ProviderId, str]) -> Dict[str, Any]:
+    def get_positions(
+        self,
+        provider_id: Union[ProviderId, str],
+        *,
+        segment: Optional[str] = None,
+    ) -> Dict[str, Any]:
         desc, adapter = self._resolve_provider(provider_id)
+        clean_segment: Optional[str] = None
+        if segment is not None:
+            candidate = str(segment).strip().upper()
+            if candidate:
+                if candidate not in _ALLOWED_POSITION_SEGMENTS:
+                    raise ValueError(
+                        f"Invalid positions segment '{segment}'. Allowed segments: CASH, FNO."
+                    )
+                clean_segment = candidate
+
         cap_state = self._registry.get_capability_state(desc.provider_id, BrokerCapability.OPEN_POSITIONS)
         status_info = self._inspect_adapter_status(adapter)
+        allow_unverified = (
+            cap_state is CapabilityState.NOT_VERIFIED
+            and (desc.provider_id, BrokerCapability.OPEN_POSITIONS) in _IMPLEMENTED_UNVERIFIED_PORTFOLIO_OPS
+        )
 
-        if cap_state is not CapabilityState.SUPPORTED:
+        if cap_state is not CapabilityState.SUPPORTED and not allow_unverified:
             return self._envelope(
                 provider_id=desc.provider_id,
                 operation="positions",
@@ -169,14 +197,20 @@ class UnifiedBrokerDataService:
             return self._envelope(
                 provider_id=desc.provider_id,
                 operation="positions",
-                status=str(status_info.get("connection_state") or "AUTH_REQUIRED"),
+                status=cap_state.value if allow_unverified else str(status_info.get("connection_state") or "AUTH_REQUIRED"),
                 data={"positions": []},
                 reason=str(status_info.get("reason") or "Broker authentication required."),
                 capability_status=cap_state,
                 status_info=status_info,
             )
 
-        result = adapter.get_positions()
+        if clean_segment is not None:
+            try:
+                result = adapter.get_positions(segment=clean_segment)
+            except TypeError:
+                result = adapter.get_positions()
+        else:
+            result = adapter.get_positions()
         positions = result.get("positions") or []
         return self._envelope(
             provider_id=desc.provider_id,
@@ -189,7 +223,9 @@ class UnifiedBrokerDataService:
             provenance={
                 "provider_id": desc.provider_id.value,
                 "source": f"{desc.provider_id.value.upper()}_POSITIONS",
+                "segment": clean_segment,
                 "availability_status": "AVAILABLE" if result.get("status") == "SUCCESS" else "UNAVAILABLE",
+                "received_timestamp": result.get("received_timestamp"),
             },
         )
 
@@ -197,8 +233,12 @@ class UnifiedBrokerDataService:
         desc, adapter = self._resolve_provider(provider_id)
         cap_state = self._registry.get_capability_state(desc.provider_id, BrokerCapability.PORTFOLIO_HOLDINGS)
         status_info = self._inspect_adapter_status(adapter)
+        allow_unverified = (
+            cap_state is CapabilityState.NOT_VERIFIED
+            and (desc.provider_id, BrokerCapability.PORTFOLIO_HOLDINGS) in _IMPLEMENTED_UNVERIFIED_PORTFOLIO_OPS
+        )
 
-        if cap_state is not CapabilityState.SUPPORTED:
+        if cap_state is not CapabilityState.SUPPORTED and not allow_unverified:
             return self._envelope(
                 provider_id=desc.provider_id,
                 operation="holdings",
@@ -213,7 +253,7 @@ class UnifiedBrokerDataService:
             return self._envelope(
                 provider_id=desc.provider_id,
                 operation="holdings",
-                status=str(status_info.get("connection_state") or "AUTH_REQUIRED"),
+                status=cap_state.value if allow_unverified else str(status_info.get("connection_state") or "AUTH_REQUIRED"),
                 data={"holdings": []},
                 reason=str(status_info.get("reason") or "Broker authentication required."),
                 capability_status=cap_state,

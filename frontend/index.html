@@ -2134,38 +2134,10 @@
               <i class="fa-solid fa-compass shrink-0"></i>
               <span class="sidebar-label">Market Intelligence</span>
             </button>
-            <button type="button" id="ws-overview-btn" data-action="switch-tab" data-tab="scanner"
-              data-workspace="overview" title="Market Overview & Regime"
-              class="nav-item">
-              <i class="fa-solid fa-chart-line shrink-0"></i>
-              <span class="sidebar-label">Market Pulse &amp; Breadth</span>
-            </button>
-          </div>
-
-          <div class="ws-group" data-ws-group="opportunities">
-            <div class="ws-group-title">2. Opportunities</div>
-            <button type="button" role="tab" aria-selected="false" aria-controls="panel-scanner" data-action="switch-tab"
-              data-tab="scanner" id="tab-scanner" data-workspace="opportunities" title="NSE Opportunity Scanner"
-              class="nav-item">
-              <i class="fa-solid fa-compass shrink-0"></i>
-              <span class="sidebar-label">NSE Opportunity Scanner</span>
-            </button>
-            <button type="button" role="tab" aria-selected="false" aria-controls="panel-shortlist" data-action="switch-tab"
-              data-tab="shortlist" id="tab-shortlist" data-workspace="opportunities" title="Top Shortlisted Trades"
-              class="nav-item">
-              <i class="fa-solid fa-fire shrink-0"></i>
-              <span class="sidebar-label">Top Shortlisted Trades</span>
-            </button>
-            <button type="button" role="tab" aria-selected="false" aria-controls="panel-vetoed" data-action="switch-tab"
-              data-tab="vetoed" id="tab-vetoed" data-workspace="opportunities" title="Vetoed Gatekeeper"
-              class="nav-item">
-              <i class="fa-solid fa-ban shrink-0"></i>
-              <span class="sidebar-label">Vetoed Gatekeeper</span>
-            </button>
           </div>
 
           <div class="ws-group" data-ws-group="screener">
-            <div class="ws-group-title">3. Screener &amp; Watchlist</div>
+            <div class="ws-group-title">2. Watchlist &amp; EOD</div>
             <button type="button" role="tab" aria-selected="false" aria-controls="panel-personal-watchlist" data-action="switch-tab"
               data-tab="personal-watchlist" id="tab-personal-watchlist" data-workspace="screener" title="My Personal Watchlist"
               class="nav-item">
@@ -2181,12 +2153,50 @@
           </div>
 
           <div class="ws-group" data-ws-group="analysis">
-            <div class="ws-group-title">4. Stock Analysis &amp; Charts</div>
+            <div class="ws-group-title">3. Charts &amp; Scanner</div>
             <button type="button" role="tab" aria-selected="false" aria-controls="panel-charts" data-action="switch-tab"
               data-tab="charts" id="tab-charts" data-workspace="analysis" title="Multi-Timeframe Chart Study"
               class="nav-item">
               <i class="fa-solid fa-chart-line shrink-0"></i>
               <span class="sidebar-label">Chart Study</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-scanner" data-action="switch-tab"
+              data-tab="scanner" id="tab-scanner" data-workspace="opportunities" title="NSE Opportunity Scanner"
+              class="nav-item">
+              <i class="fa-solid fa-magnifying-glass-chart shrink-0"></i>
+              <span class="sidebar-label">NSE Opportunity Scanner</span>
+            </button>
+          </div>
+
+          <div class="ws-group" data-ws-group="health">
+            <div class="ws-group-title">4. Brokers &amp; System</div>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-brokers" data-action="switch-tab"
+              data-tab="brokers" id="tab-brokers" data-workspace="health" title="Broker Connections"
+              class="nav-item">
+              <i class="fa-solid fa-radar shrink-0"></i>
+              <span class="sidebar-label">Broker Connections</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-setup" data-action="switch-tab"
+              data-tab="setup" id="tab-setup" data-workspace="health" title="Setup & Remote Access"
+              class="nav-item">
+              <i class="fa-solid fa-gear shrink-0"></i>
+              <span class="sidebar-label">Setup &amp; Remote Access</span>
+            </button>
+          </div>
+
+          <details class="ws-group mt-2" data-ws-group="more">
+            <summary class="ws-group-title cursor-pointer select-none">More Tools (8)</summary>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-shortlist" data-action="switch-tab"
+              data-tab="shortlist" id="tab-shortlist" data-workspace="opportunities" title="Top Shortlisted Trades"
+              class="nav-item">
+              <i class="fa-solid fa-fire shrink-0"></i>
+              <span class="sidebar-label">Top Shortlisted Trades</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-vetoed" data-action="switch-tab"
+              data-tab="vetoed" id="tab-vetoed" data-workspace="opportunities" title="Vetoed Gatekeeper"
+              class="nav-item">
+              <i class="fa-solid fa-ban shrink-0"></i>
+              <span class="sidebar-label">Vetoed Gatekeeper</span>
             </button>
             <button type="button" role="tab" aria-selected="false" aria-controls="panel-options" data-action="switch-tab"
               data-tab="options" id="tab-options" data-workspace="analysis" title="F&O Option Strike Selector"
@@ -2200,10 +2210,6 @@
               <i class="fa-solid fa-shield-virus shrink-0"></i>
               <span class="sidebar-label">Tip Sanity Verifier</span>
             </button>
-          </div>
-
-          <div class="ws-group" data-ws-group="research">
-            <div class="ws-group-title">5. Research &amp; Portfolio</div>
             <button type="button" role="tab" aria-selected="false" aria-controls="panel-research" data-action="switch-tab"
               data-tab="research" id="tab-research" data-workspace="research" title="NIFTY Historical Research"
               class="nav-item">
@@ -2228,23 +2234,7 @@
               <i class="fa-solid fa-wallet shrink-0"></i>
               <span class="sidebar-label">Capital &amp; P&amp;L Ledger</span>
             </button>
-          </div>
-
-          <div class="ws-group" data-ws-group="health">
-            <div class="ws-group-title">6. System Health</div>
-            <button type="button" role="tab" aria-selected="false" aria-controls="panel-brokers" data-action="switch-tab"
-              data-tab="brokers" id="tab-brokers" data-workspace="health" title="Broker Connections"
-              class="nav-item">
-              <i class="fa-solid fa-radar shrink-0"></i>
-              <span class="sidebar-label">Broker Connections</span>
-            </button>
-            <button type="button" role="tab" aria-selected="false" aria-controls="panel-setup" data-action="switch-tab"
-              data-tab="setup" id="tab-setup" data-workspace="health" title="Setup & Remote Access"
-              class="nav-item">
-              <i class="fa-solid fa-gear shrink-0"></i>
-              <span class="sidebar-label">Setup &amp; Remote Access</span>
-            </button>
-          </div>
+          </details>
         </nav>
       </aside>
 
@@ -3290,9 +3280,13 @@
               <span class="badge bg-sky-500/10 text-sky-500 border border-sky-500/30 font-mono">1D_EOD · HISTORICAL_EOD</span>
               <span id="miStatusBadge" class="badge bg-slate-500/10 text-slate-400 border border-slate-500/30 font-mono">LOADING...</span>
               <span id="miDateRangeBadge" class="badge bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-mono">Source: original_10</span>
+              <span id="miSyncStatusBadge" class="badge bg-slate-500/10 text-slate-400 border border-slate-500/30 font-mono">SYNC: --</span>
             </div>
             <p id="miFreshnessBanner" class="text-xs text-amber-600 dark:text-amber-400 mt-1">
               Loading verified Public NSE EOD intelligence...
+            </p>
+            <p id="miSyncDetailLine" class="text-[11px] text-theme-secondary mt-0.5">
+              Personal local research only (multi-user redistribution requires exchange data licensing).
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs min-w-0">
@@ -3300,6 +3294,7 @@
               <option value="original_10" selected>Original 10 Sessions</option>
               <option value="candidate_30">Expanded 30 Sessions</option>
               <option value="candidate_32">Expanded 32 Sessions (through 21 Dec 2026)</option>
+              <option value="candidate_34">Synced Archive (candidate_34)</option>
             </select>
             <select id="miDateSelect" aria-label="Observation Date" class="sub-card-theme border border-theme rounded px-2.5 py-1.5 text-theme-primary font-mono"></select>
             <select id="miLimitSelect" aria-label="Row Limit" class="sub-card-theme border border-theme rounded px-2.5 py-1.5 text-theme-primary font-mono">
@@ -3310,6 +3305,9 @@
             </select>
             <button type="button" id="miRefreshBtn" class="bg-sky-600 hover:bg-sky-500 text-white px-3 py-1.5 rounded font-semibold">
               Refresh Report
+            </button>
+            <button type="button" id="miSyncNowBtn" class="sub-card-theme border border-emerald-500/40 hover:border-emerald-500 text-emerald-400 px-3 py-1.5 rounded font-semibold">
+              Sync Now
             </button>
             <button type="button" id="miCompareBtn" class="sub-card-theme border border-theme hover:border-sky-500 text-theme-primary px-3 py-1.5 rounded font-semibold">
               Compare 10 vs 30
@@ -3475,25 +3473,6 @@
             </div>
           </div>
         </div>
-
-        <div id="miDetailBackdrop" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-[1px] z-40"></div>
-        <aside id="miDetailDrawer" role="dialog" aria-modal="true" aria-labelledby="miDetailHeader"
-          class="hidden fixed inset-y-0 right-0 z-50 w-full sm:w-[640px] lg:w-[740px] card-theme border-l border-emerald-500/30 shadow-2xl flex flex-col text-xs">
-          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-theme">
-            <div id="miDetailHeader" class="font-semibold text-sm text-theme-primary">--</div>
-            <div id="miDetailJumpBar" class="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <button type="button" data-mi-jump="miSecEvidence" class="tl-cta-btn px-2 py-1 rounded border border-theme text-theme-secondary hover:text-theme-primary">Evidence</button>
-              <button type="button" data-mi-jump="miSecRisks" class="tl-cta-btn px-2 py-1 rounded border border-theme text-amber-400 hover:border-amber-500">Risks</button>
-              <button type="button" data-mi-jump="miSecInvalidation" class="tl-cta-btn px-2 py-1 rounded border border-theme text-theme-secondary hover:text-theme-primary">Invalidation</button>
-              <button type="button" id="miSaveWatchlistBtn" class="tl-cta-btn min-w-[126px] px-2 py-1 rounded border border-sky-500/40 bg-sky-500/10 text-sky-400 hover:bg-sky-500/20 font-semibold">+ Save to Watchlist</button>
-              <button type="button" id="miOpenWatchlistBtn" class="tl-cta-btn min-w-[124px] px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 font-semibold">Watchlist Lookup →</button>
-              <button type="button" id="miCloseDetailBtn" aria-label="Close detail drawer"
-                class="tl-cta-btn px-2.5 py-1 rounded border border-theme text-theme-secondary hover:text-theme-primary font-mono">Close (Esc)</button>
-            </div>
-          </div>
-          <div id="miDrawerActionFeedback" class="hidden px-4 py-2 border-b border-theme text-xs flex flex-wrap items-center justify-between gap-2"></div>
-          <div id="miDetailBody" class="flex-1 overflow-y-auto p-4 grid grid-cols-1 md:grid-cols-2 gap-3 content-start"></div>
-        </aside>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-2">
           <div class="sub-card-theme border border-theme rounded-lg p-3 space-y-2">
@@ -4061,6 +4040,25 @@
 
       </div>
     </div>
+
+    <div id="miDetailBackdrop" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-[1px] z-40"></div>
+    <aside id="miDetailDrawer" role="dialog" aria-modal="true" aria-labelledby="miDetailHeader"
+      class="hidden fixed inset-y-0 right-0 z-50 w-full sm:w-[640px] lg:w-[740px] card-theme border-l border-emerald-500/30 shadow-2xl flex flex-col text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-theme">
+        <div id="miDetailHeader" class="font-semibold text-sm text-theme-primary">--</div>
+        <div id="miDetailJumpBar" class="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <button type="button" data-mi-jump="miSecEvidence" class="tl-cta-btn px-2 py-1 rounded border border-theme text-theme-secondary hover:text-theme-primary">Evidence</button>
+          <button type="button" data-mi-jump="miSecRisks" class="tl-cta-btn px-2 py-1 rounded border border-theme text-amber-400 hover:border-amber-500">Risks</button>
+          <button type="button" data-mi-jump="miSecInvalidation" class="tl-cta-btn px-2 py-1 rounded border border-theme text-theme-secondary hover:text-theme-primary">Invalidation</button>
+          <button type="button" id="miSaveWatchlistBtn" class="tl-cta-btn min-w-[126px] px-2 py-1 rounded border border-sky-500/40 bg-sky-500/10 text-sky-400 hover:bg-sky-500/20 font-semibold">+ Save to Watchlist</button>
+          <button type="button" id="miOpenWatchlistBtn" class="tl-cta-btn min-w-[124px] px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 font-semibold">Watchlist Lookup →</button>
+          <button type="button" id="miCloseDetailBtn" aria-label="Close detail drawer"
+            class="tl-cta-btn px-2.5 py-1 rounded border border-theme text-theme-secondary hover:text-theme-primary font-mono">Close (Esc)</button>
+        </div>
+      </div>
+      <div id="miDrawerActionFeedback" class="hidden px-4 py-2 border-b border-theme text-xs flex flex-wrap items-center justify-between gap-2"></div>
+      <div id="miDetailBody" class="flex-1 overflow-y-auto p-4 grid grid-cols-1 md:grid-cols-2 gap-3 content-start"></div>
+    </aside>
 
   </main>
 
@@ -4998,12 +4996,17 @@
             ? (idx.market_session_status && idx.market_session_status !== 'REGULAR_SESSION' ? 'MARKET CLOSED · LAST RECEIVED' : 'LAST RECEIVED')
             : idxStatus === 'LAST_CLOSE'
               ? 'LAST CLOSE'
-              : idxStatus;
-          const sourceTs = idx.source_timestamp || idx.exchange_timestamp_utc ? formatShortIsoTime(idx.source_timestamp || idx.exchange_timestamp_utc) : null;
+              : idxStatus === 'HISTORICAL_EOD'
+                ? `HISTORICAL_EOD · NSE EOD${idx.session_date ? ` · ${idx.session_date}` : ''}`
+                : idxStatus;
+          const sourceTs = idx.session_date && idxStatus === 'HISTORICAL_EOD'
+            ? null
+            : (idx.source_timestamp || idx.exchange_timestamp_utc ? formatShortIsoTime(idx.source_timestamp || idx.exchange_timestamp_utc) : null);
           const prevClose = idx.previous_close !== null && idx.previous_close !== undefined ? Number(idx.previous_close) : null;
           const subMetaParts = [];
+          if (idxStatus === 'HISTORICAL_EOD') subMetaParts.push('Live Feed: UNAVAILABLE');
           if (sourceTs) subMetaParts.push(`@${sourceTs}`);
-          if (prevClose !== null && Number.isFinite(prevClose)) subMetaParts.push(`Prev Close ₹${prevClose.toLocaleString()}`);
+          if (prevClose !== null && Number.isFinite(prevClose)) subMetaParts.push(`Prev Close ${prevClose.toLocaleString()}`);
 
           const dotClass = isLiveCard
             ? ((chgPct ?? 0) >= 0 ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500 animate-pulse')
@@ -8994,13 +8997,14 @@
     };
 
     function openMarketIntelligenceDetail(isinOrSym) {
-      if (!miLatestReport || miLatestReport.status !== 'AVAILABLE') return;
+      if (!miLatestReport || miLatestReport.status !== 'AVAILABLE') return false;
       const row = (miLatestReport.opportunity_shortlist || []).find(
         r => (r.isin || r.symbol) === isinOrSym || r.symbol === isinOrSym
       );
-      if (!row) return;
+      if (!row) return false;
       miCurrentDrawerRow = row;
       miLastClickedKey = row.isin || row.symbol;
+      document.querySelectorAll('#miDetailJumpBar [data-mi-jump]').forEach(b => b.classList.remove('hidden'));
       syncDrawerWatchButton();
       const panel = document.getElementById('miDetailDrawer');
       const backdrop = document.getElementById('miDetailBackdrop');
@@ -9605,6 +9609,51 @@
       if (miCurrentDrawerRow?.symbol) openInstrumentInWatchlist(miCurrentDrawerRow.symbol);
     });
 
+    async function refreshEodSyncStatus() {
+      const badge = document.getElementById('miSyncStatusBadge');
+      const detail = document.getElementById('miSyncDetailLine');
+      if (!badge) return;
+      try {
+        const res = await apiFetch('/api/public-eod/sync-status');
+        if (!res.ok) return;
+        const st = await res.json();
+        const label = st.sync_state || 'STALE';
+        badge.textContent = label;
+        const clsMap = {
+          'UP TO DATE': 'badge bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-mono',
+          'SYNCING': 'badge bg-sky-500/10 text-sky-400 border border-sky-500/30 font-mono',
+          'WAITING FOR NSE PUBLICATION': 'badge bg-amber-500/10 text-amber-400 border border-amber-500/30 font-mono',
+          'MISSING SESSIONS': 'badge bg-amber-500/10 text-amber-400 border border-amber-500/30 font-mono',
+          'SYNC FAILED': 'badge bg-rose-500/10 text-rose-400 border border-rose-500/30 font-mono',
+          'STALE': 'badge bg-rose-500/10 text-rose-400 border border-rose-500/30 font-mono',
+        };
+        badge.className = clsMap[label] || 'badge bg-slate-500/10 text-slate-400 border border-slate-500/30 font-mono';
+        if (detail) {
+          const miss = Array.isArray(st.missing_sessions) && st.missing_sessions.length ? ` · Missing: ${st.missing_sessions.join(', ')}` : '';
+          const sched = st.scheduler_enabled ? 'Scheduler: Mon-Fri 18:30 IST' : 'Scheduler: Inactive';
+          detail.textContent = `Imported: ${st.last_imported_session_date || '--'} · ${sched}${miss} · Personal research only (multi-user redistribution requires exchange data licensing).`;
+        }
+      } catch (e) { }
+    }
+
+    document.getElementById('miSyncNowBtn')?.addEventListener('click', async () => {
+      const btn = document.getElementById('miSyncNowBtn');
+      const badge = document.getElementById('miSyncStatusBadge');
+      if (btn) { btn.disabled = true; btn.textContent = 'Syncing...'; }
+      if (badge) badge.textContent = 'SYNCING';
+      try {
+        const res = await apiFetch('/api/public-eod/sync', { method: 'POST', body: '{}' });
+        await res.json().catch(() => ({}));
+      } catch (e) { }
+      finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Sync Now'; }
+        await refreshEodSyncStatus();
+        await loadMarketIntelligence();
+      }
+    });
+
+    refreshEodSyncStatus();
+
     document.getElementById('wlBackToMiBtn')?.addEventListener('click', () => {
       switchTab('intelligence');
     });
@@ -10039,26 +10088,62 @@
       if (inspBtn) {
         const sym = inspBtn.getAttribute('data-pw-inspect');
         const pwSrc = document.getElementById('pwArchiveSelect')?.value || 'candidate_32';
+        const savedItem = (personalWatchlistData?.items || []).find(
+          it => it.symbol === sym || it.isin === sym
+        );
+        const panel = document.getElementById('miDetailDrawer');
+        const backdrop = document.getElementById('miDetailBackdrop');
+        const hdr = document.getElementById('miDetailHeader');
+        const body = document.getElementById('miDetailBody');
+        if (panel && hdr && body) {
+          hdr.textContent = `${sym} · Loading research evidence...`;
+          body.innerHTML = '<div class="md:col-span-2 p-4 text-xs text-theme-secondary">Loading verified research evidence...</div>';
+          panel.classList.remove('hidden');
+          if (backdrop) backdrop.classList.remove('hidden');
+        }
         const miSel = document.getElementById('miArchiveSelect');
         if (miSel && miSel.value !== pwSrc) {
           miSel.value = pwSrc;
           miLastArchiveSource = null;
         }
-        switchTab('intelligence');
         if (!miLatestReport || (miLatestReport.archive_source && miLatestReport.archive_source !== pwSrc)) {
-          const panel = document.getElementById('miDetailDrawer');
-          const backdrop = document.getElementById('miDetailBackdrop');
-          const hdr = document.getElementById('miDetailHeader');
-          const body = document.getElementById('miDetailBody');
-          if (panel && hdr && body) {
-            hdr.textContent = `${sym} · Loading research evidence...`;
-            body.innerHTML = '<div class="md:col-span-2 p-4 text-xs text-theme-secondary">Loading verified research evidence...</div>';
-            panel.classList.remove('hidden');
-            if (backdrop) backdrop.classList.remove('hidden');
-          }
           await loadMarketIntelligence();
         }
-        openMarketIntelligenceDetail(sym);
+        const opened = openMarketIntelligenceDetail(sym);
+        if (!opened && panel && hdr && body) {
+          const eod = savedItem?.eod || {};
+          const eodAvail = eod.status === 'EOD DATA AVAILABLE';
+          miCurrentDrawerRow = {
+            symbol: savedItem?.symbol || sym,
+            isin: savedItem?.isin || '',
+            source_archive: pwSrc,
+            observation_date: eod.session_date || personalWatchlistData?.session_date || null,
+          };
+          document.querySelectorAll('#miDetailJumpBar [data-mi-jump]').forEach(b => b.classList.add('hidden'));
+          syncDrawerWatchButton();
+          hdr.textContent = `${savedItem?.symbol || sym}${savedItem?.isin ? ` (${savedItem.isin})` : ''} · Watchlist Evidence (${pwSrc})`;
+          body.innerHTML = `
+            <div class="md:col-span-2 sub-card-theme border border-theme rounded-xl p-4 space-y-3 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-semibold text-theme-primary">${eodAvail ? 'Not in Top Shortlist Cutoff' : escapeHtml(eod.status || 'ABSENT FROM ARCHIVE')}</span>
+                <span class="tl-badge-sm border border-theme text-theme-secondary">${escapeHtml(pwSrc)}</span>
+              </div>
+              <p class="text-theme-secondary">
+                ${eodAvail
+                  ? `This instrument is outside the Top ${escapeHtml(document.getElementById('miLimitSelect')?.value || '20')} Market Intelligence shortlist for ${escapeHtml(eod.session_date || '--')}, so the full 10-section shortlist breakdown is not generated for it.`
+                  : `This instrument is not present in ${escapeHtml(pwSrc)} (${escapeHtml(eod.reason || 'ABSENT FROM ARCHIVE')}).`}
+              </p>
+              ${eodAvail ? `
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                  <div class="p-2 rounded border border-theme"><div class="text-[10px] text-theme-secondary">EOD Close</div><div class="font-mono font-semibold text-theme-primary">₹${escapeHtml(eod.close ?? '--')}</div></div>
+                  <div class="p-2 rounded border border-theme"><div class="text-[10px] text-theme-secondary">1D Change</div><div class="font-mono font-semibold text-theme-primary">${eod.daily_change_pct != null ? `${Number(eod.daily_change_pct) >= 0 ? '+' : ''}${Number(eod.daily_change_pct).toFixed(2)}%` : '--'}</div></div>
+                  <div class="p-2 rounded border border-theme"><div class="text-[10px] text-theme-secondary">Delivery %</div><div class="font-mono font-semibold text-theme-primary">${eod.delivery_pct != null ? `${Number(eod.delivery_pct).toFixed(2)}%` : '--'}</div></div>
+                  <div class="p-2 rounded border border-theme"><div class="text-[10px] text-theme-secondary">Opp Score</div><div class="font-mono font-semibold text-theme-primary">${eod.opportunity_score != null ? `${Number(eod.opportunity_score).toFixed(2)}/100` : '--'}</div></div>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }
       }
     }
 

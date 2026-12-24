@@ -77,7 +77,7 @@ GROWW_DESCRIPTOR = BrokerProviderDescriptor(
     display_name="Groww",
     connection_state=ConnectionState.NOT_CONFIGURED,
     capabilities={
-        BrokerCapability.AUTHENTICATION: CapabilityState.NOT_CONFIGURED,
+        BrokerCapability.AUTHENTICATION: CapabilityState.SUPPORTED,
         BrokerCapability.LIVE_QUOTES: CapabilityState.NOT_CONFIGURED,
         BrokerCapability.WEBSOCKET_TICKS: CapabilityState.NOT_VERIFIED,
         BrokerCapability.HISTORICAL_CANDLES: CapabilityState.NOT_VERIFIED,
@@ -89,7 +89,7 @@ GROWW_DESCRIPTOR = BrokerProviderDescriptor(
         BrokerCapability.PERSONAL_WATCHLIST_SYNC: CapabilityState.NOT_VERIFIED,
         BrokerCapability.ORDER_EXECUTION: CapabilityState.UNSUPPORTED,
     },
-    adapter_boundary="Planned adapter (not implemented yet)",
+    adapter_boundary="backend/app/brokers/adapters/groww_adapter.py (GrowwBrokerAdapter)",
     read_only=True,
 )
 

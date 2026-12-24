@@ -65,12 +65,15 @@ class TestMultiBrokerFoundation(unittest.TestCase):
         self.assertEqual(reg.get_capability_state("angel_one", BrokerCapability.OPTION_CHAIN), CapabilityState.UNSUPPORTED)
         self.assertEqual(reg.get_capability_state("angel_one", BrokerCapability.ORDER_EXECUTION), CapabilityState.UNSUPPORTED)
 
-        # Groww remains NOT_CONFIGURED / NOT_VERIFIED; Zerodha supports only Personal portfolio (not quotes/orders)
+        # Groww supports implemented authentication only; other capabilities remain NOT_CONFIGURED / NOT_VERIFIED / UNSUPPORTED
         groww_desc = reg.get(ProviderId.GROWW)
         self.assertEqual(groww_desc.connection_state, ConnectionState.NOT_CONFIGURED)
         self.assertTrue(groww_desc.read_only)
+        self.assertEqual(groww_desc.capabilities[BrokerCapability.AUTHENTICATION], CapabilityState.SUPPORTED)
+        self.assertEqual(groww_desc.capabilities[BrokerCapability.ORDER_EXECUTION], CapabilityState.UNSUPPORTED)
         for cap, state in groww_desc.capabilities.items():
-            self.assertNotEqual(state, CapabilityState.SUPPORTED, f"groww.{cap.value} must not be SUPPORTED")
+            if cap is not BrokerCapability.AUTHENTICATION:
+                self.assertNotEqual(state, CapabilityState.SUPPORTED, f"groww.{cap.value} must not be SUPPORTED")
 
         z_desc = reg.get(ProviderId.ZERODHA)
         self.assertEqual(z_desc.connection_state, ConnectionState.NOT_CONFIGURED)

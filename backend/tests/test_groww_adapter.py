@@ -51,7 +51,7 @@ class TestGrowwAdapter(unittest.TestCase):
 
         custom = BrokerProviderRegistry()
         custom.register(GROWW_DESCRIPTOR)
-        self.assertEqual(custom.get_capability_state("groww", BrokerCapability.AUTHENTICATION), CapabilityState.NOT_CONFIGURED)
+        self.assertEqual(custom.get_capability_state("groww", BrokerCapability.AUTHENTICATION), CapabilityState.SUPPORTED)
         self.assertEqual(custom.get_capability_state("groww", BrokerCapability.PORTFOLIO_HOLDINGS), CapabilityState.NOT_VERIFIED)
         self.assertEqual(custom.get_capability_state("groww", BrokerCapability.ORDER_EXECUTION), CapabilityState.UNSUPPORTED)
 
@@ -431,6 +431,62 @@ class TestGrowwAdapter(unittest.TestCase):
             http_requester=lambda m, u, h, b: (200, json.dumps({"isActive": True}).encode("utf-8")),
         )
         self.assertEqual(ad_no_tok.authenticate()["status"], "ERROR")
+
+    def test_11_capability_classification_independent_of_connection_state(self) -> None:
+        from backend.app.brokers.capabilities import ANGEL_ONE_DESCRIPTOR, ZERODHA_DESCRIPTOR
+
+        # 1. Credentials absent -> NOT_CONFIGURED, authentication capability still SUPPORTED
+        absent = GrowwBrokerAdapter(environ={})
+        st_absent = absent.inspect_status()
+        self.assertEqual(st_absent["connection_state"], ConnectionState.NOT_CONFIGURED.value)
+        self.assertFalse(st_absent["authenticated"])
+        self.assertFalse(st_absent["data_connected"])
+        self.assertFalse(st_absent["diagnostics"]["credentials_present"])
+        self.assertFalse(st_absent["diagnostics"]["ready_for_authentication"])
+        self.assertEqual(st_absent["capabilities"][BrokerCapability.AUTHENTICATION.value], CapabilityState.SUPPORTED.value)
+        self.assertEqual(st_absent["capabilities"][BrokerCapability.ORDER_EXECUTION.value], CapabilityState.UNSUPPORTED.value)
+
+        # 2. Partial/missing secret -> AUTH_REQUIRED, ready_for_authentication=False
+        partial = GrowwBrokerAdapter(environ={"GROWW_API_KEY": "only-key"})
+        st_partial = partial.inspect_status()
+        self.assertEqual(st_partial["connection_state"], ConnectionState.AUTH_REQUIRED.value)
+        self.assertFalse(st_partial["authenticated"])
+        self.assertTrue(st_partial["diagnostics"]["credentials_present"])
+        self.assertFalse(st_partial["diagnostics"]["ready_for_authentication"])
+        self.assertEqual(st_partial["capabilities"][BrokerCapability.AUTHENTICATION.value], CapabilityState.SUPPORTED.value)
+
+        # 3. Full credentials present, unauthenticated -> AUTH_REQUIRED, ready_for_authentication=True
+        present = GrowwBrokerAdapter(environ={"GROWW_API_KEY": "k1", "GROWW_API_SECRET": "s1"})
+        st_present = present.inspect_status()
+        self.assertEqual(st_present["connection_state"], ConnectionState.AUTH_REQUIRED.value)
+        self.assertFalse(st_present["authenticated"])
+        self.assertFalse(st_present["data_connected"])
+        self.assertTrue(st_present["diagnostics"]["ready_for_authentication"])
+        self.assertEqual(st_present["capabilities"][BrokerCapability.AUTHENTICATION.value], CapabilityState.SUPPORTED.value)
+        self.assertEqual(st_present["capabilities"][BrokerCapability.LIVE_QUOTES.value], CapabilityState.NOT_CONFIGURED.value)
+        self.assertEqual(st_present["capabilities"][BrokerCapability.PORTFOLIO_HOLDINGS.value], CapabilityState.NOT_VERIFIED.value)
+
+        # 4. Authenticated session -> AUTHENTICATED, data_connected=False
+        present.set_access_token("tok-1")
+        st_auth = present.inspect_status()
+        self.assertEqual(st_auth["connection_state"], ConnectionState.AUTHENTICATED.value)
+        self.assertTrue(st_auth["authenticated"])
+        self.assertFalse(st_auth["data_connected"])
+        self.assertFalse(st_auth["diagnostics"]["ready_for_authentication"])
+
+        # 5. Expired/rejected session -> AUTH_REQUIRED + auth_expired=True
+        present._auth_expired = True
+        present._access_token = None
+        st_exp = present.inspect_status()
+        self.assertEqual(st_exp["connection_state"], ConnectionState.AUTH_REQUIRED.value)
+        self.assertFalse(st_exp["authenticated"])
+        self.assertTrue(st_exp["diagnostics"]["auth_expired"])
+
+        # 6. Angel One and Zerodha classifications unchanged & order_execution UNSUPPORTED
+        self.assertEqual(ANGEL_ONE_DESCRIPTOR.capabilities[BrokerCapability.AUTHENTICATION], CapabilityState.SUPPORTED)
+        self.assertEqual(ANGEL_ONE_DESCRIPTOR.capabilities[BrokerCapability.ORDER_EXECUTION], CapabilityState.UNSUPPORTED)
+        self.assertEqual(ZERODHA_DESCRIPTOR.capabilities[BrokerCapability.AUTHENTICATION], CapabilityState.NOT_CONFIGURED)
+        self.assertEqual(ZERODHA_DESCRIPTOR.capabilities[BrokerCapability.ORDER_EXECUTION], CapabilityState.UNSUPPORTED)
 
 
 if __name__ == "__main__":

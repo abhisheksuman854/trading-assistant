@@ -85,7 +85,7 @@ backend/.venv/bin/python3.12 -c "import backend.app.main, app.data.angel_one_ws,
 """
 
 [tasks.tradelens-full-start]
-description = "[One-Command Setup + Start] Run setup checks, recycle any stale supervisor, start loopback services, explicitly authenticate Angel One, and open http://127.0.0.1:8080"
+description = "[One-Command Setup + Start] Run setup checks, recycle any stale supervisor, start loopback services (no automatic broker auth), and open http://127.0.0.1:8080"
 depends = ["tradelens-setup"]
 run = """
 backend/.venv/bin/python3.12 -m backend.app.runtime.cli stop >/dev/null 2>&1 || true
@@ -102,13 +102,40 @@ for _ in $(seq 1 40); do
   sleep 0.5
 done
 if [ "$READY" -eq 1 ]; then
-  curl -sS --max-time 30 -X POST http://127.0.0.1:8000/api/broker/authenticate -H "Content-Type: application/json" -d '{}' >/dev/null || true
   open http://127.0.0.1:8080
 else
   echo "WARNING: Health check timed out; inspect runtime_state/supervisor.log" >&2
 fi
 wait "$SUP_PID"
 """
+
+[tasks.tradelens-runtime-preflight]
+description = "[Safe Runtime] Read-only preflight verifying repo root, required assets, venv, Git status, and port/process ownership"
+run = "backend/.venv/bin/python3.12 -m backend.app.runtime.lifecycle preflight --repo-root {{config_root}} --backend-port 8000 --frontend-port 8080"
+
+[tasks.tradelens-runtime-start]
+description = "[Safe Runtime] Run preflight, refuse unsafe/occupied ports, and start loopback supervisor with zero auto broker auth or browser launch"
+run = "backend/.venv/bin/python3.12 -m backend.app.runtime.lifecycle start --repo-root {{config_root}} --bind-host 127.0.0.1 --backend-port 8000 --frontend-port 8080"
+
+[tasks.tradelens-runtime-status]
+description = "[Safe Runtime] Display repo root, PIDs, CWDs, listening ports, backend/frontend health, broker states, and order execution status"
+run = "backend/.venv/bin/python3.12 -m backend.app.runtime.lifecycle status --repo-root {{config_root}} --bind-host 127.0.0.1 --backend-port 8000 --frontend-port 8080"
+
+[tasks.tradelens-runtime-verify]
+description = "[Safe Runtime] Verify process ownership and HTTP contracts for health, UI, static ES modules, and broker status (PASS/FAIL/UNVERIFIED)"
+run = "backend/.venv/bin/python3.12 -m backend.app.runtime.lifecycle verify --repo-root {{config_root}} --bind-host 127.0.0.1 --backend-port 8000 --frontend-port 8080"
+
+[tasks.tradelens-runtime-stop]
+description = "[Safe Runtime] Gracefully stop only verified repo-owned TradeLens processes via SIGTERM while preserving runtime_state"
+run = "backend/.venv/bin/python3.12 -m backend.app.runtime.lifecycle stop --repo-root {{config_root}} --backend-port 8000 --frontend-port 8080"
+
+[tasks.tradelens-eod-sync]
+description = "[EOD Sync] Run zero-cost incremental NSE EOD catch-up & validation into isolated candidate_34"
+run = "backend/.venv/bin/python3.12 -m backend.app.runtime.eod_sync run"
+
+[tasks.tradelens-eod-sync-status]
+description = "[EOD Sync] Show NSE EOD synchronization watermark, missing sessions, and LaunchAgent status"
+run = "backend/.venv/bin/python3.12 -m backend.app.runtime.eod_sync status"
 
 [tasks.tradelens-health]
 description = "[Health Check] Probe local backend (/api/health) and frontend (/frontend-health) listeners"
