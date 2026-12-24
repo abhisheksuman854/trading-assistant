@@ -159,6 +159,13 @@ SENSITIVE_ENV_KEYS: Tuple[str, ...] = (
     "ANGEL_CLIENT_CODE",
     "ANGEL_PASSWORD",
     "ANGEL_TOTP_SECRET",
+    "KITE_API_SECRET",
+    "KITE_ACCESS_TOKEN",
+    "ZERODHA_API_SECRET",
+    "ZERODHA_ACCESS_TOKEN",
+    "GROWW_API_KEY",
+    "GROWW_API_SECRET",
+    "GROWW_ACCESS_TOKEN",
     "TRADELENS_OWNER_SECRET",
     "TRADELENS_DEVICE_SECRET",
     "TRADELENS_STATE_HMAC_SECRET",
@@ -167,10 +174,19 @@ SENSITIVE_ENV_KEYS: Tuple[str, ...] = (
 _ENV_ASSIGN_RE = re.compile(
     r"(?i)\b("
     r"ANGEL_API_KEY|ANGEL_CLIENT_CODE|ANGEL_PASSWORD|ANGEL_TOTP_SECRET|"
+    r"KITE_API_KEY|KITE_API_SECRET|KITE_ACCESS_TOKEN|"
+    r"ZERODHA_API_KEY|ZERODHA_API_SECRET|ZERODHA_ACCESS_TOKEN|"
+    r"GROWW_API_KEY|GROWW_API_SECRET|GROWW_ACCESS_TOKEN|"
     r"TRADELENS_OWNER_SECRET|TRADELENS_DEVICE_SECRET|TRADELENS_STATE_HMAC_SECRET|"
     r"owner_secret|device_secret|private_key|private_key_pem|jwtToken|refreshToken|feedToken|"
-    r"access_token|session_token|totp_secret|api_key|password"
-    r")\s*([=:])\s*([^\s,;\"'\}]+|\"[^\"]*\"|'[^']*')"
+    r"access_token|request_token|api_secret|session_token|totp_secret|api_key|password"
+    r")\s*([=:])\s*([^\s,;\"'\}&]+|\"[^\"]*\"|'[^']*')"
+)
+
+_QUERY_SECRET_RE = re.compile(
+    r"(?i)([?&;](?:request_token|state|access_token|session_token|refresh_token|feed_token|"
+    r"jwt_token|api_key|apikey|api_secret|owner_secret|device_secret|token|secret|auth|"
+    r"authorization|bearer|redirect_params)=)([^&\s\"'#]+)"
 )
 
 _JSON_SECRET_RE = re.compile(
@@ -593,7 +609,7 @@ def build_csp_header(
     Construct a strict Content-Security-Policy with zero third-party script origins,
     no 'unsafe-inline'/'unsafe-eval' in script-src, and nonce-gated inline execution.
     """
-    script_src = f"'nonce-{script_nonce}'" if script_nonce else "'self'"
+    script_src = f"'self' 'nonce-{script_nonce}'" if script_nonce else "'self'"
     connect_parts = ["'self'"]
     for origin in connect_origins or ():
         clean = (origin or "").strip().rstrip("/")
@@ -686,6 +702,12 @@ def collect_known_secrets(
     return collected
 
 
+def redact_url_query_secrets(text: Any) -> str:
+    """Redact sensitive OAuth/broker query parameters (including request_token and state) from logs."""
+    raw = "" if text is None else str(text)
+    return _QUERY_SECRET_RE.sub(r"\1[REDACTED]", raw)
+
+
 def redact_runtime_text(
     text: Any,
     extra_secrets: Optional[Iterable[Optional[str]]] = None,
@@ -730,6 +752,15 @@ def redact_payload(
         "private_key_pem",
         "session_token",
         "access_token",
+        "request_token",
+        "api_secret",
+        "checksum",
+        "groww_api_secret",
+        "groww_access_token",
+        "kite_api_secret",
+        "kite_access_token",
+        "zerodha_api_secret",
+        "zerodha_access_token",
         "authorization",
     }
     if isinstance(value, dict):
@@ -757,7 +788,7 @@ class RedactingLogFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         extra = self._extra_secrets_provider() if callable(self._extra_secrets_provider) else None
         msg = record.getMessage()
-        record.msg = redact_runtime_text(msg, extra_secrets=extra)
+        record.msg = redact_url_query_secrets(redact_runtime_text(msg, extra_secrets=extra))
         record.args = ()
         return True
 
@@ -2504,6 +2535,19 @@ class RemoteAccessManager:
                 client_ip=effective_ip,
                 is_loopback=True,
                 is_owner_verified=True,
+                allowed_origin=allowed_origin,
+            )
+
+        # Top-level browser OAuth callback from Zerodha on loopback cannot supply a frontend Bearer token.
+        # Host, Origin, path-traversal, and non-loopback checks above still apply; state/replay are enforced by adapter.
+        if raw_path == "/api/brokers/zerodha/callback" and method == "GET" and is_loopback:
+            return AuthorizationDecision(
+                allowed=True,
+                reason_code="ZERODHA_OAUTH_CALLBACK",
+                message="Loopback Zerodha OAuth callback permitted for state validation.",
+                status_code=200,
+                client_ip=effective_ip,
+                is_loopback=True,
                 allowed_origin=allowed_origin,
             )
 

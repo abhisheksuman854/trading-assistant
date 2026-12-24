@@ -34,7 +34,7 @@ from backend.app.core.public_nse_eod import (
     _safe_float,
     _safe_int,
 )
-from backend.app.runtime.research_exports import resolve_research_data_root
+from backend.app.config.paths import resolve_research_data_root
 
 SCORING_VERSION = "v2_continuous_causal"
 ARCHIVE_SOURCES: Dict[str, str] = {

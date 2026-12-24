@@ -34,7 +34,7 @@ from backend.app.core.delivery_intelligence import (
     normalize_session_date,
 )
 from backend.app.core.fo_oi_intelligence import evaluate_futures_oi
-from backend.app.runtime.research_exports import resolve_research_data_root
+from backend.app.config.paths import resolve_research_data_root
 
 
 # Unified observation classification categories

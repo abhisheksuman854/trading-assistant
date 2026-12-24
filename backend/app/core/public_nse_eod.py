@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from app.data.session_clock import IndianMarketSessionClock
-from backend.app.runtime.research_exports import resolve_research_data_root
+from backend.app.config.paths import resolve_research_data_root
 
 
 PROVENANCE_EXCHANGE_OBSERVED = "EXCHANGE_OBSERVED"

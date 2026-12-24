@@ -23,6 +23,10 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
+from backend.app.config.paths import (
+    DEFAULT_RESEARCH_DATA_ROOT,
+    resolve_research_data_root,
+)
 from backend.app.runtime.canonical_daily_report import (
     _pdf_escape,
     build_canonical_daily_report,
@@ -31,7 +35,6 @@ from backend.app.runtime.canonical_daily_report import (
 )
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-DEFAULT_RESEARCH_DATA_ROOT = Path.home() / "Library" / "Application Support" / "TradeLens AI" / "research"
 ALLOWED_EOD_KINDS = frozenset({
     "index_csv",
     "cm_zip",
@@ -45,15 +48,6 @@ _DATASET_RAW_SUBDIRS = {
     "nse_cm": "raw/cm",
     "nse_fo": "raw/fo",
 }
-
-
-def resolve_research_data_root(environ: Optional[Mapping[str, str]] = None) -> Path:
-    """Resolves persistent research data root; TRADELENS_RESEARCH_DATA_ROOT takes precedence, zero /tmp fallback."""
-    env_map = environ if environ is not None else os.environ
-    raw = str(env_map.get("TRADELENS_RESEARCH_DATA_ROOT", "") or "").strip()
-    if raw:
-        return Path(raw).expanduser()
-    return DEFAULT_RESEARCH_DATA_ROOT
 
 
 def _sha256_bytes(data: bytes) -> str:

@@ -2232,6 +2232,12 @@
 
           <div class="ws-group" data-ws-group="health">
             <div class="ws-group-title">6. System Health</div>
+            <button type="button" role="tab" aria-selected="false" aria-controls="panel-brokers" data-action="switch-tab"
+              data-tab="brokers" id="tab-brokers" data-workspace="health" title="Broker Connections"
+              class="nav-item">
+              <i class="fa-solid fa-radar shrink-0"></i>
+              <span class="sidebar-label">Broker Connections</span>
+            </button>
             <button type="button" role="tab" aria-selected="false" aria-controls="panel-setup" data-action="switch-tab"
               data-tab="setup" id="tab-setup" data-workspace="health" title="Setup & Remote Access"
               class="nav-item">
@@ -4022,6 +4028,37 @@
       </div>
     </section>
 
+    <!-- TAB: Multi-Broker Status (Read-Only Provider Connections & Capabilities) -->
+    <section id="panel-brokers" role="tabpanel" aria-labelledby="tab-brokers" class="space-y-5 hidden" hidden>
+      <div class="card-theme border border-theme rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="space-y-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-base font-bold text-theme-primary">Multi-Broker Status</h2>
+              <span id="brokersOrderExecBadge" class="tl-badge-sm border border-theme sub-card-theme text-theme-secondary">Order Execution: DISABLED (Read-Only)</span>
+            </div>
+            <p class="text-xs text-theme-secondary">
+              Personal account data and market research status across Angel One, Groww, and Zerodha. Opening or refreshing this view never triggers authentication, WebSocket feeds, or order placement.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="brokersLastRefreshed" class="text-[11px] font-mono text-theme-secondary">Not refreshed yet</span>
+            <button type="button" id="brokersRefreshBtn" class="bg-sky-600 hover:bg-sky-500 text-white px-3 py-1.5 rounded text-xs font-semibold inline-flex items-center gap-1.5">
+              <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i><span>Refresh Status</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="brokersStatusBanner" class="hidden" role="status" aria-live="polite"></div>
+
+        <div id="brokersCardsGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="col-span-full sub-card-theme border border-theme rounded-xl p-5 text-xs text-theme-secondary">
+            Select Refresh Status to inspect current broker readiness.
+          </div>
+        </div>
+      </div>
+    </section>
+
       </div>
     </div>
 
@@ -4064,7 +4101,10 @@
     </form>
   </dialog>
 
-  <script nonce="__CSP_NONCE__">
+  <script type="module" nonce="__CSP_NONCE__">
+    import { resolveApiCandidates, apiFetch, setRemoteSessionTokenProvider } from '/assets/core/api.js';
+    import { createBrokerStatusController } from '/assets/features/broker_status.js';
+
     // Strict HTML escaping helper for all server/user strings interpolated into DOM templates
     function escapeHtml(val) {
       return String(val ?? '')
@@ -4731,40 +4771,7 @@
     let remoteSessionExpiresAt = null;
     let remoteEphemeralKeyPair = null;
 
-    function resolveApiCandidates(path) {
-      const cleanPath = path.startsWith('/') ? path : '/' + path;
-      if (window.location.protocol === 'file:') {
-        return ['http://127.0.0.1:8000' + cleanPath];
-      }
-      const host = window.location.hostname || '127.0.0.1';
-      const proto = window.location.protocol === 'https:' ? 'https:' : 'http:';
-      const fmtHost = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
-      if (window.location.port === '8080' || window.location.port === '8081') {
-        return [`${proto}//${fmtHost}:8000${cleanPath}`, cleanPath];
-      }
-      return [cleanPath, `${proto}//${fmtHost}:8000${cleanPath}`];
-    }
-
-    async function apiFetch(path, options = {}) {
-      const headers = new Headers(options.headers || {});
-      if (remoteSessionToken) {
-        headers.set('Authorization', `Bearer ${remoteSessionToken}`);
-      }
-      const candidates = resolveApiCandidates(path);
-      let lastErr = null;
-      let lastRes = null;
-      for (const url of candidates) {
-        try {
-          const res = await fetch(url, { ...options, headers, cache: 'no-store' });
-          // Never fall through from backend :8000 4xx/5xx to static UI :8080 (prevents fake 501 Method Not Supported).
-          return res;
-        } catch (err) {
-          lastErr = err;
-        }
-      }
-      if (lastRes) return lastRes;
-      throw lastErr || new Error('Home Mac backend unreachable');
-    }
+    setRemoteSessionTokenProvider(() => remoteSessionToken);
 
     function arrayBufferToBase64(buf) {
       const bytes = new Uint8Array(buf);
@@ -6197,8 +6204,14 @@
       fundamentals: { workspace: 'Research & Portfolio', label: 'Fundamental Health & DCF' },
       positions: { workspace: 'Research & Portfolio', label: 'Position Exit Monitor' },
       ledger: { workspace: 'Research & Portfolio', label: 'Capital & P&L Ledger' },
+      brokers: { workspace: 'System Health', label: 'Broker Connections' },
       setup: { workspace: 'System Health', label: 'Setup & Remote Access' }
     };
+
+    const brokerStatusController = createBrokerStatusController();
+    document.getElementById('brokersRefreshBtn')?.addEventListener('click', () => {
+      brokerStatusController.loadBrokersStatus();
+    });
 
     function toggleSidebar() {
       const sb = document.getElementById('workspaceSidebar');
@@ -6236,7 +6249,7 @@
     function switchTab(tabId, workspaceOverride = null) {
       const ovBtn = document.getElementById('ws-overview-btn');
       const useOverviewHighlight = workspaceOverride === 'overview' && tabId === 'scanner';
-      ['research', 'charts', 'scanner', 'shortlist', 'options', 'personal-watchlist', 'watchlist', 'intelligence', 'fundamentals', 'positions', 'vetoed', 'verifier', 'ledger', 'setup'].forEach(t => {
+      ['research', 'charts', 'scanner', 'shortlist', 'options', 'personal-watchlist', 'watchlist', 'intelligence', 'fundamentals', 'positions', 'vetoed', 'verifier', 'ledger', 'brokers', 'setup'].forEach(t => {
         const btn = document.getElementById(`tab-${t}`);
         const panel = document.getElementById(`panel-${t}`);
         if (!btn || !panel) return;
@@ -6281,6 +6294,8 @@
         loadPersonalWatchlist();
       } else if (tabId === 'watchlist') {
         if (!publicEodState.date) loadPublicNseEod();
+      } else if (tabId === 'brokers') {
+        brokerStatusController.loadBrokersStatus();
       } else if (tabId === 'setup') {
         loadSetupState();
       }

@@ -723,8 +723,10 @@ class TestPrivateNetworkProvisioningStageA(unittest.TestCase):
 
         # Frontend JS resolves https://<host>:8000 cleanly when served over https://<host>:8080
         html = INDEX_HTML.read_text(encoding="utf-8")
-        self.assertIn("const proto = window.location.protocol === 'https:' ? 'https:' : 'http:';", html)
-        self.assertIn("`${proto}//${fmtHost}:8000${cleanPath}`", html)
+        self.assertIn("from '/assets/core/api.js'", html)
+        api_js = (INDEX_HTML.parent / "assets" / "core" / "api.js").read_text(encoding="utf-8")
+        self.assertIn("const proto = window.location.protocol === 'https:' ? 'https:' : 'http:';", api_js)
+        self.assertIn("`${proto}//${fmtHost}:8000${cleanPath}`", api_js)
 
     def test_07_supervisor_tls_launchd_no_install_and_lifecycle_cli(self) -> None:
         cert_file = self.state_dir / "srv.crt"

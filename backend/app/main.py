@@ -122,6 +122,7 @@ from backend.app.runtime.security import (
     parse_dotenv_content,
     redact_payload,
     redact_runtime_text,
+    redact_url_query_secrets,
     render_hardened_html,
     validate_bind_host,
     wrap_server_tls,
@@ -176,6 +177,11 @@ class TradeLensAppRuntime:
             totp_secret=self.environ.get("ANGEL_TOTP_SECRET"),
         )
         self.fallback_provider = fallback_provider or SampleUniverseProvider()
+        from backend.app.brokers.adapters.groww_adapter import GrowwBrokerAdapter
+        from backend.app.brokers.adapters.zerodha_adapter import ZerodhaBrokerAdapter
+
+        self.groww_adapter = GrowwBrokerAdapter(environ=self.environ)
+        self.zerodha_adapter = ZerodhaBrokerAdapter(environ=self.environ)
         self.ledger = ledger or ledger_manager
         self.ledger_path = Path(ledger_path or (REPO_ROOT / "backend" / "app" / "data" / "ledger_store.json"))
         self.historical_dir = Path(historical_dir or (REPO_ROOT / "data" / "historical"))
@@ -386,6 +392,10 @@ class TradeLensAppRuntime:
             val = getattr(self.provider, attr, None)
             if isinstance(val, str) and val:
                 secrets_list.append(val)
+        if hasattr(self, "zerodha_adapter"):
+            secrets_list.extend(self.zerodha_adapter.active_secrets())
+        if hasattr(self, "groww_adapter"):
+            secrets_list.extend(self.groww_adapter.active_secrets())
         return secrets_list
 
     def _setup_logger(self) -> logging.Logger:
@@ -821,6 +831,62 @@ class TradeLensAppRuntime:
                 environ=self.environ,
             )
 
+    def get_brokers_status_payload(self) -> Dict[str, Any]:
+        from backend.app.brokers.adapters.angel_one_adapter import AngelOneBrokerAdapter
+        from backend.app.brokers.contracts import ProviderId
+        from backend.app.brokers.registry import build_default_broker_registry
+
+        with self._health_lock:
+            power_status = self.check_clock_and_power()
+            eval_snap = self.health.evaluate(power_status=power_status)
+
+        registry = build_default_broker_registry()
+        angel_adapter = AngelOneBrokerAdapter(
+            provider=self.provider,
+            ws_feed=self.ws_feed,
+            health_snapshot=eval_snap,
+        )
+        providers_payload: List[Dict[str, Any]] = []
+        for desc in registry.list_providers():
+            if desc.provider_id is ProviderId.ANGEL_ONE:
+                providers_payload.append(angel_adapter.inspect_status(health_snapshot=eval_snap))
+            elif desc.provider_id is ProviderId.GROWW:
+                providers_payload.append(self.groww_adapter.inspect_status())
+            elif desc.provider_id is ProviderId.ZERODHA:
+                providers_payload.append(self.zerodha_adapter.inspect_status())
+
+        payload = {
+            "order_execution_enabled": False,
+            "read_only": True,
+            "evaluated_at_utc": eval_snap.get("evaluated_at_utc"),
+            "providers": providers_payload,
+        }
+        return redact_payload(
+            payload,
+            extra_secrets=self._collect_all_secrets(),
+            environ=self.environ,
+        )
+
+    def get_broker_data_service(self):
+        from backend.app.brokers.adapters.angel_one_adapter import AngelOneBrokerAdapter
+        from backend.app.brokers.contracts import ProviderId
+        from backend.app.brokers.data_service import UnifiedBrokerDataService
+        from backend.app.brokers.registry import build_default_broker_registry
+
+        def _snap():
+            with self._health_lock:
+                return self.health.evaluate(power_status=self.check_clock_and_power())
+
+        return UnifiedBrokerDataService(
+            registry=build_default_broker_registry(),
+            adapters={
+                ProviderId.ANGEL_ONE: AngelOneBrokerAdapter(provider=self.provider, ws_feed=self.ws_feed),
+                ProviderId.GROWW: self.groww_adapter,
+                ProviderId.ZERODHA: self.zerodha_adapter,
+            },
+            health_snapshot_provider=_snap,
+        )
+
     def _resolve_indices_for_status(self, snap: Dict[str, Any]) -> List[Dict[str, Any]]:
         data_status = snap.get("data_status", "UNAVAILABLE")
         signals = snap.get("signals") or {}
@@ -1036,6 +1102,26 @@ class TradeLensAppRuntime:
             environ=self.environ,
         )
 
+    def get_broker_data_service(self):
+        from backend.app.brokers.adapters.angel_one_adapter import AngelOneBrokerAdapter
+        from backend.app.brokers.contracts import ProviderId
+        from backend.app.brokers.data_service import UnifiedBrokerDataService
+        from backend.app.brokers.registry import build_default_broker_registry
+
+        def _snap():
+            with self._health_lock:
+                return self.health.evaluate(power_status=self.check_clock_and_power())
+
+        return UnifiedBrokerDataService(
+            registry=build_default_broker_registry(),
+            adapters={
+                ProviderId.ANGEL_ONE: AngelOneBrokerAdapter(provider=self.provider, ws_feed=self.ws_feed),
+                ProviderId.GROWW: self.groww_adapter,
+                ProviderId.ZERODHA: self.zerodha_adapter,
+            },
+            health_snapshot_provider=_snap,
+        )
+
     def get_scanner_walkforward_payload(
         self,
         *,
@@ -1076,6 +1162,26 @@ class TradeLensAppRuntime:
             environ=self.environ,
         )
 
+    def get_broker_data_service(self):
+        from backend.app.brokers.adapters.angel_one_adapter import AngelOneBrokerAdapter
+        from backend.app.brokers.contracts import ProviderId
+        from backend.app.brokers.data_service import UnifiedBrokerDataService
+        from backend.app.brokers.registry import build_default_broker_registry
+
+        def _snap():
+            with self._health_lock:
+                return self.health.evaluate(power_status=self.check_clock_and_power())
+
+        return UnifiedBrokerDataService(
+            registry=build_default_broker_registry(),
+            adapters={
+                ProviderId.ANGEL_ONE: AngelOneBrokerAdapter(provider=self.provider, ws_feed=self.ws_feed),
+                ProviderId.GROWW: self.groww_adapter,
+                ProviderId.ZERODHA: self.zerodha_adapter,
+            },
+            health_snapshot_provider=_snap,
+        )
+
     def request_owner_shutdown(self, reason: str = "OWNER_API_SHUTDOWN") -> Dict[str, Any]:
         self.ws_feed.stop(reason=reason, wait=False)
         try:
@@ -1099,11 +1205,15 @@ class TradeLensAppRuntime:
 def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandler]:
     class TradeLensAPIHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: object) -> None:
-            runtime.logger.info(
-                "%s - %s",
-                self.client_address[0],
-                format % args if args else format,
+            raw_msg = format % args if args else format
+            safe_msg = redact_url_query_secrets(
+                redact_runtime_text(
+                    raw_msg,
+                    extra_secrets=runtime._collect_all_secrets(),
+                    environ=runtime.environ,
+                )
             )
+            runtime.logger.info("%s - %s", self.client_address[0], safe_msg)
 
         def _send_headers_list(self, hdrs: List[Tuple[str, str]]) -> None:
             for k, v in hdrs:
@@ -1114,12 +1224,16 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
             status: int,
             payload: Dict[str, Any],
             allowed_origin: Optional[str] = None,
+            preserve_fields: Tuple[str, ...] = (),
         ) -> None:
             safe_payload = redact_payload(
                 payload,
                 extra_secrets=runtime.remote_access.active_ephemeral_secrets(),
                 environ=runtime.environ,
             )
+            for field in preserve_fields:
+                if field in payload and payload[field] is not None:
+                    safe_payload[field] = payload[field]
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self._send_headers_list(
@@ -1245,6 +1359,75 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
             if path in {"/api/health", "/api/runtime/status"}:
                 self._send_json(200, runtime.get_health_payload(), allowed_origin=dec.allowed_origin)
                 return
+
+            if path == "/api/brokers/status":
+                self._send_json(200, runtime.get_brokers_status_payload(), allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/brokers/zerodha/callback":
+                if any(len(query.get(k, [])) > 1 for k in ("request_token", "state", "status", "action")):
+                    self._send_json(
+                        400,
+                        {
+                            "status": "INVALID_REQUEST",
+                            "authenticated": False,
+                            "reason": "Duplicated Zerodha callback parameters rejected.",
+                        },
+                        allowed_origin=dec.allowed_origin,
+                    )
+                    return
+                cb_res = runtime.zerodha_adapter.handle_callback(
+                    request_token=query.get("request_token", [None])[0],
+                    state=query.get("state", [None])[0],
+                    status=query.get("status", [None])[0],
+                    action=query.get("action", [None])[0],
+                )
+                cb_status = cb_res.get("status")
+                http_code = 200 if cb_status == "SUCCESS" else (403 if cb_status == "FORBIDDEN" else 400)
+                redacted = redact_payload(
+                    cb_res,
+                    extra_secrets=runtime._collect_all_secrets(),
+                    environ=runtime.environ,
+                )
+                self._send_json(http_code, redacted, allowed_origin=dec.allowed_origin)
+                return
+
+            if path.startswith("/api/brokers/"):
+                from backend.app.brokers.registry import UnknownProviderError
+
+                parts = [p for p in path.split("/") if p]
+                if len(parts) == 4 and parts[0] == "api" and parts[1] == "brokers":
+                    _, _, prov_id, op = parts
+                    svc = runtime.get_broker_data_service()
+                    try:
+                        if op == "quote":
+                            payload = svc.get_quote(
+                                prov_id,
+                                symbol=query.get("symbol", [""])[0],
+                                exchange=query.get("exchange", [""])[0],
+                                segment=query.get("segment", [""])[0],
+                                token=query.get("token", [None])[0],
+                            )
+                        elif op == "positions":
+                            payload = svc.get_positions(prov_id)
+                        elif op == "holdings":
+                            payload = svc.get_holdings(prov_id)
+                        else:
+                            self._send_json(404, {"error": f"Unknown broker operation: {op}"}, allowed_origin=dec.allowed_origin)
+                            return
+                    except UnknownProviderError as exc:
+                        self._send_json(404, {"error": str(exc)}, allowed_origin=dec.allowed_origin)
+                        return
+                    except ValueError as exc:
+                        self._send_json(400, {"error": str(exc)}, allowed_origin=dec.allowed_origin)
+                        return
+                    redacted = redact_payload(
+                        payload,
+                        extra_secrets=runtime._collect_all_secrets(),
+                        environ=runtime.environ,
+                    )
+                    self._send_json(200, redacted, allowed_origin=dec.allowed_origin)
+                    return
 
             if path == "/api/scan":
                 sentiment = query.get("sentiment", ["BULLISH"])[0]
@@ -1928,6 +2111,63 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                 snap = runtime.authenticate_broker(verify_fresh_tick=bool(payload.get("verify_fresh_tick", True)))
                 status = 200 if snap["signals"]["broker_auth_status"] == BrokerAuthState.AUTHENTICATED else 503
                 self._send_json(status, snap, allowed_origin=decision.allowed_origin)
+                return
+
+            if path == "/api/brokers/zerodha/login-url":
+                res = runtime.zerodha_adapter.initiate_login()
+                code = 200 if res.get("status") == "READY" else 400
+                self._send_json(
+                    code,
+                    res,
+                    allowed_origin=decision.allowed_origin,
+                    preserve_fields=("login_url",) if res.get("status") == "READY" else (),
+                )
+                return
+
+            if path == "/api/brokers/zerodha/logout":
+                revoke_broker = bool(payload.get("revoke_broker_session", False))
+                res = runtime.zerodha_adapter.logout(revoke_broker_session=revoke_broker)
+                redacted = redact_payload(
+                    res,
+                    extra_secrets=runtime._collect_all_secrets(),
+                    environ=runtime.environ,
+                )
+                self._send_json(200, redacted, allowed_origin=decision.allowed_origin)
+                return
+
+            if path == "/api/brokers/groww/authenticate":
+                forbidden_keys = {"api_key", "api_secret", "checksum", "token", "access_token", "groww_api_key", "groww_api_secret"}
+                if any(str(k).strip().lower() in forbidden_keys for k in payload.keys()):
+                    self._send_json(
+                        400,
+                        {
+                            "provider_id": "groww",
+                            "status": "INVALID_REQUEST",
+                            "authenticated": False,
+                            "reason": "Credentials must not be supplied in request body; configure backend .env only.",
+                        },
+                        allowed_origin=decision.allowed_origin,
+                    )
+                    return
+                res = runtime.groww_adapter.authenticate()
+                st = res.get("status")
+                code = 200 if st == "AUTHENTICATED" else (429 if st == "RATE_LIMITED" else (401 if st == "AUTH_REQUIRED" else (503 if st == "UNAVAILABLE" else 400)))
+                redacted = redact_payload(
+                    res,
+                    extra_secrets=runtime._collect_all_secrets(),
+                    environ=runtime.environ,
+                )
+                self._send_json(code, redacted, allowed_origin=decision.allowed_origin)
+                return
+
+            if path == "/api/brokers/groww/logout":
+                res = runtime.groww_adapter.logout()
+                redacted = redact_payload(
+                    res,
+                    extra_secrets=runtime._collect_all_secrets(),
+                    environ=runtime.environ,
+                )
+                self._send_json(200, redacted, allowed_origin=decision.allowed_origin)
                 return
 
             if path == "/api/runtime/shutdown":

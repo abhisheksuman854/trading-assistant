@@ -34,6 +34,10 @@ from .security import (
 
 class FrontendStaticHandler(BaseHTTPRequestHandler):
     index_path: Path = Path(__file__).resolve().parents[3] / "frontend" / "index.html"
+    allowed_assets: dict[str, Tuple[str, str]] = {
+        "/assets/core/api.js": ("core/api.js", "application/javascript; charset=utf-8"),
+        "/assets/features/broker_status.js": ("features/broker_status.js", "application/javascript; charset=utf-8"),
+    }
     allowed_vpn_cidrs: Sequence[str] = ()
     allowed_peer_ips: Sequence[str] = ()
     allowed_hosts: Sequence[str] = ()
@@ -109,15 +113,19 @@ class FrontendStaticHandler(BaseHTTPRequestHandler):
         path = parsed.path
         decoded = unquote(path)
         if (
-            "\x00" in path
+            "\x00" in self.path
+            or "\x00" in path
             or "\x00" in decoded
+            or ".." in self.path
             or ".." in path
             or ".." in decoded
+            or "\\" in self.path
             or "\\" in path
             or "\\" in decoded
+            or "//" in self.path
             or "//" in path
         ):
-            self._reject(404, "NOT_FOUND", "Only root dashboard asset is exposed.")
+            self._reject(404, "NOT_FOUND", "Only root dashboard and allowlisted frontend assets are exposed.")
             return
 
         if path == "/frontend-health":
@@ -133,8 +141,22 @@ class FrontendStaticHandler(BaseHTTPRequestHandler):
             )
             return
 
+        if path in self.allowed_assets:
+            rel_asset, content_type = self.allowed_assets[path]
+            assets_root = (self.index_path.resolve().parent / "assets").resolve()
+            asset_path = (assets_root / rel_asset).resolve()
+            if not asset_path.is_relative_to(assets_root) or not asset_path.is_file():
+                self._reject(404, "FRONTEND_ASSET_MISSING", "Allowlisted frontend asset missing.")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self._send_headers_list(build_security_headers(allowed_origin=allowed_origin, is_html=False))
+            self.end_headers()
+            self.wfile.write(asset_path.read_bytes())
+            return
+
         if path not in {"/", "/index.html"}:
-            self._reject(404, "NOT_FOUND", "Only root dashboard asset is exposed.")
+            self._reject(404, "NOT_FOUND", "Only root dashboard and allowlisted frontend assets are exposed.")
             return
 
         if not self.index_path.exists():
