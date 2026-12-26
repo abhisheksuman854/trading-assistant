@@ -112,7 +112,7 @@ class AngelOneBrokerAdapter:
                 reason = "Angel One credentials missing or not configured."
             else:
                 conn_state = ConnectionState.AUTH_REQUIRED
-                reason = "Explicit owner authentication required before broker session is active."
+                reason = "Explicit Angel One login required to start a broker session (no auto-login on startup)."
         elif has_fresh_evidence and (snap_data_status == "LIVE" or (ws_running and valid_ticks > 0)):
             conn_state = ConnectionState.CONNECTED
             reason = "Authenticated broker session with verified fresh live market feed."
@@ -149,6 +149,7 @@ class AngelOneBrokerAdapter:
             "data_connected": conn_state.is_data_connected,
             "read_only": True,
             "capabilities": {cap.value: state.value for cap, state in ANGEL_ONE_DESCRIPTOR.capabilities.items()},
+            "last_authenticated_at": signals.get("last_broker_auth_timestamp"),
             "last_known_data_timestamp": last_ts,
             "diagnostics": sanitized_diag,
             "reason": reason,

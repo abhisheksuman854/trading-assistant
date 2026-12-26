@@ -66,7 +66,7 @@ def _dispatch_raw(
 class TestZerodhaAuthWorkflow(unittest.TestCase):
     def _new_runtime(self, tmp: str, *, with_creds: bool = True) -> TradeLensAppRuntime:
         env = {
-            "TRADELENS_STATE_DIR": str(Path(tmp) / "state"),
+            "TRADELENS_RUNTIME_STATE_DIR": str(Path(tmp) / "state"),
             "TRADELENS_PUBLIC_EOD_DISABLE": "1",
         }
         if with_creds:
@@ -312,7 +312,7 @@ class TestZerodhaAuthWorkflow(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             # Invalid non-loopback http redirect URL rejected fail-closed
             env_bad = {
-                "TRADELENS_STATE_DIR": str(Path(tmp) / "state"),
+                "TRADELENS_RUNTIME_STATE_DIR": str(Path(tmp) / "state"),
                 "TRADELENS_PUBLIC_EOD_DISABLE": "1",
                 "KITE_API_KEY": "kite-key-1",
                 "KITE_API_SECRET": "kite-sec-1",

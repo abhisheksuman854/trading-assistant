@@ -112,6 +112,7 @@ class GrowwBrokerAdapter:
         self._token_ref_id: Optional[str] = None
         self._session_name: Optional[str] = None
         self._auth_expired = False
+        self._last_authenticated_at: Optional[str] = None
 
     def active_secrets(self) -> List[str]:
         """Return active in-memory secrets for redaction without exposing them."""
@@ -295,6 +296,7 @@ class GrowwBrokerAdapter:
         self._token_ref_id = str(payload.get("tokenRefId") or payload.get("refId") or "") or None
         self._session_name = str(payload.get("sessionName") or "") or None
         self._auth_expired = False
+        self._last_authenticated_at = datetime.fromtimestamp(self._time_provider(), tz=timezone.utc).isoformat()
 
         return {
             "provider_id": self.provider_id.value,
@@ -321,6 +323,7 @@ class GrowwBrokerAdapter:
         self._token_expiry = str(expiry) if expiry else None
         self._token_expiry_dt = _parse_iso_datetime(expiry) if expiry else None
         self._auth_expired = False
+        self._last_authenticated_at = datetime.fromtimestamp(self._time_provider(), tz=timezone.utc).isoformat()
         return {
             "provider_id": self.provider_id.value,
             "status": "AUTHENTICATED",
@@ -385,6 +388,7 @@ class GrowwBrokerAdapter:
             "data_connected": conn_state.is_data_connected,
             "read_only": True,
             "capabilities": {cap.value: state.value for cap, state in GROWW_DESCRIPTOR.capabilities.items()},
+            "last_authenticated_at": self._last_authenticated_at,
             "last_known_data_timestamp": None,
             "diagnostics": {
                 "client_attached": self._client is not None,

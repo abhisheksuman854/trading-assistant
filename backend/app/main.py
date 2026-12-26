@@ -619,6 +619,28 @@ class TradeLensAppRuntime:
             with self._health_lock:
                 return self.health.evaluate(power_status=self.power_monitor.get_status())
 
+    def logout_broker(self) -> Dict[str, Any]:
+        """Explicitly clear local Angel One session tokens and stop WebSocket feed without affecting other brokers."""
+        with self._auth_lock:
+            self.ws_feed.stop(reason="USER_LOGOUT", wait=False)
+            if self.provider is not None:
+                if hasattr(self.provider, "jwt_token"):
+                    self.provider.jwt_token = None
+                if hasattr(self.provider, "feed_token"):
+                    self.provider.feed_token = None
+                if hasattr(self.provider, "is_authenticated"):
+                    self.provider.is_authenticated = False
+                if hasattr(self.provider, "cached_quotes"):
+                    self.provider.cached_quotes = {}
+                if hasattr(self.provider, "last_fetch_time"):
+                    self.provider.last_fetch_time = 0
+            with self._health_lock:
+                self.invalidate_universe_cache()
+                self.health.mark_broker_logged_out(
+                    reason="Angel One session disconnected by user; explicit authentication required."
+                )
+                return self.health.evaluate(power_status=self.power_monitor.get_status())
+
     @staticmethod
     def _call_provider_no_reconnect(fn: Any, *args: Any, **kwargs: Any) -> Any:
         try:
@@ -867,17 +889,115 @@ class TradeLensAppRuntime:
             elif desc.provider_id is ProviderId.ZERODHA:
                 providers_payload.append(self.zerodha_adapter.inspect_status())
 
+        preferences = self._load_broker_preferences()
+        preference_eligibility = self._compute_preference_eligibility(providers_payload)
+
         payload = {
             "order_execution_enabled": False,
             "read_only": True,
             "evaluated_at_utc": eval_snap.get("evaluated_at_utc"),
             "providers": providers_payload,
+            "preferences": preferences,
+            "preference_eligibility": preference_eligibility,
         }
         return redact_payload(
             payload,
             extra_secrets=self._collect_all_secrets(),
             environ=self.environ,
         )
+
+    _PREFERRED_BROKER_PURPOSES: Tuple[str, ...] = (
+        "live_quotes",
+        "historical_candles",
+        "portfolio_holdings",
+        "open_positions",
+    )
+
+    def _broker_preferences_path(self) -> Path:
+        return self.state_dir / "broker_preferences.json"
+
+    def _load_broker_preferences(self) -> Dict[str, Optional[str]]:
+        defaults: Dict[str, Optional[str]] = {p: None for p in self._PREFERRED_BROKER_PURPOSES}
+        path = self._broker_preferences_path()
+        if not path.exists():
+            return defaults
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return defaults
+        if not isinstance(raw, dict):
+            return defaults
+        for purpose in self._PREFERRED_BROKER_PURPOSES:
+            val = raw.get(purpose)
+            if isinstance(val, str) and val.strip():
+                defaults[purpose] = val.strip().lower()
+        return defaults
+
+    @classmethod
+    def _compute_preference_eligibility(
+        cls,
+        providers_payload: List[Dict[str, Any]],
+    ) -> Dict[str, Dict[str, Dict[str, Any]]]:
+        out: Dict[str, Dict[str, Dict[str, Any]]] = {}
+        for purpose in cls._PREFERRED_BROKER_PURPOSES:
+            per_prov: Dict[str, Dict[str, Any]] = {}
+            for prov in providers_payload:
+                pid = str(prov.get("provider_id") or "")
+                caps = prov.get("capabilities") if isinstance(prov.get("capabilities"), dict) else {}
+                cap_state = str(caps.get(purpose) or "NOT_VERIFIED").upper()
+                auth_ok = bool(prov.get("authenticated", False))
+                conn_state = str(prov.get("connection_state") or "NOT_CONFIGURED").upper()
+                if cap_state != "SUPPORTED":
+                    usable = False
+                    reason = f"{prov.get('display_name', pid)} {purpose} capability is {cap_state}."
+                elif not auth_ok:
+                    usable = False
+                    reason = f"{prov.get('display_name', pid)} must be authenticated first ({conn_state})."
+                else:
+                    usable = True
+                    reason = f"{prov.get('display_name', pid)} verified and usable for {purpose}."
+                per_prov[pid] = {
+                    "usable": usable,
+                    "capability_state": cap_state,
+                    "connection_state": conn_state,
+                    "reason": reason,
+                }
+            out[purpose] = per_prov
+        return out
+
+    def set_broker_preference(self, *, purpose: str, provider_id: Optional[str]) -> Dict[str, Any]:
+        clean_purpose = str(purpose or "").strip().lower()
+        if clean_purpose not in self._PREFERRED_BROKER_PURPOSES:
+            raise ValueError(
+                f"Invalid preference purpose '{purpose}'. Allowed: {', '.join(self._PREFERRED_BROKER_PURPOSES)}."
+            )
+
+        clean_prov: Optional[str] = None
+        if provider_id is not None and str(provider_id).strip():
+            clean_prov = str(provider_id).strip().lower()
+
+        status_payload = self.get_brokers_status_payload()
+        eligibility = status_payload.get("preference_eligibility") or {}
+        if clean_prov is not None:
+            purpose_map = eligibility.get(clean_purpose) or {}
+            if clean_prov not in purpose_map:
+                raise ValueError(f"Unknown broker provider '{clean_prov}'.")
+            entry = purpose_map[clean_prov]
+            if not entry.get("usable"):
+                raise ValueError(str(entry.get("reason") or f"Provider '{clean_prov}' is not usable for {clean_purpose}."))
+
+        prefs = self._load_broker_preferences()
+        prefs[clean_purpose] = clean_prov
+        pref_path = self._broker_preferences_path()
+        pref_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = pref_path.with_suffix(".json.tmp")
+        tmp_path.write_text(json.dumps(prefs, indent=2, sort_keys=True), encoding="utf-8")
+        os.replace(tmp_path, pref_path)
+
+        updated = self.get_brokers_status_payload()
+        updated["updated_purpose"] = clean_purpose
+        updated["updated_provider_id"] = clean_prov
+        return updated
 
     def get_broker_data_service(self):
         from backend.app.brokers.adapters.angel_one_adapter import AngelOneBrokerAdapter
@@ -1327,7 +1447,7 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                         "remote_available": False,
                         "storage_policy": "MEMORY_ONLY",
                     },
-                    allowed_origin=None,
+                    allowed_origin=decision.allowed_origin,
                 )
                 return None
             return decision
@@ -2158,6 +2278,26 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                 snap = runtime.authenticate_broker(verify_fresh_tick=bool(payload.get("verify_fresh_tick", True)))
                 status = 200 if snap["signals"]["broker_auth_status"] == BrokerAuthState.AUTHENTICATED else 503
                 self._send_json(status, snap, allowed_origin=decision.allowed_origin)
+                return
+
+            if path == "/api/broker/logout":
+                snap = runtime.logout_broker()
+                self._send_json(200, snap, allowed_origin=decision.allowed_origin)
+                return
+
+            if path == "/api/brokers/preferences":
+                try:
+                    updated = runtime.set_broker_preference(
+                        purpose=str(payload.get("purpose", "")),
+                        provider_id=payload.get("provider_id"),
+                    )
+                    self._send_json(200, updated, allowed_origin=decision.allowed_origin)
+                except ValueError as exc:
+                    self._send_json(
+                        400,
+                        {"error": redact_runtime_text(str(exc), environ=runtime.environ)},
+                        allowed_origin=decision.allowed_origin,
+                    )
                 return
 
             if path == "/api/brokers/zerodha/login-url":

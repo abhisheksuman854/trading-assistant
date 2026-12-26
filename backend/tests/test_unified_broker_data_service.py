@@ -148,8 +148,9 @@ class TestUnifiedBrokerDataService(unittest.TestCase):
     def test_04_api_routes_enforce_auth_method_validation_and_redaction(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             runtime = TradeLensAppRuntime(
+                state_dir=Path(tmp) / "state",
                 environ={
-                    "TRADELENS_STATE_DIR": str(Path(tmp) / "state"),
+                    "TRADELENS_RUNTIME_STATE_DIR": str(Path(tmp) / "state"),
                     "TRADELENS_PUBLIC_EOD_DISABLE": "1",
                     "ANGEL_API_KEY": "angel-secret-key-999",
                     "GROWW_API_KEY": "groww-secret-key-888",
@@ -196,8 +197,9 @@ class TestUnifiedBrokerDataService(unittest.TestCase):
     def test_05_groww_portfolio_dispatch_segment_routing_and_error_handling(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             runtime = TradeLensAppRuntime(
+                state_dir=Path(tmp) / "state",
                 environ={
-                    "TRADELENS_STATE_DIR": str(Path(tmp) / "state"),
+                    "TRADELENS_RUNTIME_STATE_DIR": str(Path(tmp) / "state"),
                     "TRADELENS_PUBLIC_EOD_DISABLE": "1",
                     "GROWW_API_KEY": "groww-key-synthetic-1",
                     "GROWW_API_SECRET": "groww-sec-synthetic-2",

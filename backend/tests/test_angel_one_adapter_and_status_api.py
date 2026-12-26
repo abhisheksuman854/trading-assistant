@@ -202,8 +202,9 @@ class TestAngelOneAdapterAndStatusAPI(unittest.TestCase):
     def test_04_brokers_status_endpoint_is_read_only_sanitized_and_secured(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             runtime = TradeLensAppRuntime(
+                state_dir=Path(tmp) / "state",
                 environ={
-                    "TRADELENS_STATE_DIR": str(Path(tmp) / "state"),
+                    "TRADELENS_RUNTIME_STATE_DIR": str(Path(tmp) / "state"),
                     "TRADELENS_PUBLIC_EOD_DISABLE": "1",
                     "ANGEL_API_KEY": "secret-api-key-999",
                     "ANGEL_CLIENT_CODE": "secret-client-888",

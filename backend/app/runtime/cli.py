@@ -794,6 +794,38 @@ def cmd_sign_challenge(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_recover_owner(args: argparse.Namespace) -> int:
+    """Safely recover/replace the Home Mac PBKDF2 owner secret from the local console."""
+    from backend.app.runtime.security import OWNER_SECRET_RECOVERY_PHRASE
+
+    mgr = _open_remote_manager(args)
+    if not sys.stdin.isatty():
+        raise PermissionError("recover-owner must be run interactively from a local Home Mac terminal (TTY).")
+
+    print(
+        f"Local Home Mac Owner Secret Recovery\n"
+        f"Target state file: {mgr.state_path}\n"
+        f"Existing owner hash present: {bool(mgr.owner_hash_hex)}\n"
+        f"Registered devices preserved: {len(mgr.devices)}\n"
+        f"Type '{OWNER_SECRET_RECOVERY_PHRASE}' to replace the existing owner secret hash.",
+        file=sys.stderr,
+    )
+    confirm = input("Confirmation phrase: ").strip()
+    if confirm != OWNER_SECRET_RECOVERY_PHRASE:
+        raise PermissionError("Confirmation phrase did not match; existing owner secret was NOT modified.")
+
+    first = getpass.getpass("New Home Mac Owner Secret: ")
+    if not first or not first.strip():
+        raise ValueError("New owner secret cannot be empty.")
+    second = getpass.getpass("Confirm New Home Mac Owner Secret: ")
+    if first != second:
+        raise ValueError("Entered secrets do not match; existing owner secret was NOT modified.")
+
+    result = mgr.recover_owner_secret(first, confirm_phrase=confirm)
+    print(json.dumps(result, indent=2))
+    return 0
+
+
 def cmd_init_owner(args: argparse.Namespace) -> int:
     mgr = _open_remote_manager(args)
     rotated = bool(mgr.owner_hash_hex)
@@ -1460,6 +1492,13 @@ def build_parser() -> argparse.ArgumentParser:
     cur_grp.add_argument("--current-owner-secret-stdin", action="store_true")
     p_owner.add_argument("--remote-access", action="store_true")
     p_owner.set_defaults(func=cmd_init_owner)
+
+    p_recover = sub.add_parser(
+        "recover-owner",
+        help="Interactively recover/replace a lost Home Mac PBKDF2 owner secret without CLI secret args",
+    )
+    p_recover.add_argument("--remote-access", action="store_true")
+    p_recover.set_defaults(func=cmd_recover_owner)
 
     p_reg = sub.add_parser("register-device", help="Register a trusted office workstation public key")
     p_reg.add_argument("--device-id", required=True)

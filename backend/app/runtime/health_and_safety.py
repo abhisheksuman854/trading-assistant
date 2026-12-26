@@ -285,6 +285,7 @@ class RuntimeHealthCoordinator:
         # Signal 1: Broker authentication status
         self.broker_auth_status: str = BrokerAuthState.EXPLICIT_AUTH_REQUIRED
         self.broker_auth_detail: str = "Explicit broker authentication required after startup."
+        self.last_authenticated_at: Optional[str] = None
 
         # Signal 2: Network / internet connectivity
         self.network_connectivity: str = NetworkState.UNKNOWN
@@ -566,6 +567,7 @@ class RuntimeHealthCoordinator:
         elif success:
             self.broker_auth_status = BrokerAuthState.AUTHENTICATED
             self.broker_auth_detail = reason or "Angel One SmartAPI session authenticated."
+            self.last_authenticated_at = self._now().isoformat()
             self._sleep_invalidated_feed = False
         else:
             self.broker_auth_status = BrokerAuthState.AUTH_FAILED
@@ -573,6 +575,17 @@ class RuntimeHealthCoordinator:
             self.feed_connectivity = FeedState.DISCONNECTED
             self.transport_status = TransportState.SOCKET_DISCONNECTED
             self.subscription_status = SubscriptionState.UNSUBSCRIBED
+
+    def mark_broker_logged_out(self, reason: str = "") -> None:
+        self.broker_auth_status = BrokerAuthState.EXPLICIT_AUTH_REQUIRED
+        self.broker_auth_detail = reason or "Angel One session disconnected by user; explicit authentication required."
+        self.feed_connectivity = FeedState.DISCONNECTED
+        self.feed_detail = "Market feed stopped: broker disconnected."
+        self.transport_status = TransportState.SOCKET_DISCONNECTED
+        self.transport_detail = "WebSocket disconnected by user."
+        self.subscription_status = SubscriptionState.UNSUBSCRIBED
+        self.subscribed_instruments_count = 0
+        self.market_data_delivery_status = MarketDataDeliveryState.WAITING_FOR_TICKS
 
     def mark_broker_api_outage(self, rate_limited: bool = False, reason: str = "") -> None:
         self.feed_connectivity = FeedState.RATE_LIMITED if rate_limited else FeedState.API_OUTAGE
@@ -1022,6 +1035,7 @@ class RuntimeHealthCoordinator:
             "signals": {
                 "broker_auth_status": self.broker_auth_status,
                 "broker_auth_detail": self.broker_auth_detail,
+                "last_broker_auth_timestamp": self.last_authenticated_at,
                 "network_connectivity": self.network_connectivity,
                 "network_detail": self.network_detail,
                 "feed_connectivity": self.feed_connectivity,

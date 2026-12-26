@@ -106,8 +106,9 @@ class TestGrowwAdapter(unittest.TestCase):
     def test_05_status_endpoint_reports_groww_and_redacts_secrets(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             runtime = TradeLensAppRuntime(
+                state_dir=Path(tmp) / "state",
                 environ={
-                    "TRADELENS_STATE_DIR": str(Path(tmp) / "state"),
+                    "TRADELENS_RUNTIME_STATE_DIR": str(Path(tmp) / "state"),
                     "TRADELENS_PUBLIC_EOD_DISABLE": "1",
                     "GROWW_API_KEY": "groww-secret-key-12345",
                     "GROWW_ACCESS_TOKEN": "groww-secret-token-67890",
@@ -338,8 +339,9 @@ class TestGrowwAdapter(unittest.TestCase):
         # 3. Protected HTTP endpoint POST /api/brokers/groww/authenticate reuses persistent adapter & redacts secrets
         with tempfile.TemporaryDirectory() as tmp:
             rt = TradeLensAppRuntime(
+                state_dir=Path(tmp) / "state",
                 environ={
-                    "TRADELENS_STATE_DIR": str(Path(tmp) / "state"),
+                    "TRADELENS_RUNTIME_STATE_DIR": str(Path(tmp) / "state"),
                     "TRADELENS_PUBLIC_EOD_DISABLE": "1",
                     "GROWW_API_KEY": "groww-key-synthetic-123",
                     "GROWW_API_SECRET": "groww-sec-synthetic-456",

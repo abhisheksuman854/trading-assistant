@@ -75,6 +75,8 @@ ALLOWED_REMOTE_PREFIXES: Tuple[str, ...] = ("/api/stock/",)
 HOME_OWNER_ONLY_ENDPOINTS: Set[str] = {
     "/api/runtime/shutdown",
     "/api/broker/authenticate",
+    "/api/broker/logout",
+    "/api/brokers/preferences",
     "/api/remote/devices",
     "/api/remote/devices/register",
     "/api/remote/devices/approve",
@@ -122,6 +124,7 @@ PBKDF2_DEFAULT_ITERATIONS = 600_000
 PBKDF2_LEGACY_ITERATIONS = 120_000
 PBKDF2_MIN_VERIFY_ITERATIONS = 100_000
 MIN_OWNER_SECRET_LENGTH = 12
+OWNER_SECRET_RECOVERY_PHRASE = "RECOVER OWNER SECRET"
 MIN_STATE_HMAC_SECRET_LENGTH = 16
 RECOMMENDED_STATE_HMAC_SECRET_LENGTH = 32
 
@@ -1432,6 +1435,43 @@ class RemoteAccessManager:
             self.owner_hash_hex = hash_hex
             self.owner_kdf_iterations = PBKDF2_DEFAULT_ITERATIONS
             self.save_state()
+
+    def recover_owner_secret(self, new_owner_secret: str, *, confirm_phrase: str) -> Dict[str, Any]:
+        """Local-console-only owner secret recovery.
+
+        Replaces the stored PBKDF2 owner hash with a new salted hash using the exact
+        same strength rules as configure_owner_secret(), while preserving device
+        registrations and unrelated remote-access state. Requires the exact
+        confirmation phrase and never logs or returns secret material.
+        """
+        if (confirm_phrase or "").strip() != OWNER_SECRET_RECOVERY_PHRASE:
+            raise PermissionError(
+                f"Recovery aborted: confirmation phrase must equal '{OWNER_SECRET_RECOVERY_PHRASE}'."
+            )
+        clean = (new_owner_secret or "").strip()
+        if len(clean) < MIN_OWNER_SECRET_LENGTH or len(set(clean)) < 5:
+            raise ValueError(
+                f"Owner secret must be at least {MIN_OWNER_SECRET_LENGTH} non-trivial characters."
+            )
+        with self._state_file_lock():
+            self._sync_state_from_disk_if_changed()
+            had_existing = bool(self.owner_hash_hex)
+            salt_hex, hash_hex = _pbkdf2_hash(new_owner_secret, iterations=PBKDF2_DEFAULT_ITERATIONS)
+            self.owner_salt_hex = salt_hex
+            self.owner_hash_hex = hash_hex
+            self.owner_kdf_iterations = PBKDF2_DEFAULT_ITERATIONS
+            self.save_state()
+            return {
+                "status": "OWNER_SECRET_RECOVERED",
+                "state_path": str(self.state_path),
+                "kdf_iterations": int(self.owner_kdf_iterations),
+                "previous_owner_hash_replaced": had_existing,
+                "preserved_devices_count": len(self.devices),
+                "preserved_sessions_count": len(self.sessions),
+                "old_owner_secret_invalidated": had_existing,
+                "stored_plaintext_in_env": False,
+                "order_execution_enabled": False,
+            }
 
     def verify_owner_secret(self, owner_secret: Optional[str]) -> bool:
         with self._mem_lock:

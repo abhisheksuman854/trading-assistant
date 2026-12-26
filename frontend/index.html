@@ -1917,20 +1917,12 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <!-- Active Session Identity Indicator -->
-        <div id="adminSessionIdentityPill"
-          class="sub-card-theme border border-theme text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-2"
-          title="Current TradeLens access identity (separate from Angel One broker auth)">
+        <!-- Active Local/Remote Access Identity Indicator (Separate from Broker Auth) -->
+        <button type="button" id="adminSessionIdentityPill"
+          class="sub-card-theme border border-theme hover:border-sky-500 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-2 transition"
+          title="TradeLens Owner Auth / Remote Session mode (completely separate from Angel One, Groww, and Zerodha broker logins)">
           <span id="adminSessionIdentityDot" class="inline-block w-2 h-2 rounded-full bg-amber-400"></span>
-          <span id="adminSessionIdentityText" class="text-theme-primary">Checking Session...</span>
-        </div>
-
-        <!-- Office Remote Session Auth Trigger -->
-        <button type="button" data-action="open-remote-auth" id="remoteAuthBtn"
-          class="sub-card-theme border border-theme text-theme-primary hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-2 transition"
-          title="Authenticate temporary remote session (in-memory only)">
-          <i class="fa-solid fa-shield-halved text-emerald-500"></i>
-          <span id="remoteAuthBtnText">Session Auth</span>
+          <span id="adminSessionIdentityText" class="text-theme-primary">Checking Access Mode...</span>
         </button>
 
         <!-- Theme Toggle Button -->
@@ -1950,63 +1942,6 @@
       </div>
     </div>
   </header>
-
-  <!-- REMOTE SESSION AUTH MODAL (Cryptographic challenge-response; in-memory token ONLY) -->
-  <div id="remoteAuthModal"
-    class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="card-theme border border-theme rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 class="text-sm font-bold text-theme-primary flex items-center gap-2">
-          <i class="fa-solid fa-key text-emerald-500"></i> Home Mac Cryptographic Session Auth
-        </h3>
-        <button type="button" data-action="close-remote-auth"
-          class="text-theme-secondary hover:text-theme-primary text-sm">&times;</button>
-      </div>
-      <p class="text-xs text-theme-secondary">Short-lived session token is kept strictly in page memory (no Home Mac
-        owner secret needed), and remote access is read-only (order execution is permanently disabled). Choose one
-        explicit auth path (do not reuse the same Device ID across both paths):<br /><strong>Path A (Persistent Keychain
-          CLI):</strong> Safari/Chrome cannot read macOS Keychain directly — click <em>1. Request Challenge</em>, run
-        <code>sign-challenge</code> in Office Mac Terminal, and paste the Base64 signature.<br /><strong>Path B
-          (Ephemeral Browser RAM Key):</strong> Click <em>Use Browser RAM Key (HTTPS)</em>, register the displayed PEM
-        on Home Mac (e.g. as <code>office-mac-web-1</code>), then click <em>1. Request Challenge</em> (lost on reload;
-        requires fresh approval).
-      </p>
-      <div class="space-y-2.5 text-xs">
-        <input id="remoteDeviceId" type="text" placeholder="Trusted Device ID (e.g. office-mac-1)"
-          class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary"
-          autocomplete="off" />
-        <div class="flex items-center gap-2">
-          <button type="button" data-action="request-remote-challenge"
-            class="px-3 py-1.5 rounded-lg border border-theme sub-card-theme text-theme-primary font-semibold">1.
-            Request Challenge</button>
-          <button type="button" data-action="generate-webcrypto-key"
-            class="px-3 py-1.5 rounded-lg border border-theme sub-card-theme text-emerald-500 font-semibold">Use Browser
-            RAM Key (HTTPS)</button>
-        </div>
-        <input id="remoteChallengeRaw" type="text" readonly
-          placeholder="Raw Challenge String (copy exact value for CLI sign-challenge)"
-          class="hidden w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary font-mono text-[10px]" />
-        <div id="remoteChallengeBox"
-          class="hidden p-2 rounded-lg sub-card-theme border border-theme font-mono text-[10px] text-theme-secondary break-all">
-        </div>
-        <input id="remoteChallengeId" type="text" placeholder="Challenge ID (from Step 1)"
-          class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary font-mono"
-          autocomplete="off" />
-        <input id="remoteChallengeSignature" type="text"
-          placeholder="Base64 ECDSA Signature (paste from Keychain CLI or auto-filled by RAM key)"
-          class="w-full px-3 py-2 rounded-lg sub-card-theme border border-theme text-theme-primary font-mono"
-          autocomplete="off" />
-      </div>
-      <div id="remoteAuthFeedback" class="text-xs text-rose-500 hidden"></div>
-      <div class="flex items-center justify-end gap-2">
-        <button type="button" data-action="logout-remote-session"
-          class="px-3 py-1.5 rounded-lg border border-theme text-xs text-theme-secondary hover:text-theme-primary">Revoke
-          Session</button>
-        <button type="button" data-action="submit-remote-auth"
-          class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Authenticate</button>
-      </div>
-    </div>
-  </div>
 
   <!-- MAIN LAYOUT -->
   <main class="max-w-7xl mx-auto px-4 py-4 space-y-4">
@@ -3976,6 +3911,78 @@
         </div>
       </div>
 
+      <!-- A.1 Remote Workstation Session Auth (Optional Office Mac Access; Separate from Broker Auth) -->
+      <div id="setupRemoteSessionCard" class="card-theme rounded-2xl p-5 border space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="text-base font-bold text-theme-primary flex items-center gap-2">
+                <i class="fa-solid fa-key text-emerald-500"></i> Remote Workstation Session Auth
+              </h3>
+              <span id="setupRemoteAuthStatusBadge"
+                class="badge bg-slate-500/10 text-slate-400 border border-slate-700 font-mono">
+                Remote Access: Not Configured
+              </span>
+            </div>
+            <p id="setupRemoteAuthSummary" class="text-xs text-theme-secondary">
+              Optional cryptographic authentication for a registered remote workstation (e.g., Office Mac over Tailscale).
+              Completely separate from Angel One, Groww, and Zerodha broker authentication. Ordinary local Home Mac use does not require Session Auth.
+            </p>
+          </div>
+          <button type="button" id="toggleRemoteAuthPanelBtn" data-action="open-remote-auth"
+            class="px-3 py-1.5 rounded-lg border border-theme sub-card-theme text-xs font-semibold text-theme-primary">
+            Remote Session Controls ▾
+          </button>
+        </div>
+
+        <div id="setupRemoteAuthPanel" class="hidden sub-card-theme border border-theme rounded-xl p-4 space-y-3 text-xs">
+          <p class="text-xs text-theme-secondary leading-relaxed">
+            Short-lived session token is kept strictly in page memory (no Home Mac owner secret needed), and remote access is read-only (order execution is permanently disabled). Register a trusted workstation in Step 5 first, then choose one explicit auth path (do not reuse the same Device ID across both paths):<br />
+            <strong>Path A (Persistent Keychain CLI):</strong> Safari/Chrome cannot read macOS Keychain directly — click <em>1. Request Challenge</em>, run <code>sign-challenge</code> in Office Mac Terminal, and paste the Base64 signature.<br />
+            <strong>Path B (Ephemeral Browser RAM Key):</strong> Click <em>Use Browser RAM Key (HTTPS)</em>, register the displayed PEM on Home Mac (e.g. as <code>office-mac-web-1</code>), then click <em>1. Request Challenge</em> (lost on reload; requires fresh approval).
+          </p>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <input id="remoteDeviceId" type="text" placeholder="Trusted Device ID (e.g. office-mac-1)"
+              class="w-full px-3 py-2 rounded-lg card-theme border border-theme text-theme-primary"
+              autocomplete="off" />
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" data-action="request-remote-challenge"
+                class="px-3 py-2 rounded-lg border border-theme card-theme text-theme-primary font-semibold">1.
+                Request Challenge</button>
+              <button type="button" data-action="generate-webcrypto-key"
+                class="px-3 py-2 rounded-lg border border-theme card-theme text-emerald-500 font-semibold">Use Browser
+                RAM Key (HTTPS)</button>
+            </div>
+          </div>
+          <input id="remoteChallengeRaw" type="text" readonly
+            placeholder="Raw Challenge String (copy exact value for CLI sign-challenge)"
+            class="hidden w-full px-3 py-2 rounded-lg card-theme border border-theme text-theme-primary font-mono text-[10px]" />
+          <div id="remoteChallengeBox"
+            class="hidden p-2 rounded-lg card-theme border border-theme font-mono text-[10px] text-theme-secondary break-all">
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <input id="remoteChallengeId" type="text" placeholder="Challenge ID (from Step 1)"
+              class="w-full px-3 py-2 rounded-lg card-theme border border-theme text-theme-primary font-mono"
+              autocomplete="off" />
+            <input id="remoteChallengeSignature" type="text"
+              placeholder="Base64 ECDSA Signature (paste from Keychain CLI or auto-filled by RAM key)"
+              class="w-full px-3 py-2 rounded-lg card-theme border border-theme text-theme-primary font-mono"
+              autocomplete="off" />
+          </div>
+          <div id="remoteAuthFeedback" class="text-xs text-rose-500 hidden"></div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span id="remoteSessionExpiryLabel" class="text-[11px] font-mono text-theme-secondary">No active remote browser session</span>
+            <div class="flex items-center gap-2">
+              <button type="button" data-action="logout-remote-session"
+                class="px-3 py-1.5 rounded-lg border border-theme text-xs text-theme-secondary hover:text-theme-primary">Revoke
+                Session</button>
+              <button type="button" data-action="submit-remote-auth"
+                class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Authenticate</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- B. Guided 10-Step Setup Wizard -->
       <div class="card-theme rounded-2xl p-5 border space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -4007,17 +4014,17 @@
       </div>
     </section>
 
-    <!-- TAB: Multi-Broker Status (Read-Only Provider Connections & Capabilities) -->
+    <!-- TAB: Multi-Broker Status (Read-Only Provider Connections, Actions & Preferences) -->
     <section id="panel-brokers" role="tabpanel" aria-labelledby="tab-brokers" class="space-y-5 hidden" hidden>
       <div class="card-theme border border-theme rounded-xl p-5 space-y-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="space-y-1 min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-base font-bold text-theme-primary">Multi-Broker Status</h2>
+              <h2 class="text-base font-bold text-theme-primary">Broker Connections</h2>
               <span id="brokersOrderExecBadge" class="tl-badge-sm border border-theme sub-card-theme text-theme-secondary">Order Execution: DISABLED (Read-Only)</span>
             </div>
             <p class="text-xs text-theme-secondary">
-              Personal account data and market research status across Angel One, Groww, and Zerodha. Opening or refreshing this view never triggers authentication, WebSocket feeds, or order placement.
+              Explicit personal broker connection management across Angel One, Groww, and Zerodha. Page load and status refreshes never trigger broker authentication, external quote fetches, or order placement.
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -4028,11 +4035,47 @@
           </div>
         </div>
 
+        <div id="brokersOwnerAuthCard" class="sub-card-theme border border-theme rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div class="space-y-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="brokersOwnerAuthBadge" class="tl-badge-sm border bg-amber-500/10 text-amber-400 border-amber-500/30">Guest Mode</span>
+              <span class="text-[11px] text-theme-secondary font-medium">All authentication steps are in one guided Access Gate.</span>
+            </div>
+            <p id="brokersOwnerAuthDetail" class="text-xs text-theme-secondary">
+              Browse read-only in Guest Mode, or open the Access Gate to unlock owner access and connect brokers in one go.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="brokersUnlockOwnerBtn" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">
+              Open Access Gate
+            </button>
+            <button type="button" id="brokersLockOwnerBtn" class="hidden px-3 py-1.5 rounded-lg border border-rose-500/40 card-theme text-rose-400 hover:bg-rose-500/10 text-xs font-semibold">
+              Switch to Guest
+            </button>
+          </div>
+        </div>
+
         <div id="brokersStatusBanner" class="hidden" role="status" aria-live="polite"></div>
 
         <div id="brokersCardsGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div class="col-span-full sub-card-theme border border-theme rounded-xl p-5 text-xs text-theme-secondary">
             Select Refresh Status to inspect current broker readiness.
+          </div>
+        </div>
+
+        <!-- Independent Preferred Provider Selection per Capability -->
+        <div id="brokersPreferencesPanel" class="sub-card-theme border border-theme rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-theme-primary">Preferred Provider by Capability</h3>
+              <p id="brokersPreferencesFeedback" class="text-xs text-theme-secondary">
+                Select preferred brokers independently for Live Quotes, Historical Candles, Portfolio Holdings, and Open Positions.
+              </p>
+            </div>
+            <span class="tl-badge-sm border border-theme card-theme text-theme-secondary">Verified Capabilities Only</span>
+          </div>
+          <div id="brokersPreferencesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="col-span-full text-xs text-theme-secondary">Refresh status to evaluate provider capabilities.</div>
           </div>
         </div>
       </div>
@@ -4061,6 +4104,104 @@
     </aside>
 
   </main>
+
+  <!-- SINGLE-PLACE ACCESS GATE STEPPER (Guest Mode by default; Outside #panel-brokers) -->
+  <dialog id="authGateDialog" class="setup-dialog" closedby="closerequest"
+    aria-labelledby="authGateTitle" style="max-width: 560px; width: calc(100% - 2rem);">
+    <div id="globalOwnerAuthBar" class="space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 id="authGateTitle" class="text-base font-bold text-theme-primary">TradeLens Access Gate</h3>
+            <span id="globalOwnerAuthStatusBadge"
+              class="tl-badge-sm border bg-amber-500/10 text-amber-400 border-amber-500/30">
+              Guest Mode
+            </span>
+          </div>
+          <p class="text-xs text-theme-secondary">
+            Complete authorized access in one place — or close anytime to continue in read-only Guest Mode.
+          </p>
+        </div>
+        <button type="button" id="btnGlobalOwnerClose" aria-label="Close Access Gate"
+          class="px-2.5 py-1 rounded border border-theme sub-card-theme text-xs text-theme-secondary hover:text-theme-primary">
+          Close
+        </button>
+      </div>
+
+      <!-- 2-Step Stepper Indicator -->
+      <div class="grid grid-cols-2 gap-2" role="list" aria-label="Access Gate Steps">
+        <button type="button" id="authGateTab1" role="listitem"
+          class="text-left rounded-lg border border-sky-500/50 bg-sky-500/10 px-3 py-2 text-xs">
+          <div class="font-bold text-sky-400" id="authGateStep1Label">1. Unlock Access</div>
+          <div class="text-[11px] text-theme-secondary">Local owner secret (RAM only)</div>
+        </button>
+        <button type="button" id="authGateTab2" role="listitem"
+          class="text-left rounded-lg border border-theme sub-card-theme px-3 py-2 text-xs opacity-70">
+          <div class="font-bold text-theme-primary" id="authGateStep2Label">2. Connect Broker</div>
+          <div class="text-[11px] text-theme-secondary">Optional · Angel One / others</div>
+        </button>
+      </div>
+
+      <!-- STEP 1: Unlock Local Access -->
+      <div id="authGateStep1" class="sub-card-theme border border-theme rounded-xl p-4 space-y-3">
+        <div class="space-y-1">
+          <label for="globalOwnerSecretInput" class="block text-xs font-semibold text-theme-primary">
+            Enter your TradeLens Owner Secret
+          </label>
+          <p class="text-[11px] text-theme-secondary">
+            Kept strictly in page memory (never saved to localStorage/sessionStorage). Once unlocked, this stepper moves straight to Broker Connection.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="globalOwnerSecretInput" type="password"
+            placeholder="TradeLens Owner Secret" autocomplete="off"
+            class="flex-1 min-w-[200px] card-theme border border-theme rounded-lg px-3 py-2 text-xs text-theme-primary" />
+          <button type="button" id="btnGlobalOwnerUnlock"
+            class="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold whitespace-nowrap">
+            Unlock &amp; Continue →
+          </button>
+        </div>
+        <span id="globalOwnerAuthErr" class="block text-xs text-rose-400" role="status" aria-live="polite"></span>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-theme text-[11px] text-theme-secondary">
+          <span>Just browsing? Guest Mode keeps public EOD &amp; charts open.</span>
+          <button type="button" id="btnAuthGateContinueGuest"
+            class="px-2.5 py-1 rounded border border-theme card-theme text-theme-primary font-semibold">
+            Continue as Guest
+          </button>
+        </div>
+        <p class="text-[10px] font-mono text-theme-secondary">
+          Lost secret? Run: <code>backend/.venv/bin/python3.12 -m backend.app.runtime.cli recover-owner</code>
+        </p>
+      </div>
+
+      <!-- STEP 2: Connect Broker (shown automatically after Step 1 succeeds) -->
+      <div id="authGateStep2" class="hidden sub-card-theme border border-theme rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-semibold text-emerald-400">Step 1 Complete — Owner Access Unlocked</div>
+            <p class="text-[11px] text-theme-secondary">Connect a broker below if you want live/last-received quotes, or click Done to use TradeLens.</p>
+          </div>
+          <button type="button" id="btnGlobalOwnerLock"
+            class="px-2.5 py-1 rounded-lg border border-rose-500/40 card-theme text-rose-400 hover:bg-rose-500/10 text-[11px] font-semibold">
+            Lock / Guest Mode
+          </button>
+        </div>
+
+        <div id="authGateBrokersList" class="space-y-2">
+          <div class="text-xs text-theme-secondary">Loading broker status...</div>
+        </div>
+        <div id="authGateStep2Feedback" class="text-xs text-theme-secondary" role="status" aria-live="polite"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-theme">
+          <span class="text-[10px] text-theme-secondary">Remote Office Mac access is optional (under Setup &amp; Remote Access).</span>
+          <button type="button" id="btnAuthGateDone"
+            class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">
+            Done — Go to Dashboard
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
 
   <dialog id="setupConfirmDialog" class="setup-dialog" closedby="closerequest"
     aria-labelledby="setupConfirmDialogTitle">
@@ -4100,7 +4241,7 @@
   </dialog>
 
   <script type="module" nonce="__CSP_NONCE__">
-    import { resolveApiCandidates, apiFetch, setRemoteSessionTokenProvider } from '/assets/core/api.js';
+    import { resolveApiCandidates, apiFetch, setRemoteSessionTokenProvider, setOwnerSecretProvider } from '/assets/core/api.js';
     import { createBrokerStatusController } from '/assets/features/broker_status.js';
 
     // Strict HTML escaping helper for all server/user strings interpolated into DOM templates
@@ -4837,14 +4978,23 @@
       }
     }
 
-    function openRemoteAuthModal() {
-      const m = document.getElementById('remoteAuthModal');
-      if (m) m.classList.remove('hidden');
+    function openRemoteAuthModal(forceOpen) {
+      const panel = document.getElementById('setupRemoteAuthPanel');
+      const card = document.getElementById('setupRemoteSessionCard');
+      const setupSec = document.getElementById('panel-setup');
+      if (setupSec && setupSec.classList.contains('hidden')) {
+        switchTab('setup');
+      }
+      if (panel) {
+        const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : panel.classList.contains('hidden');
+        panel.classList.toggle('hidden', !shouldOpen);
+      }
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
     function closeRemoteAuthModal() {
-      const m = document.getElementById('remoteAuthModal');
-      if (m) m.classList.add('hidden');
+      const panel = document.getElementById('setupRemoteAuthPanel');
+      if (panel) panel.classList.add('hidden');
       ['remoteChallengeRaw', 'remoteChallengeId', 'remoteChallengeSignature'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
@@ -4928,10 +5078,15 @@
         }
         remoteSessionToken = data.access_token;
         remoteSessionExpiresAt = data.expires_at;
-        const btnText = document.getElementById('remoteAuthBtnText');
-        if (btnText) btnText.textContent = `Session: ${data.device_id}`;
-        closeRemoteAuthModal();
+        const badge = document.getElementById('setupRemoteAuthStatusBadge');
+        if (badge) {
+          badge.className = 'badge bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-mono';
+          badge.textContent = `Remote Session: Active (${data.device_id})`;
+        }
+        const expEl = document.getElementById('remoteSessionExpiryLabel');
+        if (expEl) expEl.textContent = `Active read-only session expires: ${data.expires_at || 'unknown'}`;
         refreshScan();
+        loadSetupState();
       } catch (err) {
         if (feedback) {
           feedback.textContent = 'Network/VPN unreachable connecting to Home Mac.';
@@ -4948,10 +5103,10 @@
       }
       remoteSessionToken = null;
       remoteSessionExpiresAt = null;
-      const btnText = document.getElementById('remoteAuthBtnText');
-      if (btnText) btnText.textContent = 'Session Auth';
-      closeRemoteAuthModal();
+      const expEl = document.getElementById('remoteSessionExpiryLabel');
+      if (expEl) expEl.textContent = 'No active remote browser session';
       refreshScan();
+      loadSetupState();
     }
 
     // Render Prominent Index Cards in Horizontal Scroll Bar
@@ -6211,9 +6366,30 @@
       setup: { workspace: 'System Health', label: 'Setup & Remote Access' }
     };
 
-    const brokerStatusController = createBrokerStatusController();
+    const brokerStatusController = createBrokerStatusController({
+      getOwnerAuthState: () => ({ status: ownerAuthState, message: ownerAuthMessage }),
+      onOwnerAuthRequired: () => {
+        if (adminOwnerSecretMem) {
+          adminOwnerSecretMem = '';
+          setOwnerAuthState('expired', 'Owner secret rejected or expired. Re-unlock TradeLens Owner Auth.');
+        } else {
+          setOwnerAuthState('required', 'TradeLens Owner Authentication required for this action.');
+        }
+        openGlobalOwnerAuthBar(true);
+      },
+      onBrokerAuthChanged: () => {
+        if (typeof fetchIndices === 'function') fetchIndices();
+        if (typeof refreshDashboardData === 'function') refreshDashboardData();
+      },
+    });
     document.getElementById('brokersRefreshBtn')?.addEventListener('click', () => {
       brokerStatusController.loadBrokersStatus();
+    });
+    document.getElementById('brokersUnlockOwnerBtn')?.addEventListener('click', () => {
+      openGlobalOwnerAuthBar(true);
+    });
+    document.getElementById('brokersLockOwnerBtn')?.addEventListener('click', () => {
+      lockOwnerSession();
     });
 
     function toggleSidebar() {
@@ -6298,6 +6474,7 @@
       } else if (tabId === 'watchlist') {
         if (!publicEodState.date) loadPublicNseEod();
       } else if (tabId === 'brokers') {
+        brokerStatusController.renderOwnerAuthSummary();
         brokerStatusController.loadBrokersStatus();
       } else if (tabId === 'setup') {
         loadSetupState();
@@ -7797,7 +7974,7 @@
         closeMobileNav();
         document.getElementById('mobileNavBtn')?.focus();
       }
-      const remoteM = document.getElementById('remoteAuthModal');
+      const remoteM = document.getElementById('setupRemoteAuthPanel');
       if (remoteM && !remoteM.classList.contains('hidden')) closeRemoteAuthModal();
       const gatesM = document.getElementById('setupGatesModal');
       if (gatesM && !gatesM.classList.contains('hidden')) closeSetupGatesModal();
@@ -8104,6 +8281,42 @@
           : String(state.progress_file || '.ops_state/stage_b_progress.json');
       }
 
+      const remoteAuthBadge = document.getElementById('setupRemoteAuthStatusBadge');
+      const remoteAuthSummary = document.getElementById('setupRemoteAuthSummary');
+      const remoteAuthPanel = document.getElementById('setupRemoteAuthPanel');
+      const remoteExpiryEl = document.getElementById('remoteSessionExpiryLabel');
+      const devTotal = safeNum(state.probes?.remote_auth?.device_counts?.total);
+      const remoteConfigured = Boolean(isRemote || devTotal > 0 || state.probes?.remote_auth?.remote_mode_enabled);
+      if (remoteAuthBadge) {
+        if (remoteSessionToken) {
+          remoteAuthBadge.className = 'badge bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-mono';
+          remoteAuthBadge.textContent = `Remote Session: Active`;
+        } else if (!remoteConfigured) {
+          remoteAuthBadge.className = 'badge bg-slate-500/10 text-slate-400 border border-slate-700 font-mono';
+          remoteAuthBadge.textContent = 'Remote Access: Not Configured';
+        } else {
+          remoteAuthBadge.className = 'badge bg-sky-500/10 text-sky-400 border border-sky-500/30 font-mono';
+          remoteAuthBadge.textContent = `Remote Access: Configured (${devTotal} device${devTotal === 1 ? '' : 's'})`;
+        }
+      }
+      if (remoteAuthSummary) {
+        if (remoteSessionToken) {
+          remoteAuthSummary.textContent = 'Active remote read-only workstation session authenticated. Order execution is permanently disabled.';
+        } else if (!remoteConfigured) {
+          remoteAuthSummary.textContent = 'Remote Access: Not Configured on Home Mac (0 trusted workstations registered). Local Home Mac owner access works without Session Auth and is completely separate from Angel One / Groww / Zerodha broker logins.';
+        } else {
+          remoteAuthSummary.textContent = `Remote access configured for approved workstations (${devTotal} registered). Use Path A (Keychain CLI) or Path B (Browser RAM Key) on a remote workstation for read-only access.`;
+        }
+      }
+      if (remoteExpiryEl) {
+        remoteExpiryEl.textContent = remoteSessionToken && remoteSessionExpiresAt
+          ? `Active read-only session expires: ${remoteSessionExpiresAt}`
+          : (!remoteConfigured ? 'Local Home Mac mode active — no remote session required' : 'No active remote browser session');
+      }
+      if (remoteAuthPanel && isRemote && !remoteSessionToken) {
+        remoteAuthPanel.classList.remove('hidden');
+      }
+
       const preflightBtn = document.getElementById('setupPreflightBtn');
       if (preflightBtn) {
         preflightBtn.disabled = isRemote;
@@ -8405,8 +8618,215 @@
 
     // Admin Research & EOD Export Center (strictly backend-authorized)
     let adminOwnerSecretMem = '';
+    let ownerAuthState = 'checking';
+    let ownerAuthMessage = '';
     let adminEodSessionsCache = [];
     let adminFullStrategyHash = '';
+    setOwnerSecretProvider(() => adminOwnerSecretMem);
+
+    function setOwnerAuthState(nextState, message = '') {
+      ownerAuthState = nextState;
+      ownerAuthMessage = message;
+      const badge = document.getElementById('globalOwnerAuthStatusBadge');
+      const lockBtn = document.getElementById('btnGlobalOwnerLock');
+      const errEl = document.getElementById('globalOwnerAuthErr');
+      if (badge) {
+        if (nextState === 'authorized') {
+          badge.textContent = 'Owner Auth: Authorized';
+          badge.className = 'tl-badge-sm border bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
+        } else if (nextState === 'expired') {
+          badge.textContent = 'Owner Auth: Expired';
+          badge.className = 'tl-badge-sm border bg-rose-500/10 text-rose-400 border-rose-500/30';
+        } else if (nextState === 'remote_readonly') {
+          badge.textContent = 'Remote Read-Only (No Owner Auth)';
+          badge.className = 'tl-badge-sm border bg-slate-500/10 text-slate-400 border-slate-700';
+        } else {
+          badge.textContent = 'Owner Auth: Required';
+          badge.className = 'tl-badge-sm border bg-amber-500/10 text-amber-400 border-amber-500/30';
+        }
+      }
+      if (lockBtn) {
+        lockBtn.classList.toggle('hidden', nextState !== 'authorized');
+      }
+      if (errEl) {
+        errEl.textContent = (nextState === 'expired' || nextState === 'required') ? message : '';
+      }
+      brokerStatusController.renderOwnerAuthSummary({ status: nextState, message });
+    }
+
+    function setAuthGateStep(stepNum) {
+      const s1 = document.getElementById('authGateStep1');
+      const s2 = document.getElementById('authGateStep2');
+      const t1 = document.getElementById('authGateTab1');
+      const t2 = document.getElementById('authGateTab2');
+      const l1 = document.getElementById('authGateStep1Label');
+      const isStep2 = stepNum === 2 && ownerAuthState === 'authorized';
+      if (s1) s1.classList.toggle('hidden', isStep2);
+      if (s2) s2.classList.toggle('hidden', !isStep2);
+      if (l1) l1.textContent = ownerAuthState === 'authorized' ? '1. Unlock Access ✓' : '1. Unlock Access';
+      if (t1) {
+        t1.className = isStep2
+          ? 'text-left rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs'
+          : 'text-left rounded-lg border border-sky-500/50 bg-sky-500/10 px-3 py-2 text-xs';
+      }
+      if (t2) {
+        t2.className = isStep2
+          ? 'text-left rounded-lg border border-sky-500/50 bg-sky-500/10 px-3 py-2 text-xs'
+          : (ownerAuthState === 'authorized'
+            ? 'text-left rounded-lg border border-theme sub-card-theme px-3 py-2 text-xs'
+            : 'text-left rounded-lg border border-theme sub-card-theme px-3 py-2 text-xs opacity-60');
+      }
+      if (isStep2) {
+        renderAuthGateBrokers();
+      }
+    }
+
+    async function renderAuthGateBrokers() {
+      const list = document.getElementById('authGateBrokersList');
+      const fb = document.getElementById('authGateStep2Feedback');
+      if (!list) return;
+      try {
+        const res = await apiFetch('/api/brokers/status');
+        if (!res.ok) {
+          list.innerHTML = `<div class="text-xs text-rose-400">Unable to load broker status (HTTP ${res.status}).</div>`;
+          return;
+        }
+        const payload = await res.json();
+        const providers = Array.isArray(payload?.providers) ? payload.providers : [];
+        const l2 = document.getElementById('authGateStep2Label');
+        const anyConnected = providers.some((p) => p?.authenticated === true);
+        if (l2) l2.textContent = anyConnected ? '2. Connect Broker ✓' : '2. Connect Broker';
+        list.innerHTML = providers.map((p) => {
+          const pid = String(p?.provider_id || '');
+          const name = String(p?.display_name || pid);
+          const isAuth = p?.authenticated === true;
+          const conn = String(p?.connection_state || 'NOT_CONFIGURED').toUpperCase();
+          const caps = (p && typeof p.capabilities === 'object' && p.capabilities) ? p.capabilities : {};
+          const diag = (p && typeof p.diagnostics === 'object' && p.diagnostics) ? p.diagnostics : {};
+          const canConnect =
+            !isAuth &&
+            ((pid === 'angel_one' && conn !== 'NOT_CONFIGURED' && caps.authentication === 'SUPPORTED') ||
+             (pid === 'groww' && conn === 'AUTH_REQUIRED' && caps.authentication === 'SUPPORTED' && diag.ready_for_authentication === true));
+          const badgeCls = isAuth
+            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+            : (conn === 'AUTH_REQUIRED' ? 'bg-amber-500/10 text-amber-400 border-amber-500/30' : 'bg-slate-500/10 text-slate-400 border-slate-700');
+          return `
+            <div class="card-theme border border-theme rounded-lg p-3 flex flex-wrap items-center justify-between gap-2">
+              <div class="space-y-0.5 min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-xs font-bold text-theme-primary">${escapeHtml(name)}</span>
+                  <span class="tl-badge-sm border ${badgeCls}">${escapeHtml(isAuth ? 'AUTHENTICATED' : conn)}</span>
+                </div>
+                <div class="text-[11px] text-theme-secondary">
+                  ${isAuth ? 'Session active on backend (read-only).' : (canConnect ? 'Ready to connect with your explicit click.' : escapeHtml(p?.reason || 'Not configured.'))}
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                ${isAuth
+                  ? `<button type="button" data-gate-broker="${escapeHtml(pid)}" data-gate-action="disconnect" class="px-2.5 py-1.5 rounded border border-rose-500/40 sub-card-theme text-rose-400 hover:bg-rose-500/10 text-xs font-semibold">Disconnect</button>`
+                  : `<button type="button" data-gate-broker="${escapeHtml(pid)}" data-gate-action="connect" ${canConnect ? '' : 'disabled'} class="px-3 py-1.5 rounded text-xs font-semibold ${canConnect ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'sub-card-theme border border-theme text-theme-secondary opacity-50 cursor-not-allowed'}">${canConnect ? `Connect ${escapeHtml(pid === 'angel_one' ? 'Angel One' : name)}` : 'Unavailable'}</button>`}
+              </div>
+            </div>
+          `;
+        }).join('');
+        list.querySelectorAll('button[data-gate-action]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            if (btn.disabled) return;
+            const pid = btn.getAttribute('data-gate-broker');
+            const act = btn.getAttribute('data-gate-action');
+            let ep = null;
+            if (pid === 'angel_one' && act === 'connect') ep = '/api/broker/authenticate';
+            else if (pid === 'angel_one' && act === 'disconnect') ep = '/api/broker/logout';
+            else if (pid === 'groww' && act === 'connect') ep = '/api/brokers/groww/authenticate';
+            else if (pid === 'groww' && act === 'disconnect') ep = '/api/brokers/groww/logout';
+            if (!ep) return;
+            btn.disabled = true;
+            btn.textContent = act === 'connect' ? 'Connecting...' : 'Disconnecting...';
+            if (fb) { fb.textContent = ''; fb.className = 'text-xs text-theme-secondary'; }
+            try {
+              const r = await apiFetch(ep, { method: 'POST', ownerAuth: true, headers: { 'Content-Type': 'application/json' }, body: '{}' });
+              const body = await r.json().catch(() => ({}));
+              if (r.status === 401 || body.reason_code === 'OWNER_AUTH_REQUIRED') {
+                adminOwnerSecretMem = '';
+                setOwnerAuthState('expired', 'Owner secret rejected or expired. Please unlock again.');
+                setAuthGateStep(1);
+                return;
+              }
+              if (!r.ok) {
+                if (fb) {
+                  fb.textContent = body.reason || body.error || body?.signals?.broker_auth_detail || `Request failed (HTTP ${r.status}).`;
+                  fb.className = 'text-xs text-rose-400';
+                }
+              } else {
+                if (fb) {
+                  fb.textContent = act === 'connect'
+                    ? `${pid === 'angel_one' ? 'Angel One' : pid} connected! You can click Done — Go to Dashboard.`
+                    : `${pid === 'angel_one' ? 'Angel One' : pid} disconnected.`;
+                  fb.className = 'text-xs text-emerald-400';
+                }
+                if (typeof fetchIndices === 'function') fetchIndices();
+                if (typeof refreshDashboardData === 'function') refreshDashboardData();
+              }
+              await renderAuthGateBrokers();
+              brokerStatusController.loadBrokersStatus();
+            } catch (e) {
+              if (fb) { fb.textContent = e?.message || 'Broker request failed.'; fb.className = 'text-xs text-rose-400'; }
+              await renderAuthGateBrokers();
+            }
+          });
+        });
+      } catch (err) {
+        list.innerHTML = `<div class="text-xs text-rose-400">${escapeHtml(err?.message || 'Unable to load broker status.')}</div>`;
+      }
+    }
+
+    function openGlobalOwnerAuthBar(focusInput = false) {
+      const dlg = document.getElementById('authGateDialog');
+      if (!dlg) return;
+      setAuthGateStep(ownerAuthState === 'authorized' ? 2 : 1);
+      if (typeof dlg.showModal === 'function') {
+        if (!dlg.open) dlg.showModal();
+      } else {
+        dlg.setAttribute('open', 'open');
+      }
+      if (focusInput && ownerAuthState !== 'authorized') {
+        document.getElementById('globalOwnerSecretInput')?.focus();
+      }
+    }
+
+    function closeAuthGateDialog() {
+      const dlg = document.getElementById('authGateDialog');
+      if (!dlg) return;
+      if (typeof dlg.close === 'function' && dlg.open) dlg.close();
+      else dlg.removeAttribute('open');
+    }
+
+    function lockOwnerSession() {
+      adminOwnerSecretMem = '';
+      const globalInp = document.getElementById('globalOwnerSecretInput');
+      if (globalInp) globalInp.value = '';
+      const researchInp = document.getElementById('adminOwnerSecretInput');
+      if (researchInp) researchInp.value = '';
+      setOwnerAuthState('required', 'Switched to Guest Mode (secret cleared from memory).');
+      updateSessionIdentityUI('locked', 'Guest Mode · Unlock');
+      setAuthGateStep(1);
+      const panel = document.getElementById('adminResearchExportsPanel');
+      if (panel) panel.classList.add('hidden');
+      const unlockBar = document.getElementById('adminOwnerUnlockBar');
+      if (unlockBar) unlockBar.classList.remove('hidden');
+    }
+
+    async function submitOwnerSecret(rawValue) {
+      const cleaned = typeof rawValue === 'string' ? rawValue : '';
+      adminOwnerSecretMem = cleaned;
+      await loadAdminResearchPanel();
+      if (ownerAuthState === 'authorized') {
+        // Automatically advance stepper to Step 2 (Connect Broker) in one go!
+        setAuthGateStep(2);
+      } else {
+        setAuthGateStep(1);
+      }
+    }
 
     function getValidatedAdminDate() {
       const inp = document.getElementById('adminExportDateInput');
@@ -8464,11 +8884,7 @@
     }
 
     async function apiAdminFetch(path, options = {}) {
-      const headers = new Headers(options.headers || {});
-      if (adminOwnerSecretMem) {
-        headers.set('X-TradeLens-Owner-Secret', adminOwnerSecretMem);
-      }
-      return apiFetch(path, { ...options, headers });
+      return apiFetch(path, { ...options, ownerAuth: true });
     }
 
     async function triggerAdminDownload(path, method = 'GET') {
@@ -8540,17 +8956,27 @@
         if (res.status === 401) {
           panel.classList.add('hidden');
           if (unlockBar) unlockBar.classList.remove('hidden');
-          if (unlockErr && adminOwnerSecretMem) unlockErr.textContent = 'Invalid Owner Secret';
-          updateSessionIdentityUI('locked', 'Owner Auth Required');
+          const rejected = Boolean(adminOwnerSecretMem);
+          if (rejected) {
+            adminOwnerSecretMem = '';
+            if (unlockErr) unlockErr.textContent = 'Invalid Owner Secret';
+            setOwnerAuthState('expired', 'Invalid or expired Owner Secret.');
+          } else {
+            if (unlockErr) unlockErr.textContent = '';
+            setOwnerAuthState('required', '');
+          }
+          updateSessionIdentityUI('locked', 'Guest Mode · Unlock');
           return;
         }
         if (res.status === 403 || !res.ok) {
           panel.classList.add('hidden');
           if (unlockBar) unlockBar.classList.add('hidden');
+          setOwnerAuthState(res.status === 403 ? 'remote_readonly' : 'required', res.status === 403 ? 'Remote session is read-only (no Home Mac owner actions).' : '');
           updateSessionIdentityUI('remote', res.status === 403 ? 'Remote / Read-Only (No Admin)' : 'Session Restricted');
           return;
         }
-        updateSessionIdentityUI('admin', 'Local Owner / Admin (Loopback)');
+        setOwnerAuthState('authorized', '');
+        updateSessionIdentityUI('admin', 'Authorized · Manage');
         if (unlockBar) unlockBar.classList.add('hidden');
         if (unlockErr) unlockErr.textContent = '';
         const st = await res.json();
@@ -8598,11 +9024,44 @@
       }
     }
 
+    document.getElementById('adminSessionIdentityPill')?.addEventListener('click', () => {
+      if (ownerAuthState !== 'remote_readonly') {
+        openGlobalOwnerAuthBar(ownerAuthState !== 'authorized');
+      }
+    });
+    document.getElementById('btnGlobalOwnerClose')?.addEventListener('click', closeAuthGateDialog);
+    document.getElementById('btnAuthGateContinueGuest')?.addEventListener('click', closeAuthGateDialog);
+    document.getElementById('btnAuthGateDone')?.addEventListener('click', () => {
+      closeAuthGateDialog();
+      brokerStatusController.loadBrokersStatus();
+    });
+    document.getElementById('authGateTab1')?.addEventListener('click', () => setAuthGateStep(1));
+    document.getElementById('authGateTab2')?.addEventListener('click', () => {
+      if (ownerAuthState === 'authorized') setAuthGateStep(2);
+    });
+    document.getElementById('btnGlobalOwnerUnlock')?.addEventListener('click', () => {
+      const inp = document.getElementById('globalOwnerSecretInput');
+      const val = inp ? inp.value : '';
+      if (inp) inp.value = '';
+      submitOwnerSecret(val);
+    });
+    document.getElementById('globalOwnerSecretInput')?.addEventListener('keydown', (evt) => {
+      if (evt.key === 'Enter') {
+        evt.preventDefault();
+        const inp = evt.currentTarget;
+        const val = inp.value;
+        inp.value = '';
+        submitOwnerSecret(val);
+      }
+    });
+    document.getElementById('btnGlobalOwnerLock')?.addEventListener('click', () => {
+      lockOwnerSession();
+    });
     document.getElementById('btnAdminOwnerUnlock')?.addEventListener('click', () => {
       const inp = document.getElementById('adminOwnerSecretInput');
-      adminOwnerSecretMem = inp ? inp.value : '';
+      const val = inp ? inp.value : '';
       if (inp) inp.value = '';
-      loadAdminResearchPanel();
+      submitOwnerSecret(val);
     });
     document.getElementById('btnCopyStrategyHash')?.addEventListener('click', async () => {
       if (!adminFullStrategyHash) return;

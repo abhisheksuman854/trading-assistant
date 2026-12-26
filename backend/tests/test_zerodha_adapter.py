@@ -247,8 +247,9 @@ class TestZerodhaAdapter(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             runtime = TradeLensAppRuntime(
+                state_dir=Path(tmp) / "state",
                 environ={
-                    "TRADELENS_STATE_DIR": str(Path(tmp) / "state"),
+                    "TRADELENS_RUNTIME_STATE_DIR": str(Path(tmp) / "state"),
                     "TRADELENS_PUBLIC_EOD_DISABLE": "1",
                     "KITE_API_KEY": "kite-secret-key-12345",
                     "KITE_API_SECRET": "kite-api-secret-99999",

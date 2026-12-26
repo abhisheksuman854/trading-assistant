@@ -179,8 +179,9 @@ class TestEodTickerAndSyncReliability(unittest.TestCase):
                 cm_dates=["2026-12-18", "2026-12-21"],
             )
             rt = TradeLensAppRuntime(
+                state_dir=root / "state",
                 environ={
-                    "TRADELENS_STATE_DIR": str(root / "state"),
+                    "TRADELENS_RUNTIME_STATE_DIR": str(root / "state"),
                     "TRADELENS_RESEARCH_DATA_ROOT": str(root),
                 }
             )

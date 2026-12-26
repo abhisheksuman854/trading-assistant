@@ -116,6 +116,7 @@ class ZerodhaBrokerAdapter:
         self._auth_expired = False
         self._pending_login_state: Optional[str] = None
         self._pending_login_expires_at: float = 0.0
+        self._last_authenticated_at: Optional[str] = None
 
     def active_secrets(self) -> List[str]:
         """Return active in-memory secrets for redaction without exposing them."""
@@ -348,6 +349,7 @@ class ZerodhaBrokerAdapter:
 
         self._access_token = str(data["access_token"])
         self._auth_expired = False
+        self._last_authenticated_at = datetime.now(timezone.utc).isoformat()
         return {
             "status": "SUCCESS",
             "authenticated": True,
@@ -383,6 +385,7 @@ class ZerodhaBrokerAdapter:
             "data_connected": False,
             "read_only": True,
             "capabilities": {cap.value: state.value for cap, state in ZERODHA_DESCRIPTOR.capabilities.items()},
+            "last_authenticated_at": self._last_authenticated_at,
             "last_known_data_timestamp": None,
             "diagnostics": {
                 "client_attached": self._client is not None,
