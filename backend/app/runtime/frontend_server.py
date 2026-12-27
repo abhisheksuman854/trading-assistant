@@ -36,7 +36,9 @@ class FrontendStaticHandler(BaseHTTPRequestHandler):
     index_path: Path = Path(__file__).resolve().parents[3] / "frontend" / "index.html"
     allowed_assets: dict[str, Tuple[str, str]] = {
         "/assets/core/api.js": ("core/api.js", "application/javascript; charset=utf-8"),
+        "/assets/core/ux_mode.js": ("core/ux_mode.js", "application/javascript; charset=utf-8"),
         "/assets/features/broker_status.js": ("features/broker_status.js", "application/javascript; charset=utf-8"),
+        "/assets/features/stock_research.js": ("features/stock_research.js", "application/javascript; charset=utf-8"),
     }
     allowed_vpn_cidrs: Sequence[str] = ()
     allowed_peer_ips: Sequence[str] = ()

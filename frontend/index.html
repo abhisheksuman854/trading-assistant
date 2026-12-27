@@ -1853,6 +1853,11 @@
     html.light .text-slate-400 {
       color: var(--text-secondary);
     }
+    body[data-ux-mode="beginner"] .adv-only { display: none !important; }
+    body[data-ux-mode="advanced"] .beg-only { display: none !important; }
+    .ux-mode-toggle { display: inline-flex; align-items: center; padding: 2px; border-radius: 0.5rem; gap: 2px; }
+    .ux-mode-btn { padding: 4px 10px; border-radius: 0.375rem; font-size: 11px; font-weight: 600; transition: background-color .15s, color .15s; color: var(--text-secondary); }
+    .ux-mode-btn.is-active { background: #0284c7; color: #fff; }
   </style>
 </head>
 
@@ -1917,6 +1922,14 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
+        <!-- Presentation Mode Toggle (Beginner Plain-English vs Advanced Technical; zero data change) -->
+        <div id="uxModeToggle" class="ux-mode-toggle sub-card-theme border border-theme" role="group" aria-label="Display Mode">
+          <button type="button" id="uxModeBeginnerBtn" data-ux-mode-btn="beginner" class="ux-mode-btn is-active" aria-pressed="true"
+            title="Plain-English explanations, calmer layout, and guided takeaways">Beginner</button>
+          <button type="button" id="uxModeAdvancedBtn" data-ux-mode-btn="advanced" class="ux-mode-btn" aria-pressed="false"
+            title="Raw technical metrics, internal codes, and expanded diagnostics">Advanced</button>
+        </div>
+
         <!-- Active Local/Remote Access Identity Indicator (Separate from Broker Auth) -->
         <button type="button" id="adminSessionIdentityPill"
           class="sub-card-theme border border-theme hover:border-sky-500 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-2 transition"
@@ -2923,11 +2936,39 @@
           <span id="chartWarmupBadge" class="text-amber-400"></span>
         </div>
 
+        <div id="chartPlainFreshnessNote"
+          class="sub-card-theme border border-theme rounded-xl px-4 py-2.5 text-xs text-theme-secondary flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <strong class="text-theme-primary">Data type:</strong>
+            Historical candles are never presented as live prices. Missing sessions or unsupported timeframes are left blank instead of filled with estimates.
+          </span>
+          <span class="text-[11px] font-mono text-theme-secondary">Engine: Built-in HTML5 Canvas (Offline · ₹0)</span>
+        </div>
+
         <!-- Candlestick + Subplots Canvas -->
         <div class="sub-card-theme border border-theme rounded-xl p-3 relative">
           <canvas id="studyChartCanvas" class="w-full block cursor-crosshair" style="height: 520px;"></canvas>
           <div id="chartEmptyNotice" class="hidden py-14 text-center text-xs text-theme-secondary"></div>
         </div>
+
+        <details id="chartIndicatorGuide" class="sub-card-theme border border-theme rounded-xl px-4 py-3 text-xs space-y-2">
+          <summary class="cursor-pointer font-semibold text-theme-primary">
+            Learn More: How to Read This Chart &amp; Free Charting Engine Note
+          </summary>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2 pt-2 text-theme-secondary">
+            <div><strong class="text-theme-primary">Candlesticks:</strong> Each bar shows open, high, low, and close price for one period (green closed higher, red closed lower).</div>
+            <div><strong class="text-theme-primary">Volume bars:</strong> Number of shares traded in that bar. Spot indices (like Nifty 50) do not have share volume.</div>
+            <div><strong class="text-theme-primary">EMA / SMA:</strong> Trend-smoothing lines based on past closing prices. EMA reacts slightly faster to recent bars.</div>
+            <div><strong class="text-theme-primary">VWAP:</strong> Average session price weighted by traded volume (intraday equity/futures only).</div>
+            <div><strong class="text-theme-primary">RSI (14):</strong> Momentum gauge from 0–100 summarizing recent up-moves versus down-moves.</div>
+            <div><strong class="text-theme-primary">MACD:</strong> Tracks the gap between fast (12) and slow (26) moving averages to describe momentum shifts.</div>
+          </div>
+          <p class="pt-2 border-t border-theme text-[11px] text-theme-secondary">
+            <strong>KLineCharts evaluation (Apache-2.0, v10.1.1):</strong> Verified free &amp; commercial-use friendly with zero runtime dependencies.
+            Because TradeLens enforces a strict offline CSP (<code>script-src 'self'</code>, zero third-party CDNs), KLineCharts must be vendored locally under
+            <code>frontend/assets/vendor/</code> once fetched outside the offline sandbox. Until then, the zero-dependency HTML5 Canvas chart renders all verified backend studies directly.
+          </p>
+        </details>
 
         <!-- Structural Levels & Completeness Summary -->
         <div id="chartStructureGrid" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
@@ -3211,11 +3252,17 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-base font-semibold text-theme-primary">NSE MARKET INTELLIGENCE</h2>
-              <span class="badge bg-sky-500/10 text-sky-500 border border-sky-500/30 font-mono">1D_EOD · HISTORICAL_EOD</span>
+              <h2 class="text-base font-semibold text-theme-primary">
+                <span class="beg-only">Market Summary (Daily Historical Research)</span>
+                <span class="adv-only">NSE MARKET INTELLIGENCE</span>
+              </h2>
+              <span class="badge bg-sky-500/10 text-sky-500 border border-sky-500/30 font-mono">
+                <span class="beg-only">Daily Historical Data</span>
+                <span class="adv-only">1D_EOD · HISTORICAL_EOD</span>
+              </span>
               <span id="miStatusBadge" class="badge bg-slate-500/10 text-slate-400 border border-slate-500/30 font-mono">LOADING...</span>
-              <span id="miDateRangeBadge" class="badge bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-mono">Source: original_10</span>
-              <span id="miSyncStatusBadge" class="badge bg-slate-500/10 text-slate-400 border border-slate-500/30 font-mono">SYNC: --</span>
+              <span id="miDateRangeBadge" class="adv-only badge bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-mono">Source: original_10</span>
+              <span id="miSyncStatusBadge" class="adv-only badge bg-slate-500/10 text-slate-400 border border-slate-500/30 font-mono">SYNC: --</span>
             </div>
             <p id="miFreshnessBanner" class="text-xs text-amber-600 dark:text-amber-400 mt-1">
               Loading verified Public NSE EOD intelligence...
@@ -3250,18 +3297,60 @@
           </div>
         </div>
 
+        <!-- 5 Distinct Data-State Indicators (Prevents UP TO DATE vs UNAVAILABLE confusion) -->
+        <div id="miDataStateGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 text-[11px]">
+          <div class="sub-card-theme border border-theme rounded-lg px-2.5 py-2">
+            <div class="text-theme-secondary text-[10px] uppercase">Archive Sync</div>
+            <div id="miStateSync" class="font-semibold text-theme-primary mt-0.5">Checking...</div>
+            <div class="text-[10px] text-theme-secondary mt-0.5">Download/import status only</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg px-2.5 py-2">
+            <div class="text-theme-secondary text-[10px] uppercase">Data Validation</div>
+            <div id="miStateValidation" class="font-semibold text-theme-primary mt-0.5">Checking...</div>
+            <div class="text-[10px] text-theme-secondary mt-0.5">Did local files pass checks?</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg px-2.5 py-2">
+            <div class="text-theme-secondary text-[10px] uppercase">Analysis Ready</div>
+            <div id="miStateAnalysis" class="font-semibold text-theme-primary mt-0.5">Checking...</div>
+            <div class="text-[10px] text-theme-secondary mt-0.5">Usable for research summaries?</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg px-2.5 py-2">
+            <div class="text-theme-secondary text-[10px] uppercase">Latest Session</div>
+            <div id="miStateSession" class="font-semibold text-theme-primary mt-0.5">--</div>
+            <div class="text-[10px] text-theme-secondary mt-0.5">Newest historical day loaded</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg px-2.5 py-2 col-span-2 sm:col-span-1">
+            <div class="text-theme-secondary text-[10px] uppercase">Live Broker Feed</div>
+            <div id="miStateBroker" class="font-semibold text-theme-primary mt-0.5">Signed out</div>
+            <div id="miStateBrokerDetail" class="text-[10px] text-theme-secondary mt-0.5">Separate from EOD archive</div>
+          </div>
+        </div>
+
         <div id="miWorkflowStrip" class="sub-card-theme border border-theme rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <span class="font-semibold text-theme-secondary uppercase tracking-wider">Decision Workflow:</span>
+          <span class="font-semibold text-theme-secondary uppercase tracking-wider">
+            <span class="beg-only">How to Read This Page:</span>
+            <span class="adv-only">Decision Workflow:</span>
+          </span>
           <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" data-mi-step="conditions" class="px-2 py-1 rounded border border-theme hover:border-sky-500 text-theme-primary font-medium">1. Market Conditions</button>
+            <button type="button" data-mi-step="conditions" class="px-2 py-1 rounded border border-theme hover:border-sky-500 text-theme-primary font-medium">
+              <span class="beg-only">1. Understand the market</span><span class="adv-only">1. Market Conditions</span>
+            </button>
             <span class="text-theme-secondary">→</span>
-            <button type="button" data-mi-step="opportunities" class="px-2 py-1 rounded border border-theme hover:border-sky-500 text-theme-primary font-medium">2. Opportunity Discovery</button>
+            <button type="button" data-mi-step="opportunities" class="px-2 py-1 rounded border border-theme hover:border-sky-500 text-theme-primary font-medium">
+              <span class="beg-only">2. Find stocks worth researching</span><span class="adv-only">2. Opportunity Discovery</span>
+            </button>
             <span class="text-theme-secondary">→</span>
-            <button type="button" data-mi-step="evidence" class="px-2 py-1 rounded border border-theme hover:border-sky-500 text-theme-primary font-medium">3. Evidence Review</button>
+            <button type="button" data-mi-step="evidence" class="px-2 py-1 rounded border border-theme hover:border-sky-500 text-theme-primary font-medium">
+              <span class="beg-only">3. Understand the evidence</span><span class="adv-only">3. Evidence Review</span>
+            </button>
             <span class="text-theme-secondary">→</span>
-            <button type="button" data-mi-step="risk" class="px-2 py-1 rounded border border-theme hover:border-amber-500 text-theme-primary font-medium">4. Risk Assessment</button>
+            <button type="button" data-mi-step="risk" class="px-2 py-1 rounded border border-theme hover:border-amber-500 text-theme-primary font-medium">
+              <span class="beg-only">4. Review possible risks</span><span class="adv-only">4. Risk Assessment</span>
+            </button>
             <span class="text-theme-secondary">→</span>
-            <button type="button" data-mi-step="watchlist" class="px-2 py-1 rounded border border-theme hover:border-emerald-500 text-theme-primary font-medium">5. Watchlist Tracking</button>
+            <button type="button" data-mi-step="watchlist" class="px-2 py-1 rounded border border-theme hover:border-emerald-500 text-theme-primary font-medium">
+              <span class="beg-only">5. Track what happens next</span><span class="adv-only">5. Watchlist Tracking</span>
+            </button>
           </div>
         </div>
 
@@ -3269,35 +3358,82 @@
           <div class="sub-card-theme border border-theme rounded-lg p-3">
             <div class="text-theme-secondary">Nifty 50</div>
             <div id="miKpiNifty50" class="text-sm font-bold font-mono text-theme-primary mt-1">--</div>
-            <div class="text-[10px] text-theme-secondary mt-0.5">EXCHANGE_OBSERVED</div>
+            <div class="text-[10px] text-theme-secondary mt-0.5">
+              <span class="beg-only">Observed in exchange data</span>
+              <span class="adv-only">EXCHANGE_OBSERVED</span>
+            </div>
           </div>
           <div class="sub-card-theme border border-theme rounded-lg p-3">
             <div class="text-theme-secondary">Nifty Bank</div>
             <div id="miKpiBankNifty" class="text-sm font-bold font-mono text-theme-primary mt-1">--</div>
-            <div class="text-[10px] text-theme-secondary mt-0.5">EXCHANGE_OBSERVED</div>
+            <div class="text-[10px] text-theme-secondary mt-0.5">
+              <span class="beg-only">Observed in exchange data</span>
+              <span class="adv-only">EXCHANGE_OBSERVED</span>
+            </div>
           </div>
           <div class="sub-card-theme border border-theme rounded-lg p-3">
-            <div class="text-theme-secondary">Advances</div>
+            <div class="text-theme-secondary">
+              <span class="beg-only">Stocks Rising</span>
+              <span class="adv-only">Advances</span>
+            </div>
             <div id="miKpiAdvances" class="text-sm font-bold font-mono text-emerald-500 mt-1">--</div>
-            <div class="text-[10px] text-theme-secondary mt-0.5">Session breadth</div>
+            <div class="text-[10px] text-theme-secondary mt-0.5">Finished higher than prior day</div>
           </div>
           <div class="sub-card-theme border border-theme rounded-lg p-3">
-            <div class="text-theme-secondary">Declines</div>
+            <div class="text-theme-secondary">
+              <span class="beg-only">Stocks Falling</span>
+              <span class="adv-only">Declines</span>
+            </div>
             <div id="miKpiDeclines" class="text-sm font-bold font-mono text-rose-500 mt-1">--</div>
-            <div class="text-[10px] text-theme-secondary mt-0.5">Session breadth</div>
+            <div class="text-[10px] text-theme-secondary mt-0.5">Finished lower than prior day</div>
           </div>
           <div class="sub-card-theme border border-theme rounded-lg p-3 col-span-2 sm:col-span-1">
-            <div class="text-theme-secondary">Above 20-DMA</div>
+            <div class="text-theme-secondary">
+              <span class="beg-only">Above 20-Day Average</span>
+              <span class="adv-only">Above 20-DMA</span>
+            </div>
             <div id="miKpiSma20" class="text-sm font-bold font-mono text-theme-primary mt-1">--</div>
-            <div class="text-[10px] text-theme-secondary mt-0.5">20-session SMA</div>
+            <div class="text-[10px] text-theme-secondary mt-0.5">
+              <span class="beg-only">Market participation gauge</span>
+              <span class="adv-only">20-session SMA</span>
+            </div>
           </div>
         </div>
 
-        <div id="miConditionsSummary" class="sub-card-theme border border-theme rounded-lg px-3 py-2 text-xs text-theme-secondary">
+        <!-- B. What This Means + D. Risks to Understand (Beginner-first plain-English explanation) -->
+        <div id="miWhatThisMeansCard" class="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+          <div class="sub-card-theme border border-theme rounded-xl p-4 space-y-2">
+            <h3 class="text-sm font-bold text-theme-primary">What This Means</h3>
+            <p id="miPlainInterpretation" class="text-theme-primary leading-relaxed">
+              Loading plain-English summary of available exchange data...
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-theme">
+              <div>
+                <div class="text-[10px] font-bold uppercase text-emerald-400">What We Know (Facts)</div>
+                <ul id="miKnownList" class="mt-1 space-y-1 text-theme-secondary"></ul>
+              </div>
+              <div>
+                <div class="text-[10px] font-bold uppercase text-amber-400">What Is Missing / Unknown</div>
+                <ul id="miUnknownList" class="mt-1 space-y-1 text-theme-secondary"></ul>
+              </div>
+            </div>
+          </div>
+          <div id="miRisksCard" class="sub-card-theme border border-amber-500/30 rounded-xl p-4 space-y-2">
+            <h3 class="text-sm font-bold text-theme-primary">Risks to Understand</h3>
+            <ul id="miRisksList" class="space-y-1.5 text-theme-secondary leading-relaxed">
+              <li>• Loading data quality checks and limitations...</li>
+            </ul>
+            <p class="pt-2 border-t border-theme text-[11px] text-theme-secondary">
+              Ranking scores help prioritize further research — they are <strong>not</strong> probabilities of profit or order instructions.
+            </p>
+          </div>
+        </div>
+
+        <div id="miConditionsSummary" class="adv-only sub-card-theme border border-theme rounded-lg px-3 py-2 text-xs text-theme-secondary">
           Loading market conditions summary...
         </div>
 
-        <div id="miBreadthGrid" class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+        <div id="miBreadthGrid" class="adv-only grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
           <div class="sub-card-theme border border-theme rounded-lg p-3">
             <div class="text-theme-secondary">Advances / Declines</div>
             <div id="miAdvDec" class="text-sm font-bold font-mono text-theme-primary mt-1">--</div>
@@ -3320,7 +3456,7 @@
           </div>
         </div>
 
-        <div id="miIndexContext" class="sub-card-theme border border-theme rounded-lg px-3 py-2 text-xs font-mono text-theme-secondary flex flex-wrap gap-4">
+        <div id="miIndexContext" class="adv-only sub-card-theme border border-theme rounded-lg px-3 py-2 text-xs font-mono text-theme-secondary flex flex-wrap gap-4">
           <span>Index Context: Loading Nifty 50 &amp; Nifty Bank...</span>
         </div>
 
@@ -3408,6 +3544,16 @@
             </div>
           </div>
         </div>
+
+        <!-- E. Learn More: Plain-English Glossary -->
+        <details id="miLearnMorePanel" class="sub-card-theme border border-theme rounded-xl px-4 py-3 text-xs space-y-2">
+          <summary class="cursor-pointer font-semibold text-theme-primary">
+            Learn More — Plain-English Guide to Market Terms
+          </summary>
+          <div id="miLearnMoreBody" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-2 text-theme-secondary">
+            <!-- Populated from ux_mode.js PLAIN_ENGLISH_GLOSSARY -->
+          </div>
+        </details>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-2">
           <div class="sub-card-theme border border-theme rounded-lg p-3 space-y-2">
@@ -4243,6 +4389,19 @@
   <script type="module" nonce="__CSP_NONCE__">
     import { resolveApiCandidates, apiFetch, setRemoteSessionTokenProvider, setOwnerSecretProvider } from '/assets/core/api.js';
     import { createBrokerStatusController } from '/assets/features/broker_status.js';
+    import { buildStockResearchModel, renderBeginnerStockResearchHtml } from '/assets/features/stock_research.js';
+    import {
+      UX_MODE_BEGINNER,
+      UX_MODE_ADVANCED,
+      PLAIN_ENGLISH_GLOSSARY,
+      explainReasonCode,
+      getStoredUxMode,
+      setStoredUxMode,
+      applyUxModeToDocument,
+      buildBeginnerNarrative,
+      formatBrokerFeedSummary,
+      formatIndexProvenanceLabel,
+    } from '/assets/core/ux_mode.js';
 
     // Strict HTML escaping helper for all server/user strings interpolated into DOM templates
     function escapeHtml(val) {
@@ -5146,14 +5305,9 @@
           const hasPts = idx.change_pts !== null && idx.change_pts !== undefined && Number.isFinite(Number(idx.change_pts));
           const chgPct = hasPct ? Number(idx.change_pct) : null;
           const chgPts = hasPts ? Number(idx.change_pts) : null;
-          const isLiveCard = idxStatus === 'LIVE';
-          const statusLabel = idxStatus === 'LAST_RECEIVED'
-            ? (idx.market_session_status && idx.market_session_status !== 'REGULAR_SESSION' ? 'MARKET CLOSED · LAST RECEIVED' : 'LAST RECEIVED')
-            : idxStatus === 'LAST_CLOSE'
-              ? 'LAST CLOSE'
-              : idxStatus === 'HISTORICAL_EOD'
-                ? `HISTORICAL_EOD · NSE EOD${idx.session_date ? ` · ${idx.session_date}` : ''}`
-                : idxStatus;
+          const provInfo = formatIndexProvenanceLabel(idx);
+          const isLiveCard = provInfo.isLive;
+          const statusLabel = provInfo.label;
           const sourceTs = idx.session_date && idxStatus === 'HISTORICAL_EOD'
             ? null
             : (idx.source_timestamp || idx.exchange_timestamp_utc ? formatShortIsoTime(idx.source_timestamp || idx.exchange_timestamp_utc) : null);
@@ -7734,12 +7888,23 @@
         setText('telUniverseDiag', 'Home Mac API unreachable');
         const row = document.getElementById('telLimitationRow');
         if (row) row.classList.add('hidden');
-        setText('compactBrokerPill', 'Live Broker: Offline');
+        setText('compactBrokerPill', 'Broker: Backend offline');
+        setText('miStateBroker', 'Backend offline');
+        setText('miStateBrokerDetail', 'Start TradeLens backend to check broker');
         return;
       }
       setText('telBrokerAuth', sig.broker_auth_status || 'UNKNOWN');
-      const authStatus = sig.broker_auth_status || 'EXPLICIT_AUTH_REQUIRED';
-      setText('compactBrokerPill', authStatus === 'AUTHENTICATED' || authStatus === 'CONNECTED' ? 'Live Broker: Connected' : 'Live Broker: Disconnected');
+      const brokerSummary = formatBrokerFeedSummary(sig);
+      setText('compactBrokerPill', brokerSummary.compactLabel);
+      const stBrk = document.getElementById('miStateBroker');
+      const stBrkDet = document.getElementById('miStateBrokerDetail');
+      if (stBrk) {
+        stBrk.textContent = brokerSummary.tileLabel;
+        stBrk.className = brokerSummary.tone === 'emerald'
+          ? 'font-semibold text-emerald-400 mt-0.5'
+          : (brokerSummary.tone === 'amber' ? 'font-semibold text-amber-400 mt-0.5' : 'font-semibold text-theme-primary mt-0.5');
+      }
+      if (stBrkDet) stBrkDet.textContent = brokerSummary.tileDetail;
       setText('telWsTransport', sig.transport_status || 'SOCKET_DISCONNECTED');
       const subStatus = sig.subscription_status || 'UNSUBSCRIBED';
       const subCount = Number.isFinite(sig.subscribed_instruments_count) ? sig.subscribed_instruments_count : 0;
@@ -9564,8 +9729,10 @@
 
       hdr.textContent = `${row.symbol} (${row.isin || 'NO_ISIN'}) · ${row.session_date} · Score ${Number(row.total_score).toFixed(2)}/100 [${row.caution_status || 'NORMAL'}]`;
       body.className = 'flex-1 overflow-y-auto p-4 grid grid-cols-1 md:grid-cols-2 gap-3 content-start text-xs';
+      const beginnerResearchHtml = renderBeginnerStockResearchHtml(buildStockResearchModel(row, miLatestReport));
       body.innerHTML = `
-        <div class="md:col-span-2 sub-card-theme border border-theme rounded-lg px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-theme-secondary">
+        ${beginnerResearchHtml}
+        <div class="adv-only md:col-span-2 sub-card-theme border border-theme rounded-lg px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-theme-secondary">
           <span class="font-semibold text-theme-primary">Evidence Key:</span>
           <span>${miEvidenceBadge('MEASURED')} Direct market observation</span>
           <span>${miEvidenceBadge('CALC')} Deterministic formula</span>
@@ -9699,6 +9866,71 @@
       ).join('');
     }
 
+    function syncUxModeButtons(mode) {
+      const normalized = applyUxModeToDocument(mode);
+      const begBtn = document.getElementById('uxModeBeginnerBtn');
+      const advBtn = document.getElementById('uxModeAdvancedBtn');
+      if (begBtn) {
+        begBtn.classList.toggle('is-active', normalized === UX_MODE_BEGINNER);
+        begBtn.setAttribute('aria-pressed', normalized === UX_MODE_BEGINNER ? 'true' : 'false');
+      }
+      if (advBtn) {
+        advBtn.classList.toggle('is-active', normalized === UX_MODE_ADVANCED);
+        advBtn.setAttribute('aria-pressed', normalized === UX_MODE_ADVANCED ? 'true' : 'false');
+      }
+    }
+
+    function renderBeginnerGlossary() {
+      const body = document.getElementById('miLearnMoreBody');
+      if (!body) return;
+      body.innerHTML = PLAIN_ENGLISH_GLOSSARY.map((item) => `
+        <div class="card-theme border border-theme rounded-lg p-2.5 space-y-1">
+          <div class="flex flex-wrap items-center justify-between gap-1">
+            <span class="font-bold text-theme-primary">${escapeHtml(item.label)}</span>
+            <span class="text-[10px] font-mono text-theme-secondary">${escapeHtml(item.term)}</span>
+          </div>
+          <p class="text-[11px] leading-snug">${escapeHtml(item.explanation)}</p>
+          <div class="text-[10px] text-sky-400">${escapeHtml(item.whereUsed)}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderBeginnerIntelligencePanels(data) {
+      const narr = buildBeginnerNarrative(data);
+      const interpEl = document.getElementById('miPlainInterpretation');
+      const knownEl = document.getElementById('miKnownList');
+      const unknownEl = document.getElementById('miUnknownList');
+      const risksEl = document.getElementById('miRisksList');
+      if (interpEl) interpEl.textContent = narr.interpretation;
+      if (knownEl) knownEl.innerHTML = narr.known.map((s) => `<li>${escapeHtml(s)}</li>`).join('');
+      if (unknownEl) unknownEl.innerHTML = narr.unknown.map((s) => `<li>${escapeHtml(s)}</li>`).join('');
+      if (risksEl) risksEl.innerHTML = narr.risks.map((s) => `<li>${escapeHtml(s)}</li>`).join('');
+
+      const stVal = document.getElementById('miStateValidation');
+      const stAna = document.getElementById('miStateAnalysis');
+      const stSess = document.getElementById('miStateSession');
+      const stBrk = document.getElementById('miStateBroker');
+      const isAvail = data && data.status === 'AVAILABLE';
+      if (stVal) {
+        stVal.textContent = isAvail ? 'Verified EOD' : 'Unavailable';
+        stVal.className = isAvail ? 'font-semibold text-emerald-400 mt-0.5' : 'font-semibold text-amber-400 mt-0.5';
+      }
+      if (stAna) {
+        stAna.textContent = isAvail ? 'Available (Historical)' : 'Paused (Needs Data)';
+        stAna.className = isAvail ? 'font-semibold text-emerald-400 mt-0.5' : 'font-semibold text-amber-400 mt-0.5';
+      }
+      if (stSess) stSess.textContent = (data && data.session_date) ? data.session_date : '--';
+    }
+
+    syncUxModeButtons(getStoredUxMode());
+    renderBeginnerGlossary();
+    document.getElementById('uxModeBeginnerBtn')?.addEventListener('click', () => {
+      syncUxModeButtons(setStoredUxMode(UX_MODE_BEGINNER));
+    });
+    document.getElementById('uxModeAdvancedBtn')?.addEventListener('click', () => {
+      syncUxModeButtons(setStoredUxMode(UX_MODE_ADVANCED));
+    });
+
     async function loadMarketIntelligence() {
       const reqId = ++miRequestSeq;
       const statusBadge = document.getElementById('miStatusBadge');
@@ -9749,8 +9981,9 @@
         }
         if (data.status !== 'AVAILABLE') {
           if (statusBadge) statusBadge.textContent = 'UNAVAILABLE';
-          if (banner) banner.textContent = `Market Intelligence unavailable for ${src} (${data.reason || 'NO_DATA'}).`;
-          if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="7" class="py-4 px-3 text-center text-theme-secondary">Market Intelligence data is UNAVAILABLE (${escapeHtml(data.reason || 'NO_DATA')}).</td></tr>`;
+          if (banner) banner.textContent = explainReasonCode(data.reason || 'NO_DATA');
+          renderBeginnerIntelligencePanels(data);
+          if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="7" class="py-4 px-3 text-center text-theme-secondary">${escapeHtml(explainReasonCode(data.reason || 'NO_DATA'))}</td></tr>`;
           if (idxEl) idxEl.textContent = 'Index Context: UNAVAILABLE';
           const cPill = document.getElementById('compactEodPill');
           const cDate = document.getElementById('compactEodDate');
@@ -9805,6 +10038,7 @@
           idxEl.innerHTML = `<span><b>Nifty 50 (EXCHANGE_OBSERVED):</b> ${n50 ? `Close ${n50.close} (O:${n50.open} H:${n50.high} L:${n50.low})` : 'UNAVAILABLE'}</span><span><b>Nifty Bank (EXCHANGE_OBSERVED):</b> ${nbn ? `Close ${nbn.close} (O:${nbn.open} H:${nbn.high} L:${nbn.low})` : 'UNAVAILABLE'}</span>`;
         }
 
+        renderBeginnerIntelligencePanels(data);
         renderMarketIntelligenceTable();
         renderMarketMovers();
 
@@ -10078,15 +10312,23 @@
         const st = await res.json();
         const label = st.sync_state || 'STALE';
         badge.textContent = label;
+        const stSync = document.getElementById('miStateSync');
+        if (stSync) {
+          const syncReadable = label === 'UP TO DATE' ? 'Up to date' : (label === 'STALE' ? 'Behind latest session' : label);
+          stSync.textContent = syncReadable;
+          stSync.className = label === 'UP TO DATE'
+            ? 'font-semibold text-emerald-400 mt-0.5'
+            : (label === 'STALE' || label === 'SYNC FAILED' ? 'font-semibold text-rose-400 mt-0.5' : 'font-semibold text-amber-400 mt-0.5');
+        }
         const clsMap = {
-          'UP TO DATE': 'badge bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-mono',
-          'SYNCING': 'badge bg-sky-500/10 text-sky-400 border border-sky-500/30 font-mono',
-          'WAITING FOR NSE PUBLICATION': 'badge bg-amber-500/10 text-amber-400 border border-amber-500/30 font-mono',
-          'MISSING SESSIONS': 'badge bg-amber-500/10 text-amber-400 border border-amber-500/30 font-mono',
-          'SYNC FAILED': 'badge bg-rose-500/10 text-rose-400 border border-rose-500/30 font-mono',
-          'STALE': 'badge bg-rose-500/10 text-rose-400 border border-rose-500/30 font-mono',
+          'UP TO DATE': 'adv-only badge bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-mono',
+          'SYNCING': 'adv-only badge bg-sky-500/10 text-sky-400 border border-sky-500/30 font-mono',
+          'WAITING FOR NSE PUBLICATION': 'adv-only badge bg-amber-500/10 text-amber-400 border border-amber-500/30 font-mono',
+          'MISSING SESSIONS': 'adv-only badge bg-amber-500/10 text-amber-400 border border-amber-500/30 font-mono',
+          'SYNC FAILED': 'adv-only badge bg-rose-500/10 text-rose-400 border border-rose-500/30 font-mono',
+          'STALE': 'adv-only badge bg-rose-500/10 text-rose-400 border border-rose-500/30 font-mono',
         };
-        badge.className = clsMap[label] || 'badge bg-slate-500/10 text-slate-400 border border-slate-500/30 font-mono';
+        badge.className = clsMap[label] || 'adv-only badge bg-slate-500/10 text-slate-400 border border-slate-500/30 font-mono';
         if (detail) {
           const miss = Array.isArray(st.missing_sessions) && st.missing_sessions.length ? ` · Missing: ${st.missing_sessions.join(', ')}` : '';
           const sched = st.scheduler_enabled ? 'Scheduler: Mon-Fri 18:30 IST' : 'Scheduler: Inactive';

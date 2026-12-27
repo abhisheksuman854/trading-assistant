@@ -29,7 +29,9 @@ REQUIRED_RUNTIME_FILES: Tuple[str, ...] = (
     "backend/app/runtime/frontend_server.py",
     "frontend/index.html",
     "frontend/assets/core/api.js",
+    "frontend/assets/core/ux_mode.js",
     "frontend/assets/features/broker_status.js",
+    "frontend/assets/features/stock_research.js",
 )
 
 
@@ -533,7 +535,9 @@ def run_verify(
         ("GET /", f"http://{bind_host}:{frontend_port}/", "text/html", "html"),
         ("GET /frontend-health", f"http://{bind_host}:{frontend_port}/frontend-health", "application/json", "fe_health"),
         ("GET /assets/core/api.js", f"http://{bind_host}:{frontend_port}/assets/core/api.js", "javascript", "js"),
+        ("GET /assets/core/ux_mode.js", f"http://{bind_host}:{frontend_port}/assets/core/ux_mode.js", "javascript", "js"),
         ("GET /assets/features/broker_status.js", f"http://{bind_host}:{frontend_port}/assets/features/broker_status.js", "javascript", "js"),
+        ("GET /assets/features/stock_research.js", f"http://{bind_host}:{frontend_port}/assets/features/stock_research.js", "javascript", "js"),
         ("GET /api/brokers/status", f"http://{bind_host}:{backend_port}/api/brokers/status", "application/json", "brokers"),
     ]
 

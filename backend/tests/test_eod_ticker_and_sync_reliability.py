@@ -203,9 +203,11 @@ class TestEodTickerAndSyncReliability(unittest.TestCase):
             self.assertEqual(body_sync["last_imported_session_date"], "2026-12-21")
             self.assertFalse(body_sync["scheduler_active"])
 
-            # Frontend contains honest HISTORICAL_EOD ticker labeling
+            # Frontend contains honest HISTORICAL_EOD ticker labeling (moved to ux_mode.js in Lesson 11.6.28)
             html = (Path(__file__).resolve().parents[2] / "frontend" / "index.html").read_text(encoding="utf-8")
-            self.assertIn("HISTORICAL_EOD · NSE EOD", html)
+            ux_js = (Path(__file__).resolve().parents[2] / "frontend" / "assets" / "core" / "ux_mode.js").read_text(encoding="utf-8")
+            self.assertIn("HISTORICAL_EOD", html)
+            self.assertIn("HISTORICAL DAILY", ux_js)
             self.assertIn("Live Feed: UNAVAILABLE", html)
 
 
