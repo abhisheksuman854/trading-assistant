@@ -112,6 +112,56 @@ function formatProviderReason(provider, ownerAuthInfo) {
   return raw;
 }
 
+const READINESS_EXPLANATIONS = {
+  AUTH_REQUIRED: 'Connect your broker manually before requesting broker-provided data.',
+  RATE_LIMITED: 'Historical candle requests are temporarily restricted by the provider.',
+  CACHED: 'Previously retrieved candles are available locally; this does not mean they are fresh or live.',
+  INCOMPLETE: 'Required candle data is missing.',
+  UNAVAILABLE: 'No validated candles are currently available.',
+  STALE: 'Data exists but is not recent enough to be considered fresh.',
+};
+
+export function formatCandleReadinessSummary(candleReadiness) {
+  if (!candleReadiness || typeof candleReadiness !== 'object') {
+    return {
+      scannerReadiness: 'UNAVAILABLE',
+      cacheStatus: 'UNAVAILABLE',
+      dataFreshness: 'UNAVAILABLE',
+      availableCandleCount: 0,
+      lastCandleTimestamp: null,
+      symbol: null,
+      timeframe: null,
+      provider: null,
+      exchange: null,
+      dataSource: null,
+      isComplete: false,
+      explanation: READINESS_EXPLANATIONS.UNAVAILABLE,
+    };
+  }
+  const readiness = String(candleReadiness.scanner_readiness || 'UNAVAILABLE').toUpperCase();
+  const freshness = readiness === 'CACHED' ? 'STALE' : String(candleReadiness.data_freshness || 'UNAVAILABLE').toUpperCase();
+  const explanation =
+    candleReadiness.unavailable_reason ||
+    READINESS_EXPLANATIONS[readiness] ||
+    READINESS_EXPLANATIONS.UNAVAILABLE;
+  return {
+    scannerReadiness: readiness,
+    cacheStatus: String(candleReadiness.cache_status || 'UNAVAILABLE').toUpperCase(),
+    dataFreshness: freshness,
+    availableCandleCount: Number.isFinite(Number(candleReadiness.available_candle_count))
+      ? Number(candleReadiness.available_candle_count)
+      : 0,
+    lastCandleTimestamp: candleReadiness.last_candle_timestamp || null,
+    symbol: candleReadiness.symbol || null,
+    timeframe: candleReadiness.timeframe || null,
+    provider: candleReadiness.provider || null,
+    exchange: candleReadiness.exchange || null,
+    dataSource: candleReadiness.data_source || null,
+    isComplete: Boolean(candleReadiness.is_complete),
+    explanation,
+  };
+}
+
 export function deriveProviderActionState(provider) {
   const pid = String(provider?.provider_id || '').toLowerCase();
   const conn = String(provider?.connection_state || 'NOT_CONFIGURED').toUpperCase();
@@ -254,12 +304,21 @@ export function createBrokerStatusController(options = {}) {
       if (st === 'authorized') {
         badge.textContent = 'Owner Auth: Authorized';
         badge.className = 'tl-badge-sm border bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
+      } else if (st === 'invalid') {
+        badge.textContent = 'Owner Auth: Invalid';
+        badge.className = 'tl-badge-sm border bg-rose-500/10 text-rose-400 border-rose-500/30';
       } else if (st === 'expired') {
         badge.textContent = 'Owner Auth: Expired';
         badge.className = 'tl-badge-sm border bg-rose-500/10 text-rose-400 border-rose-500/30';
       } else if (st === 'remote_readonly') {
         badge.textContent = 'Remote Read-Only (No Owner Auth)';
         badge.className = 'tl-badge-sm border bg-slate-500/10 text-slate-400 border-slate-700';
+      } else if (st === 'denied') {
+        badge.textContent = 'Owner Auth: Denied';
+        badge.className = 'tl-badge-sm border bg-rose-500/10 text-rose-400 border-rose-500/30';
+      } else if (st === 'unavailable') {
+        badge.textContent = 'Owner Auth: Unavailable';
+        badge.className = 'tl-badge-sm border bg-amber-500/10 text-amber-400 border-amber-500/30';
       } else if (st === 'checking') {
         badge.textContent = 'Owner Auth: Checking...';
         badge.className = 'tl-badge-sm border bg-sky-500/10 text-sky-400 border-sky-500/30';
@@ -273,10 +332,16 @@ export function createBrokerStatusController(options = {}) {
         detail.textContent = info.message;
       } else if (st === 'authorized') {
         detail.textContent = 'Local TradeLens owner session is unlocked in memory. You may explicitly authenticate or disconnect configured brokers below.';
+      } else if (st === 'invalid') {
+        detail.textContent = 'The entered TradeLens Owner Secret did not match. Re-enter your local Owner Secret.';
       } else if (st === 'expired') {
-        detail.textContent = 'Your in-memory TradeLens owner secret was rejected or expired. Re-unlock Owner Auth before authenticating brokers.';
+        detail.textContent = 'Your authentication session expired. Re-unlock Owner Auth before authenticating brokers.';
       } else if (st === 'remote_readonly') {
         detail.textContent = 'Remote workstation sessions are strictly read-only and cannot authenticate or modify brokers.';
+      } else if (st === 'denied') {
+        detail.textContent = 'Access denied for Owner Auth operation.';
+      } else if (st === 'unavailable') {
+        detail.textContent = 'Backend unavailable while checking Owner Auth.';
       } else {
         detail.textContent = 'Unlock TradeLens Owner Auth before clicking Authenticate, Disconnect, or changing preferred providers.';
       }
@@ -335,6 +400,17 @@ export function createBrokerStatusController(options = {}) {
     if (execEl && payload) {
       const disabled = payload.order_execution_enabled === false;
       execEl.textContent = disabled ? 'Order Execution: DISABLED (Read-Only)' : 'Order Execution: CHECK';
+    }
+    const readinessEl = document.getElementById('brokersCandleReadiness');
+    if (readinessEl) {
+      if (payload?.candle_readiness) {
+        const summary = formatCandleReadinessSummary(payload.candle_readiness);
+        readinessEl.textContent = `${summary.symbol || 'NSE'} ${summary.timeframe || ''}: ${summary.scannerReadiness} (${summary.availableCandleCount} candles, ${summary.dataFreshness}) — ${summary.explanation}`;
+        readinessEl.hidden = false;
+      } else {
+        readinessEl.textContent = '';
+        readinessEl.hidden = true;
+      }
     }
   }
 

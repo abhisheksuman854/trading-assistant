@@ -95,6 +95,7 @@ from app.core.shortlist_engine import (
 )
 from app.core.tip_verifier import verify_tip_setup
 from app.data.angel_one import AngelOneSmartAPIProvider, TOKEN_TO_SYMBOL
+from app.data.base import DataStatus
 from app.data.angel_one_ws import AngelOneSmartWebSocketFeed, MODE_QUOTE
 from app.data.chart_ohlcv_service import ChartOHLCVService, SUPPORTED_CHART_TIMEFRAMES
 from app.data.fno_tokens import FNO_TOKEN_MAP
@@ -285,6 +286,11 @@ class TradeLensAppRuntime:
         }
         from backend.app.core.personal_watchlist import PersonalWatchlistStore
         self.personal_watchlist = PersonalWatchlistStore(state_dir=self.state_dir)
+        if isinstance(self.provider, AngelOneSmartAPIProvider) and getattr(self.provider, "_candle_scheduler", None) is None:
+            from backend.app.data.candle_cache import HistoricalRequestScheduler, LocalCandleCache
+            self.provider._candle_scheduler = HistoricalRequestScheduler(
+                cache=LocalCandleCache(self.state_dir / "candle_cache")
+            )
         self.httpd: Optional[ThreadingTradeLensServer] = None
         self.logger = self._setup_logger()
         self.ws_logger = build_redacted_logger(
@@ -778,8 +784,29 @@ class TradeLensAppRuntime:
             leader_event.set()
         return self._clone_universe_records(stocks)
 
+    def _sync_rest_auth_expiration_locked(self) -> None:
+        """Synchronize health coordinator when provider REST auth is invalidated out-of-band."""
+        if (
+            self.health.broker_auth_status == BrokerAuthState.AUTHENTICATED
+            and not getattr(self.provider, "is_authenticated", False)
+        ):
+            err = getattr(self.provider, "last_auth_error", None)
+            reason = (
+                (err.get("message") or f"Angel One REST session expired ({err.get('error_code')}).")
+                if isinstance(err, dict)
+                else "Angel One REST session expired or invalidated."
+            )
+            self.invalidate_universe_cache()
+            self.health.mark_broker_auth_result(
+                False,
+                expired=True,
+                reason=reason,
+                ws_still_active=self.ws_feed.is_running,
+            )
+
     def _active_stock_universe(self) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
         with self._health_lock:
+            self._sync_rest_auth_expiration_locked()
             power_status = self.check_clock_and_power()
             eligible = bool(
                 getattr(self.provider, "is_authenticated", False)
@@ -819,11 +846,7 @@ class TradeLensAppRuntime:
         stocks = self._fetch_live_universe_cached()
         with self._health_lock:
             if not getattr(self.provider, "is_authenticated", False):
-                self.ws_feed.stop(reason="AUTH_EXPIRED", wait=False)
-                self.invalidate_universe_cache()
-                self.health.mark_broker_auth_result(
-                    False, expired=True, reason="Angel One HTTP 401/403 token expired."
-                )
+                self._sync_rest_auth_expiration_locked()
                 snap = self.health.evaluate(power_status=self.check_clock_and_power())
                 return [], snap
             snap = self.health.evaluate(power_status=self.check_clock_and_power())
@@ -843,10 +866,13 @@ class TradeLensAppRuntime:
 
     def get_health_payload(self) -> Dict[str, Any]:
         with self._health_lock:
+            self._sync_rest_auth_expiration_locked()
             power_status = self.check_clock_and_power()
             eval_snap = self.health.evaluate(power_status=power_status)
             ws_diag = dict(self.ws_feed.get_diagnostics())
             ws_diag["rest_snapshot_timestamp"] = eval_snap["signals"].get("last_rest_snapshot_timestamp")
+            ws_diag["last_auth_error"] = getattr(self.provider, "last_auth_error", None)
+            ws_diag["last_rest_error"] = getattr(self.provider, "last_rest_error", None)
             eval_snap.update(
                 {
                     "status": "ok" if eval_snap["engine_status"] == "LIVE" else eval_snap["engine_status"].lower(),
@@ -864,6 +890,74 @@ class TradeLensAppRuntime:
                 extra_secrets=self._collect_all_secrets(),
                 environ=self.environ,
             )
+
+    def get_candle_coverage_payload(
+        self,
+        *,
+        timeframe: str = "ONE_DAY",
+        strategy: Optional[str] = None,
+        required_candle_count: Optional[int] = None,
+        freshness_max_age_seconds: Optional[float] = None,
+        universe_override: Optional[List[Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        """Read-only LocalCandleCache coverage report for the active equity universe."""
+        from backend.app.data.candle_cache import (
+            HistoricalRequestScheduler,
+            LocalCandleCache,
+            compute_universe_candle_coverage,
+        )
+
+        allowed_tf = {"ONE_DAY", "ONE_HOUR", "THIRTY_MINUTE", "FIFTEEN_MINUTE", "FIVE_MINUTE", "ONE_MINUTE"}
+        tf = str(timeframe or "ONE_DAY").strip().upper()
+        if tf not in allowed_tf:
+            raise ValueError(f"Unsupported timeframe '{timeframe}'.")
+
+        if universe_override is not None:
+            universe = list(universe_override)
+        else:
+            universe = sorted(
+                [
+                    {
+                        "symbol": sym,
+                        "token": str(meta.get("token") or sym),
+                        "exchange": str(meta.get("exchange") or "NSE"),
+                    }
+                    for sym, meta in FNO_TOKEN_MAP.items()
+                    if not meta.get("is_index")
+                ],
+                key=lambda item: item["symbol"],
+            )
+
+        cache = LocalCandleCache(self.state_dir / "candle_cache")
+        scheduler = getattr(self.provider, "_candle_scheduler", None)
+        if scheduler is None:
+            scheduler = HistoricalRequestScheduler(cache=cache)
+
+        last_auth_err = getattr(self.provider, "last_auth_error", None)
+        last_rest_err = getattr(self.provider, "last_rest_error", None)
+        last_err_cat = last_rest_err.get("category") if isinstance(last_rest_err, dict) else None
+        cov = compute_universe_candle_coverage(
+            cache,
+            scheduler,
+            universe,
+            provider="angel_one",
+            timeframe=tf,
+            strategy=strategy,
+            required_candle_count=required_candle_count,
+            user_threshold_mode=(required_candle_count is not None and not (strategy or "").strip()),
+            broker_authenticated=bool(getattr(self.provider, "is_authenticated", False)),
+            last_error_category=last_err_cat,
+            last_auth_error=last_auth_err if isinstance(last_auth_err, dict) else None,
+            last_rest_error=last_rest_err if isinstance(last_rest_err, dict) else None,
+            freshness_max_age_seconds=freshness_max_age_seconds,
+        )
+        cov["cache_only"] = True
+        cov["order_execution_enabled"] = False
+        return redact_payload(
+            cov,
+            extra_secrets=self._collect_all_secrets(),
+            environ=self.environ,
+        )
 
     def get_brokers_status_payload(self) -> Dict[str, Any]:
         from backend.app.brokers.adapters.angel_one_adapter import AngelOneBrokerAdapter
@@ -1126,6 +1220,8 @@ class TradeLensAppRuntime:
         ws_diag = dict(self.ws_feed.get_diagnostics())
         ws_diag["rest_snapshot_timestamp"] = snap["signals"].get("last_rest_snapshot_timestamp")
         ws_diag["instrument_diagnostics"] = inst_diag
+        ws_diag["last_auth_error"] = getattr(self.provider, "last_auth_error", None)
+        ws_diag["last_rest_error"] = getattr(self.provider, "last_rest_error", None)
 
         result["data_source"] = self._describe_data_source(data_status)
         result["data_status"] = data_status
@@ -1135,6 +1231,56 @@ class TradeLensAppRuntime:
         result["signals"] = snap["signals"]
         result["remote_available"] = snap["remote_available"]
         result["empty_universe_reason"] = empty_universe_reason
+        live_idx_avail = any(
+            str((idx or {}).get("presentation_status") or (idx or {}).get("data_status") or "").upper() == "LIVE"
+            for idx in (indices or [])
+            if isinstance(idx, dict)
+        )
+        live_eq_feed_avail = bool(
+            data_status == "LIVE"
+            and any(
+                not meta.get("is_index")
+                and (
+                    (getattr(self.provider, "cached_quotes", None) or {}).get(sym)
+                    or (getattr(self.provider, "cached_quotes", None) or {}).get(f"{sym}-EQ")
+                )
+                for sym, meta in FNO_TOKEN_MAP.items()
+            )
+        )
+        live_eq_candles_avail = bool(
+            data_status == "LIVE"
+            and any(bool(s.get("candles")) for s in (stocks or []))
+        )
+        in_hours_flag = bool((snap.get("signals") or {}).get("in_trading_hours"))
+        live_rec_ok = bool(data_status == "LIVE" and in_hours_flag and live_eq_candles_avail)
+        if live_rec_ok:
+            readiness_label = "LIVE_OPERATIONAL"
+            readiness_reason = "NSE regular session active with live WebSocket ticks and equity candles."
+        elif live_idx_avail and not live_eq_candles_avail:
+            readiness_label = "LIVE INDEX FEED AVAILABLE — EQUITY SCANNER NOT READY"
+            rest_err = getattr(self.provider, "last_rest_error", None)
+            if isinstance(rest_err, dict) and rest_err.get("category") == "REST_FORBIDDEN":
+                readiness_reason = (
+                    f"Angel One historical getCandleData returned HTTP {rest_err.get('http_status')} "
+                    f"(REST_FORBIDDEN): {rest_err.get('message') or 'endpoint access denied'}."
+                )
+            else:
+                readiness_reason = empty_universe_reason or "Live index ticks active, but live equity candles are unavailable."
+        elif data_status == "LIVE" and not in_hours_flag:
+            readiness_label = "HISTORICAL_EOD_ONLY"
+            readiness_reason = "Outside NSE regular trading hours."
+        else:
+            readiness_label = "HISTORICAL_EOD_ONLY"
+            readiness_reason = empty_universe_reason or "Live broker feed unavailable; use verified Historical EOD."
+
+        result["live_readiness"] = {
+            "live_index_feed_available": live_idx_avail,
+            "live_equity_feed_available": live_eq_feed_avail,
+            "live_equity_candles_available": live_eq_candles_avail,
+            "live_recommendations_operational": live_rec_ok,
+            "status_label": readiness_label,
+            "reason": readiness_reason,
+        }
         result["missing_instruments"] = (
             list(inst_diag.get("missing_instruments") or [])
             or (list(inst_diag.get("missing_indices") or []) + list(inst_diag.get("missing_equities") or []))
@@ -1143,6 +1289,91 @@ class TradeLensAppRuntime:
         result["server_time"] = datetime.now(timezone.utc).isoformat()
         return redact_payload(
             result,
+            extra_secrets=self._collect_all_secrets(),
+            environ=self.environ,
+        )
+
+    def get_nifty_recommendations_payload(
+        self,
+        *,
+        horizon: str = "ALL",
+        archive_source: str = "candidate_34",
+    ) -> Dict[str, Any]:
+        """Return deterministic, evidence-backed NIFTY 50 Intraday & Swing recommendations."""
+        from backend.app.core.market_scanner import _find_benchmark_bars, _load_nse_eod_dataset
+        from backend.app.core.trade_recommendations import (
+            evaluate_nifty_intraday_recommendation,
+            evaluate_nifty_swing_recommendation,
+            rank_recommendation_candidates,
+            validate_nifty_swing_walkforward,
+        )
+
+        hz = str(horizon or "ALL").strip().upper()
+        if hz not in ("ALL", "INTRADAY", "SWING"):
+            raise ValueError(f"Unsupported horizon '{horizon}'. Expected ALL, INTRADAY, or SWING.")
+
+        svc = self.get_public_nse_eod_service(archive_source)
+        ds = _load_nse_eod_dataset(svc.data_root)
+        _, b_map = _find_benchmark_bars(ds.get("indices_by_name_date", {}))
+        daily_bars = [b_map[d] for d in sorted(b_map.keys())]
+        swing_rec = evaluate_nifty_swing_recommendation(
+            daily_bars,
+            data_freshness="HISTORICAL_EOD" if daily_bars else "UNAVAILABLE",
+            source_provenance=f"PUBLIC_NSE_EOD_{archive_source.upper()}",
+        )
+        walkforward = validate_nifty_swing_walkforward(daily_bars)
+
+        snap = self.health.evaluate()
+        in_hours = bool((snap.get("signals") or {}).get("in_trading_hours"))
+        data_status = str(snap.get("data_status") or "UNAVAILABLE")
+        intraday_freshness = "LIVE" if (in_hours and data_status == "LIVE") else (
+            "STALE" if data_status == "STALE" else "UNAVAILABLE"
+        )
+        ws_path = self.state_dir / "chart_candles" / "ws_intraday_1m_NIFTY_50.json"
+        bars_1m: List[Dict[str, Any]] = []
+        if ws_path.exists():
+            try:
+                raw_ws = json.loads(ws_path.read_text(encoding="utf-8"))
+                if isinstance(raw_ws, list):
+                    bars_1m = raw_ws
+                elif isinstance(raw_ws, dict):
+                    bars_1m = list(raw_ws.get("candles") or [])
+            except Exception:
+                bars_1m = []
+
+        intraday_rec = evaluate_nifty_intraday_recommendation(
+            bars_1m,
+            higher_tf_regime=swing_rec["market_regime"],
+            data_freshness=intraday_freshness,
+            in_trading_hours=in_hours,
+            source_provenance="WEBSOCKET_V2_LIVE" if intraday_freshness == "LIVE" else "PERSISTED_WS_V2",
+        )
+
+        candidates = []
+        if hz in ("ALL", "SWING"):
+            candidates.append(swing_rec)
+        if hz in ("ALL", "INTRADAY"):
+            candidates.append(intraday_rec)
+
+        ranked = rank_recommendation_candidates(candidates)
+        payload = {
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "instrument": "NIFTY 50",
+            "exchange": "NSE",
+            "horizon_filter": hz,
+            "market_regime": swing_rec["market_regime"],
+            "intraday_suitable": bool(in_hours and data_status == "LIVE"),
+            "swing_suitable": bool(len(daily_bars) >= 21),
+            "actionable_count": ranked["actionable_count"],
+            "watch_count": ranked["watch_count"],
+            "rejected_count": ranked["rejected_count"],
+            "recommendations": ranked["ranked_candidates"],
+            "historical_validation": walkforward,
+            "order_execution_enabled": False,
+            "research_only": True,
+        }
+        return redact_payload(
+            payload,
             extra_secrets=self._collect_all_secrets(),
             environ=self.environ,
         )
@@ -1174,6 +1405,7 @@ class TradeLensAppRuntime:
         self,
         *,
         source: str = "nse_eod",
+        archive_source: Optional[str] = None,
         session_date: Optional[str] = None,
         limit: int = 50,
         offset: int = 0,
@@ -1181,6 +1413,7 @@ class TradeLensAppRuntime:
         include_rejected: bool = False,
         min_turnover_cr: float = 1.0,
     ) -> Dict[str, Any]:
+        from backend.app.core.market_intelligence import ARCHIVE_SOURCES
         from backend.app.core.market_scanner import (
             scan_angel_one_live_opportunities,
             scan_public_nse_eod,
@@ -1188,8 +1421,12 @@ class TradeLensAppRuntime:
 
         src = (source or "nse_eod").strip().lower()
         if src == "nse_eod":
+            resolved_archive = (archive_source or "").strip() or self.default_eod_archive_source()
+            if resolved_archive not in ARCHIVE_SOURCES:
+                raise ValueError(f"Unsupported archive_source '{resolved_archive}'.")
             payload = scan_public_nse_eod(
                 environ=self.environ,
+                archive_subdir=ARCHIVE_SOURCES[resolved_archive],
                 session_date=session_date,
                 limit=limit,
                 offset=offset,
@@ -1197,6 +1434,7 @@ class TradeLensAppRuntime:
                 include_rejected=include_rejected,
                 min_turnover_cr=min_turnover_cr,
             )
+            payload["archive_source"] = resolved_archive
         elif src == "angel_live":
             with self._health_lock:
                 snap = self.health.evaluate(power_status=self.power_monitor.get_status())
@@ -1495,6 +1733,35 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
 
             if path == "/api/brokers/status":
                 self._send_json(200, runtime.get_brokers_status_payload(), allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/candles/coverage":
+                tf = query.get("timeframe", ["ONE_DAY"])[0]
+                strat = query.get("strategy", [None])[0]
+                req_raw = query.get("required_candles", [None])[0]
+                req_cnt: Optional[int] = None
+                if req_raw not in (None, ""):
+                    try:
+                        req_cnt = int(req_raw)
+                        if req_cnt < 1 or req_cnt > 1000:
+                            raise ValueError("required_candles out of range")
+                    except ValueError:
+                        self._send_json(
+                            400,
+                            {"error": "Invalid required_candles parameter (must be integer 1..1000)."},
+                            allowed_origin=dec.allowed_origin,
+                        )
+                        return
+                try:
+                    payload = runtime.get_candle_coverage_payload(
+                        timeframe=tf,
+                        strategy=strat,
+                        required_candle_count=req_cnt,
+                    )
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)}, allowed_origin=dec.allowed_origin)
+                    return
+                self._send_json(200, payload, allowed_origin=dec.allowed_origin)
                 return
 
             if path == "/api/brokers/zerodha/callback":
@@ -1886,6 +2153,7 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
 
             if path == "/api/scanner/opportunities":
                 src = query.get("source", ["nse_eod"])[0]
+                arch_src = query.get("archive_source", [None])[0]
                 s_date = query.get("date", [None])[0]
                 search_q = query.get("search", [None])[0]
                 include_rej = query.get("include_rejected", ["0"])[0] == "1"
@@ -1905,6 +2173,7 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                 try:
                     payload = runtime.get_scanner_opportunities_payload(
                         source=src,
+                        archive_source=arch_src,
                         session_date=s_date,
                         limit=lim,
                         offset=offset_val,
@@ -1939,6 +2208,20 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                     ),
                     allowed_origin=dec.allowed_origin,
                 )
+                return
+
+            if path == "/api/recommendations/nifty":
+                horizon = query.get("horizon", ["ALL"])[0]
+                archive = query.get("archive", ["candidate_34"])[0]
+                try:
+                    payload = runtime.get_nifty_recommendations_payload(
+                        horizon=horizon,
+                        archive_source=archive,
+                    )
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)}, allowed_origin=dec.allowed_origin)
+                    return
+                self._send_json(200, payload, allowed_origin=dec.allowed_origin)
                 return
 
             if path == "/api/charts/instruments":

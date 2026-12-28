@@ -6,6 +6,7 @@ import csv
 import json
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime
 from pathlib import Path
 
@@ -197,7 +198,11 @@ class TestEodTickerAndSyncReliability(unittest.TestCase):
             self.assertEqual(len(body_idx["indices"]), 2)
             self.assertEqual(body_idx["indices"][0]["presentation_status"], "HISTORICAL_EOD")
 
-            st_sync, body_sync = _dispatch_api(h, "GET", "/api/public-eod/sync-status")
+            with mock.patch(
+                "backend.app.runtime.eod_sync.inspect_scheduler_status",
+                return_value={"scheduler_installed": False, "scheduler_enabled": False},
+            ):
+                st_sync, body_sync = _dispatch_api(h, "GET", "/api/public-eod/sync-status")
             self.assertEqual(st_sync, 200)
             self.assertEqual(body_sync["archive_source"], "candidate_32")
             self.assertEqual(body_sync["last_imported_session_date"], "2026-12-21")

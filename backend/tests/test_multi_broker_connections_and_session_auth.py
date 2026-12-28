@@ -646,7 +646,7 @@ secret = '';
 await mod.apiFetch('/api/broker/authenticate', {{ method: 'POST', ownerAuth: true, body: '{{}}' }});
 assert.equal(calls[2].ownerSecret, null);
 
-// 4. Owner auth summary reflects required / authorized / expired states
+// 4. Owner auth summary reflects required / authorized / invalid / expired / remote_readonly / unavailable states
 const ctrl = mod.createBrokerStatusController({{
   getOwnerAuthState: () => ({{ status: 'required' }}),
   onOwnerAuthRequired: () => {{ ownerAuthRequiredCount += 1; }},
@@ -655,8 +655,14 @@ ctrl.renderOwnerAuthSummary({{ status: 'required' }});
 assert.equal(byId['brokersOwnerAuthBadge'].textContent, 'Owner Auth: Required');
 ctrl.renderOwnerAuthSummary({{ status: 'authorized' }});
 assert.equal(byId['brokersOwnerAuthBadge'].textContent, 'Owner Auth: Authorized');
+ctrl.renderOwnerAuthSummary({{ status: 'invalid' }});
+assert.equal(byId['brokersOwnerAuthBadge'].textContent, 'Owner Auth: Invalid');
 ctrl.renderOwnerAuthSummary({{ status: 'expired' }});
 assert.equal(byId['brokersOwnerAuthBadge'].textContent, 'Owner Auth: Expired');
+ctrl.renderOwnerAuthSummary({{ status: 'remote_readonly' }});
+assert.equal(byId['brokersOwnerAuthBadge'].textContent, 'Remote Read-Only (No Owner Auth)');
+ctrl.renderOwnerAuthSummary({{ status: 'unavailable' }});
+assert.equal(byId['brokersOwnerAuthBadge'].textContent, 'Owner Auth: Unavailable');
 console.log('OWNER_AUTH_JS_OK');
 """,
                 encoding="utf-8",
@@ -719,6 +725,38 @@ console.log('OWNER_AUTH_JS_OK');
             self.assertEqual(h_ok.get("access-control-allow-origin"), "http://127.0.0.1:8080")
             self.assertFalse(b_ok["order_execution_enabled"])
             self.assertEqual(rt.provider.connect_calls, 1)
+
+    def test_10_office_owner_isolation_and_invalid_vs_expired_ui_mapping(self):
+        import stat
+        from backend.app.runtime.security import OWNER_SECRET_RECOVERY_PHRASE, RemoteAccessManager
+
+        # 1. Independent Office Owner recovery isolates from Home secret and preserves 0600 mode
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"
+            state_dir.mkdir(parents=True, exist_ok=True)
+            mgr = RemoteAccessManager(state_path=state_dir / "remote_auth.json")
+            mgr.configure_owner_secret("home-mac-secret-do-not-reuse-123")
+            self.assertTrue(mgr.verify_owner_secret("home-mac-secret-do-not-reuse-123"))
+
+            res = mgr.recover_owner_secret(
+                "office-mac-independent-secret-456",
+                confirm_phrase=OWNER_SECRET_RECOVERY_PHRASE,
+            )
+            self.assertTrue(res.get("old_owner_secret_invalidated"))
+            self.assertFalse(res.get("stored_plaintext_in_env"))
+            self.assertFalse(res.get("order_execution_enabled"))
+            self.assertFalse(mgr.verify_owner_secret("home-mac-secret-do-not-reuse-123"))
+            self.assertTrue(mgr.verify_owner_secret("office-mac-independent-secret-456"))
+            mode = stat.S_IMODE((state_dir / "remote_auth.json").stat().st_mode)
+            self.assertEqual(mode, 0o600)
+
+        # 2. Frontend index.html maps 401 with rejected secret to 'invalid', not 'expired'
+        html = (Path(__file__).resolve().parents[2] / "frontend" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("setOwnerAuthState('invalid', 'Invalid Owner Secret.');", html)
+        self.assertNotIn("setOwnerAuthState('expired', 'Invalid or expired Owner Secret.');", html)
+        self.assertIn("setOwnerAuthState('unavailable',", html)
+        self.assertIn("Owner Auth: Invalid", html)
+        self.assertIn("Owner Auth: Unavailable", html)
 
 
 if __name__ == "__main__":

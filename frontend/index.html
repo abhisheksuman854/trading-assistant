@@ -2194,7 +2194,16 @@
             <span class="text-theme-secondary">/</span>
             <span class="font-bold text-theme-primary" id="activeFeatureLabel">Market Intelligence</span>
           </div>
-          <span class="text-[11px] font-mono text-theme-secondary">Order Execution: DISABLED</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <div id="workspaceModeSwitcher" class="inline-flex items-center rounded-lg border border-theme p-0.5 sub-card-theme" role="group" aria-label="Workspace Mode Switcher">
+              <button type="button" id="modeBtnAuto" data-workspace-mode="auto" class="px-2 py-1 rounded text-[11px] font-semibold bg-sky-600 text-white">Auto</button>
+              <button type="button" id="modeBtnLive" data-workspace-mode="live" class="px-2 py-1 rounded text-[11px] font-semibold text-theme-secondary hover:text-theme-primary">Live Market</button>
+              <button type="button" id="modeBtnEod" data-workspace-mode="eod" class="px-2 py-1 rounded text-[11px] font-semibold text-theme-secondary hover:text-theme-primary">Historical EOD</button>
+            </div>
+            <span id="workspaceModeReason" class="tl-badge-sm border border-theme sub-card-theme text-theme-secondary font-mono">Auto: Detecting market mode...</span>
+            <span id="wsPollTelemetryBadge" class="tl-badge-sm border border-theme sub-card-theme text-theme-secondary font-mono" title="Backend streams via WebSocket V2; UI refreshes cached state every 5s">UI Poll: 5s · Tick: --</span>
+            <span class="text-[11px] font-mono text-theme-secondary">Order Execution: DISABLED</span>
+          </div>
         </div>
 
     <!-- TAB 0: NIFTY Historical Research Workbench -->
@@ -3001,6 +3010,31 @@
         </div>
       </div>
 
+      <!-- NIFTY 50 Intraday & Swing Recommendation Engine -->
+      <div id="niftyRecommendationPanel" class="card-theme border rounded-2xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="text-sm font-bold text-theme-primary">NIFTY 50 Intraday &amp; Swing Recommendations</h3>
+              <span id="niftyRecRegimeBadge" class="tl-badge-sm border border-theme sub-card-theme text-theme-secondary font-mono">REGIME: CHECKING...</span>
+              <span id="niftyRecSuitabilityBadge" class="tl-badge-sm border border-theme sub-card-theme text-theme-secondary font-mono">RESEARCH ONLY · NO AUTO ORDERS</span>
+            </div>
+            <p class="text-[11px] text-theme-secondary mt-0.5">
+              Evidence-backed directional research with explicit confirmation, invalidation, missing-evidence gates, and zero fabricated probabilities.
+            </p>
+          </div>
+          <button type="button" id="niftyRecRefreshBtn" class="sub-card-theme border border-theme hover:border-sky-500 rounded px-2.5 py-1 text-xs text-theme-primary font-semibold">
+            Refresh NIFTY Research
+          </button>
+        </div>
+        <div id="niftyRecCards" class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div class="col-span-full text-xs text-theme-secondary py-4 text-center">Loading NIFTY 50 recommendations...</div>
+        </div>
+        <div id="niftyRecValidationBar" class="sub-card-theme border border-theme rounded-lg px-3 py-2 text-[11px] text-theme-secondary">
+          Loading causal walk-forward validation summary...
+        </div>
+      </div>
+
       <div class="flex flex-wrap justify-between items-center gap-3">
         <div>
           <h2 class="text-base font-semibold text-theme-primary">Daily High-Conviction Shortlist & Live Opportunities
@@ -3273,10 +3307,10 @@
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs min-w-0">
             <select id="miArchiveSelect" aria-label="Research Archive Source" class="sub-card-theme border border-theme rounded px-2.5 py-1.5 text-theme-primary font-mono" style="max-width: 100%;">
-              <option value="original_10" selected>Original 10 Sessions</option>
+              <option value="original_10">Original 10 Sessions</option>
               <option value="candidate_30">Expanded 30 Sessions</option>
               <option value="candidate_32">Expanded 32 Sessions (through 21 Dec 2026)</option>
-              <option value="candidate_34">Synced Archive (candidate_34)</option>
+              <option value="candidate_34" selected>Synced Archive (candidate_34)</option>
             </select>
             <select id="miDateSelect" aria-label="Observation Date" class="sub-card-theme border border-theme rounded px-2.5 py-1.5 text-theme-primary font-mono"></select>
             <select id="miLimitSelect" aria-label="Row Limit" class="sub-card-theme border border-theme rounded px-2.5 py-1.5 text-theme-primary font-mono">
@@ -4005,6 +4039,95 @@
         <div id="scannerRejectedList" class="space-y-2 text-xs text-theme-secondary"></div>
       </div>
 
+      <!-- Local Candle Cache Coverage (Offline-First Read-Only Readiness) -->
+      <div id="candleCoveragePanel" class="card-theme rounded-2xl p-5 border space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="text-sm font-bold text-theme-primary">Local Candle Cache Coverage</h3>
+              <span id="coverageReqStatusBadge" class="tl-badge-sm border border-theme sub-card-theme text-theme-secondary font-mono">CHECKING...</span>
+              <span id="coverageFreshnessPolicyBadge" class="tl-badge-sm border border-theme sub-card-theme text-theme-secondary font-mono">FRESHNESS: UNKNOWN</span>
+            </div>
+            <p class="text-[11px] text-theme-secondary mt-0.5">
+              Read-only local cache availability across the equity universe. Never triggers broker requests or generates buy/sell signals.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <select id="coverageStrategySelect" aria-label="Coverage Strategy" class="sub-card-theme border border-theme rounded px-2 py-1 text-theme-primary font-mono">
+              <option value="" selected>No Strategy (Unverified)</option>
+              <option value="market_scanner_20d">20D Breakout (21)</option>
+              <option value="technicals_ema50">EMA 50 (50)</option>
+              <option value="market_scanner_50d">50D Breakout (51)</option>
+              <option value="technicals_ema200">EMA 200 (200)</option>
+            </select>
+            <select id="coverageTimeframeSelect" aria-label="Coverage Timeframe" class="sub-card-theme border border-theme rounded px-2 py-1 text-theme-primary font-mono">
+              <option value="ONE_DAY" selected>ONE_DAY</option>
+              <option value="FIFTEEN_MINUTE">FIFTEEN_MINUTE</option>
+              <option value="FIVE_MINUTE">FIVE_MINUTE</option>
+            </select>
+            <button type="button" id="coverageRefreshBtn" class="sub-card-theme border border-theme hover:border-sky-500 rounded px-2.5 py-1 text-theme-primary font-semibold">
+              Refresh Coverage
+            </button>
+          </div>
+        </div>
+        <div id="coverageSummaryGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
+          <div class="sub-card-theme border border-theme rounded-lg p-2.5">
+            <div class="text-[10px] uppercase text-theme-secondary">Universe</div>
+            <div id="covSumUniverse" class="font-mono font-bold text-theme-primary mt-0.5">--</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-2.5">
+            <div class="text-[10px] uppercase text-theme-secondary">Scanner Ready</div>
+            <div id="covSumReady" class="font-mono font-bold text-theme-primary mt-0.5">--</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-2.5">
+            <div class="text-[10px] uppercase text-theme-secondary">Incomplete / Unverified</div>
+            <div id="covSumIncomplete" class="font-mono font-bold text-theme-primary mt-0.5">--</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-2.5">
+            <div class="text-[10px] uppercase text-theme-secondary">No Cache</div>
+            <div id="covSumUnavailable" class="font-mono font-bold text-theme-primary mt-0.5">--</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-2.5">
+            <div class="text-[10px] uppercase text-theme-secondary">Stale</div>
+            <div id="covSumStale" class="font-mono font-bold text-theme-primary mt-0.5">--</div>
+          </div>
+          <div class="sub-card-theme border border-theme rounded-lg p-2.5">
+            <div class="text-[10px] uppercase text-theme-secondary">Acq. Blocked</div>
+            <div id="covSumBlocked" class="font-mono font-bold text-theme-primary mt-0.5">--</div>
+          </div>
+        </div>
+        <div id="coverageRecoveryBar" class="sub-card-theme border border-theme rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-theme-secondary">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="font-semibold text-theme-primary">Recovery Intelligence:</span>
+            <span>Retry Eligible: <b id="covRecRetryEligible" class="font-mono text-theme-primary">--</b></span>
+            <span>Cooldown: <b id="covRecCooldown" class="font-mono text-theme-primary">--</b></span>
+            <span>Auth Req: <b id="covRecAuthReq" class="font-mono text-theme-primary">--</b></span>
+            <span>Rate Limited: <b id="covRecRateLimited" class="font-mono text-theme-primary">--</b></span>
+            <span>Validation Blocked: <b id="covRecValBlocked" class="font-mono text-theme-primary">--</b></span>
+          </div>
+          <span id="covRecPolicyNote" class="font-mono text-[10px] text-theme-secondary">Cache-only · No auto-fetch</span>
+        </div>
+        <div class="overflow-x-auto border border-theme rounded-lg">
+          <table class="w-full min-w-[980px] text-left text-xs">
+            <thead class="sub-card-theme border-b border-theme text-theme-secondary uppercase text-[10px] tracking-wider font-semibold">
+              <tr>
+                <th class="py-2 px-3 whitespace-nowrap">Symbol</th>
+                <th class="py-2 px-3 whitespace-nowrap">Candles (Avail / Req)</th>
+                <th class="py-2 px-3 min-w-[160px] whitespace-nowrap">Latest / Synced</th>
+                <th class="py-2 px-3 whitespace-nowrap">Cache</th>
+                <th class="py-2 px-3 whitespace-nowrap">Freshness</th>
+                <th class="py-2 px-3 whitespace-nowrap">Scanner Eligibility</th>
+                <th class="py-2 px-3 min-w-[155px] whitespace-nowrap">Recovery / Retry</th>
+                <th class="py-2 px-3 min-w-[260px]">Explanation</th>
+              </tr>
+            </thead>
+            <tbody id="candleCoverageTableBody" class="divide-y divide-theme">
+              <tr><td colspan="8" class="py-4 px-3 text-center text-theme-secondary">Loading local candle coverage...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <!-- Methodological Disclosures -->
       <div id="scannerDisclosuresBox" class="sub-card-theme border border-theme rounded-xl p-4 text-[11px] text-theme-secondary space-y-1"></div>
     </section>
@@ -4168,6 +4291,7 @@
             <div class="flex flex-wrap items-center gap-2">
               <h2 class="text-base font-bold text-theme-primary">Broker Connections</h2>
               <span id="brokersOrderExecBadge" class="tl-badge-sm border border-theme sub-card-theme text-theme-secondary">Order Execution: DISABLED (Read-Only)</span>
+              <div id="brokersCandleReadiness" class="text-xs text-theme-secondary mt-2" role="status" aria-live="polite" hidden></div>
             </div>
             <p class="text-xs text-theme-secondary">
               Explicit personal broker connection management across Angel One, Groww, and Zerodha. Page load and status refreshes never trigger broker authentication, external quote fetches, or order placement.
@@ -6525,7 +6649,7 @@
       onOwnerAuthRequired: () => {
         if (adminOwnerSecretMem) {
           adminOwnerSecretMem = '';
-          setOwnerAuthState('expired', 'Owner secret rejected or expired. Re-unlock TradeLens Owner Auth.');
+          setOwnerAuthState('invalid', 'Invalid Owner Secret. Re-enter your local TradeLens Owner Secret.');
         } else {
           setOwnerAuthState('required', 'TradeLens Owner Authentication required for this action.');
         }
@@ -6737,11 +6861,20 @@
       if (shortlistCountEl) shortlistCountEl.textContent = `${setups.length} Setups`;
 
       if (setups.length === 0) {
+        const lr = (data && data.live_readiness) ? data.live_readiness : {};
+        const emptyTitle = lr.status_label === 'LIVE INDEX FEED AVAILABLE — EQUITY SCANNER NOT READY'
+          ? 'LIVE INDEX FEED AVAILABLE — EQUITY SCANNER NOT READY'
+          : (data?.empty_universe_reason || 'No live intraday setups available.');
+        const emptyDetail = lr.reason || 'Switch to Historical EOD (Market Intelligence) for verified daily NSE research.';
         container.innerHTML = `
           <div class="col-span-full card-theme border rounded-xl p-8 text-center text-theme-secondary">
             <i class="fa-solid fa-filter text-2xl mb-2 text-amber-500"></i>
-            <p class="font-bold">No setups match the selected filter.</p>
-            <button type="button" data-action="set-filter" data-filter="ALL" class="mt-3 text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-semibold">Reset Filter</button>
+            <p class="font-bold text-theme-primary">${escapeHtml(emptyTitle)}</p>
+            <p class="text-xs text-theme-secondary mt-1">${escapeHtml(emptyDetail)}</p>
+            <div class="mt-3 flex flex-wrap justify-center gap-2">
+              <button type="button" data-action="set-filter" data-filter="ALL" class="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-semibold">Reset Filter</button>
+              <button type="button" data-action="switch-tab" data-tab="intelligence" class="text-xs sub-card-theme border border-theme text-theme-primary px-3 py-1.5 rounded-lg font-semibold">Open Historical EOD</button>
+            </div>
           </div>
         `;
         return;
@@ -8065,6 +8198,9 @@
         renderFundamentals();
         renderPositions();
         renderVetoed(scanData);
+        if (typeof updateWorkspaceAutoRouting === 'function') {
+          updateWorkspaceAutoRouting(scanData);
+        }
       } catch (renderErr) {
         console.error("Error rendering dashboard:", renderErr);
       } finally {
@@ -8799,12 +8935,21 @@
         if (nextState === 'authorized') {
           badge.textContent = 'Owner Auth: Authorized';
           badge.className = 'tl-badge-sm border bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
+        } else if (nextState === 'invalid') {
+          badge.textContent = 'Owner Auth: Invalid';
+          badge.className = 'tl-badge-sm border bg-rose-500/10 text-rose-400 border-rose-500/30';
         } else if (nextState === 'expired') {
           badge.textContent = 'Owner Auth: Expired';
           badge.className = 'tl-badge-sm border bg-rose-500/10 text-rose-400 border-rose-500/30';
         } else if (nextState === 'remote_readonly') {
           badge.textContent = 'Remote Read-Only (No Owner Auth)';
           badge.className = 'tl-badge-sm border bg-slate-500/10 text-slate-400 border-slate-700';
+        } else if (nextState === 'denied') {
+          badge.textContent = 'Owner Auth: Denied';
+          badge.className = 'tl-badge-sm border bg-rose-500/10 text-rose-400 border-rose-500/30';
+        } else if (nextState === 'unavailable') {
+          badge.textContent = 'Owner Auth: Unavailable';
+          badge.className = 'tl-badge-sm border bg-amber-500/10 text-amber-400 border-amber-500/30';
         } else {
           badge.textContent = 'Owner Auth: Required';
           badge.className = 'tl-badge-sm border bg-amber-500/10 text-amber-400 border-amber-500/30';
@@ -8814,7 +8959,7 @@
         lockBtn.classList.toggle('hidden', nextState !== 'authorized');
       }
       if (errEl) {
-        errEl.textContent = (nextState === 'expired' || nextState === 'required') ? message : '';
+        errEl.textContent = ['invalid', 'expired', 'required', 'denied', 'unavailable'].includes(nextState) ? message : '';
       }
       brokerStatusController.renderOwnerAuthSummary({ status: nextState, message });
     }
@@ -8913,7 +9058,7 @@
               const body = await r.json().catch(() => ({}));
               if (r.status === 401 || body.reason_code === 'OWNER_AUTH_REQUIRED') {
                 adminOwnerSecretMem = '';
-                setOwnerAuthState('expired', 'Owner secret rejected or expired. Please unlock again.');
+                setOwnerAuthState('invalid', 'Invalid Owner Secret. Please unlock again.');
                 setAuthGateStep(1);
                 return;
               }
@@ -9125,7 +9270,7 @@
           if (rejected) {
             adminOwnerSecretMem = '';
             if (unlockErr) unlockErr.textContent = 'Invalid Owner Secret';
-            setOwnerAuthState('expired', 'Invalid or expired Owner Secret.');
+            setOwnerAuthState('invalid', 'Invalid Owner Secret.');
           } else {
             if (unlockErr) unlockErr.textContent = '';
             setOwnerAuthState('required', '');
@@ -9133,11 +9278,18 @@
           updateSessionIdentityUI('locked', 'Guest Mode · Unlock');
           return;
         }
-        if (res.status === 403 || !res.ok) {
+        if (res.status === 403) {
           panel.classList.add('hidden');
           if (unlockBar) unlockBar.classList.add('hidden');
-          setOwnerAuthState(res.status === 403 ? 'remote_readonly' : 'required', res.status === 403 ? 'Remote session is read-only (no Home Mac owner actions).' : '');
-          updateSessionIdentityUI('remote', res.status === 403 ? 'Remote / Read-Only (No Admin)' : 'Session Restricted');
+          setOwnerAuthState('remote_readonly', 'Access denied: remote session is read-only (no Home Mac owner actions).');
+          updateSessionIdentityUI('remote', 'Remote / Read-Only (No Admin)');
+          return;
+        }
+        if (!res.ok) {
+          panel.classList.add('hidden');
+          if (unlockBar) unlockBar.classList.add('hidden');
+          setOwnerAuthState('unavailable', `Backend unavailable (HTTP ${res.status}).`);
+          updateSessionIdentityUI('locked', 'Backend Unavailable');
           return;
         }
         setOwnerAuthState('authorized', '');
@@ -9186,6 +9338,7 @@
         }
       } catch (_err) {
         panel.classList.add('hidden');
+        setOwnerAuthState('unavailable', 'Backend unavailable while checking Owner Auth.');
       }
     }
 
@@ -11194,7 +11347,124 @@
       }
     }
 
+    let coverageRequestSeq = 0;
+
+    function renderCandleCoverage(cov) {
+      const reqBadge = document.getElementById('coverageReqStatusBadge');
+      const freshBadge = document.getElementById('coverageFreshnessPolicyBadge');
+      const tbody = document.getElementById('candleCoverageTableBody');
+      const reqStatus = String(cov?.requirements_status || 'REQUIREMENTS_UNVERIFIED');
+      const freshStatus = String(cov?.freshness_policy_status || 'NO_FRESHNESS_POLICY');
+
+      if (reqBadge) {
+        if (reqStatus === 'VERIFIED') {
+          reqBadge.textContent = `STRATEGY VERIFIED (${cov?.strategy || 'SELECTED'})`;
+          reqBadge.className = 'tl-badge-sm border bg-emerald-500/10 text-emerald-400 border-emerald-500/30 font-mono';
+        } else if (reqStatus === 'USER_THRESHOLD_ONLY') {
+          reqBadge.textContent = 'USER_THRESHOLD_ONLY (NOT UNIVERSAL)';
+          reqBadge.className = 'tl-badge-sm border bg-sky-500/10 text-sky-400 border-sky-500/30 font-mono';
+        } else {
+          reqBadge.textContent = 'REQUIREMENTS_UNVERIFIED';
+          reqBadge.className = 'tl-badge-sm border bg-amber-500/10 text-amber-400 border-amber-500/30 font-mono';
+        }
+      }
+      if (freshBadge) {
+        freshBadge.textContent = freshStatus === 'POLICY_ACTIVE' ? 'FRESHNESS POLICY ACTIVE' : 'FRESHNESS: UNKNOWN (NO POLICY)';
+      }
+
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+      setTxt('covSumUniverse', cov?.universe_count ?? 0);
+      setTxt('covSumReady', reqStatus === 'VERIFIED' ? (cov?.ready_count ?? 0) : 'Unverified');
+      setTxt('covSumIncomplete', cov?.incomplete_count ?? 0);
+      setTxt('covSumUnavailable', cov?.unavailable_count ?? 0);
+      setTxt('covSumStale', freshStatus === 'POLICY_ACTIVE' ? (cov?.stale_count ?? 0) : 'Unknown');
+      setTxt('covSumBlocked', cov?.acquisition_blocked_count ?? 0);
+
+      const recSum = cov?.recovery_summary || {};
+      const byRec = recSum?.by_recovery_classification || {};
+      const schedPol = cov?.scheduler_policy || recSum?.scheduler_safety || {};
+      setTxt('covRecRetryEligible', recSum?.retry_eligible_count ?? 0);
+      setTxt('covRecCooldown', schedPol?.cooldown_active ? 'ACTIVE' : (byRec?.COOLDOWN_ACTIVE ?? 0));
+      setTxt('covRecAuthReq', byRec?.AUTH_REQUIRED ?? 0);
+      setTxt('covRecRateLimited', byRec?.PROVIDER_RATE_LIMITED ?? 0);
+      setTxt('covRecValBlocked', byRec?.DATA_VALIDATION_BLOCKED ?? 0);
+      setTxt(
+        'covRecPolicyNote',
+        `Cache-only · Max concurrency: ${schedPol?.max_concurrency ?? 1} · Min interval: ${schedPol?.min_interval_sec ?? 1.5}s · No auto-fetch`
+      );
+
+      if (!tbody) return;
+      const rows = Array.isArray(cov?.stocks) ? cov.stocks : [];
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="py-4 px-3 text-center text-theme-secondary">${escapeHtml(cov?.unavailable_reason || 'No universe instruments available.')}</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.slice(0, 60).map((s) => {
+        const avail = s.available_candle_count ?? 0;
+        const req = s.required_candle_count !== null && s.required_candle_count !== undefined ? s.required_candle_count : 'Unverified';
+        const ts = s.last_candle_timestamp || 'UNAVAILABLE';
+        const synced = s.last_successful_retrieval_utc ? `Synced: ${s.last_successful_retrieval_utc}` : 'Synced: UNAVAILABLE';
+        const readiness = String(s.scanner_readiness || 'UNAVAILABLE');
+        const badgeCls = readiness === 'READY'
+          ? 'text-emerald-400'
+          : (readiness === 'CACHED_UNVERIFIED' || readiness === 'INCOMPLETE' ? 'text-amber-400' : 'text-rose-400');
+        const recCls = String(s.recovery_classification || 'UNKNOWN');
+        const recColor = recCls === 'COVERAGE_READY'
+          ? 'text-emerald-400'
+          : (recCls === 'RETRY_ELIGIBLE' || recCls === 'NETWORK_RECOVERY_PENDING'
+            ? 'text-sky-400'
+            : (recCls === 'INSUFFICIENT_HISTORY' || recCls === 'UNKNOWN' ? 'text-amber-400' : 'text-rose-400'));
+        let retryText = 'Retry: Blocked';
+        if (recCls === 'COVERAGE_READY') retryText = 'Ready (Cached)';
+        else if (recCls === 'UNKNOWN') retryText = 'Retry: Unverified';
+        else if (s.retry_eligible) retryText = 'Policy Permits (Not Scheduled)';
+        else if (recCls === 'COOLDOWN_ACTIVE') retryText = 'Retry: Blocked (Cooldown)';
+        else if (recCls === 'AUTH_REQUIRED') retryText = 'Retry: Blocked (Auth Req)';
+        const explanation = s.recovery_reason || s.unavailable_reason || '--';
+        return `
+          <tr class="hover:bg-slate-100/50 dark:hover:bg-slate-800/40">
+            <td class="py-2 px-3 font-mono font-semibold text-theme-primary">${escapeHtml(s.symbol || '--')}</td>
+            <td class="py-2 px-3 font-mono text-theme-primary">${escapeHtml(String(avail))} / ${escapeHtml(String(req))}</td>
+            <td class="py-2 px-3 font-mono text-theme-secondary"><div>${escapeHtml(ts)}</div><div class="text-[10px] opacity-75">${escapeHtml(synced)}</div></td>
+            <td class="py-2 px-3 font-mono text-theme-secondary">${escapeHtml(s.cache_status || 'UNAVAILABLE')}</td>
+            <td class="py-2 px-3 font-mono text-theme-secondary">${escapeHtml(s.freshness || 'UNKNOWN')}</td>
+            <td class="py-2 px-3 font-mono font-semibold ${badgeCls}">${escapeHtml(readiness)}</td>
+            <td class="py-2 px-3 font-mono"><div class="font-semibold ${recColor}">${escapeHtml(recCls)}</div><div class="text-[10px] text-theme-secondary">${escapeHtml(retryText)}</div></td>
+            <td class="py-2 px-3 text-theme-secondary min-w-[260px]">${escapeHtml(explanation)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function loadCandleCoverage() {
+      const reqId = ++coverageRequestSeq;
+      const tf = document.getElementById('coverageTimeframeSelect')?.value || 'ONE_DAY';
+      const strat = document.getElementById('coverageStrategySelect')?.value || '';
+      const params = new URLSearchParams({ timeframe: tf });
+      if (strat) params.set('strategy', strat);
+      try {
+        const res = await apiFetch(`/api/candles/coverage?${params.toString()}`);
+        if (reqId !== coverageRequestSeq) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        renderCandleCoverage(data);
+      } catch (_err) {
+        if (reqId !== coverageRequestSeq) return;
+        renderCandleCoverage({
+          requirements_status: 'REQUIREMENTS_UNVERIFIED',
+          freshness_policy_status: 'NO_FRESHNESS_POLICY',
+          unavailable_reason: 'Unable to load /api/candles/coverage from local backend.',
+          stocks: [],
+        });
+      }
+    }
+
+    document.getElementById('coverageStrategySelect')?.addEventListener('change', loadCandleCoverage);
+    document.getElementById('coverageTimeframeSelect')?.addEventListener('change', loadCandleCoverage);
+    document.getElementById('coverageRefreshBtn')?.addEventListener('click', loadCandleCoverage);
+
     async function loadMarketScanner() {
+      loadCandleCoverage();
       const reqId = ++scannerRequestSeq;
       const src = document.getElementById('scannerSourceSelect')?.value || 'nse_eod';
       const sdt = document.getElementById('scannerDateSelect')?.value || '';
@@ -11660,11 +11930,166 @@
     });
     document.getElementById('studyChartCanvas')?.addEventListener('click', renderCandlestickChart);
 
+    let workspaceMode = 'AUTO';
+    let miArchiveManualSelected = false;
+
+    function computeWorkspaceRoutingDecision(scanData) {
+      const lr = scanData?.live_readiness || {};
+      if (workspaceMode === 'LIVE') {
+        return { mode: 'LIVE', reason: 'Manual: Live Market' };
+      }
+      if (workspaceMode === 'HISTORICAL') {
+        return { mode: 'HISTORICAL', reason: 'Manual: Historical EOD' };
+      }
+      if (lr.live_recommendations_operational) {
+        return { mode: 'LIVE', reason: 'Auto: Live NSE session & equity candles active' };
+      }
+      return { mode: 'HISTORICAL', reason: lr.reason || 'Auto: Historical EOD (Outside NSE regular hours)' };
+    }
+
+    function renderWorkspaceModeButtons() {
+      const wrap = document.getElementById('workspaceModeSwitcher');
+      if (!wrap) return;
+      wrap.querySelectorAll('[data-workspace-mode]').forEach((btn) => {
+        const m = btn.getAttribute('data-workspace-mode');
+        const active = m === workspaceMode;
+        btn.className = active
+          ? 'px-2.5 py-1 rounded text-[11px] font-semibold bg-emerald-600 text-white'
+          : 'px-2.5 py-1 rounded text-[11px] font-semibold text-theme-secondary hover:text-theme-primary';
+      });
+    }
+
+    function setWorkspaceMode(mode) {
+      workspaceMode = mode || 'AUTO';
+      renderWorkspaceModeButtons();
+      const hint = document.getElementById('workspaceModeHint');
+      const dec = computeWorkspaceRoutingDecision(null);
+      if (hint) hint.textContent = dec.reason;
+      if (workspaceMode === 'LIVE') switchTab('shortlist');
+      else switchTab('intelligence');
+    }
+
+    document.getElementById('workspaceModeSwitcher')?.addEventListener('click', (evt) => {
+      const btn = evt.target && evt.target.closest ? evt.target.closest('[data-workspace-mode]') : null;
+      if (!btn) return;
+      setWorkspaceMode(btn.getAttribute('data-workspace-mode'));
+    });
+
+    document.getElementById('miArchiveSelect')?.addEventListener('change', () => {
+      miArchiveManualSelected = true;
+    });
+
+    async function syncDefaultArchiveOnLaunch() {
+      try {
+        const res = await apiFetch('/api/public-eod/sync-status');
+        if (!res.ok) return;
+        const st = await res.json();
+        const bestSrc = st && st.archive_source;
+        const sel = document.getElementById('miArchiveSelect');
+        if (sel && bestSrc && !miArchiveManualSelected && Array.from(sel.options).some(o => o.value === bestSrc)) {
+          sel.value = bestSrc;
+        }
+      } catch (_e) {
+        // Keep selected fallback option on transient error
+      }
+    }
+
+    let niftyRecSeq = 0;
+
+    function renderNiftyRecommendations(data) {
+      const regBadge = document.getElementById('niftyRecRegimeBadge');
+      const suitBadge = document.getElementById('niftyRecSuitabilityBadge');
+      const cardsEl = document.getElementById('niftyRecCards');
+      const valEl = document.getElementById('niftyRecValidationBar');
+
+      if (regBadge) regBadge.textContent = `REGIME: ${data?.market_regime || 'UNAVAILABLE'}`;
+      if (suitBadge) {
+        const intraOk = data?.intraday_suitable ? 'INTRADAY LIVE' : 'INTRADAY OFF/STALE';
+        const swingOk = data?.swing_suitable ? 'SWING EOD READY' : 'SWING INSUFFICIENT';
+        suitBadge.textContent = `${swingOk} · ${intraOk}`;
+      }
+
+      if (cardsEl) {
+        const recs = Array.isArray(data?.recommendations) ? data.recommendations : [];
+        if (!recs.length) {
+          cardsEl.innerHTML = '<div class="col-span-full text-xs text-theme-secondary py-4 text-center">No NIFTY recommendations available.</div>';
+        } else {
+          cardsEl.innerHTML = recs.map((r) => {
+            const dec = String(r.decision || 'NO_TRADE');
+            const decCls = dec === 'BUY'
+              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+              : (dec === 'SELL'
+                ? 'bg-rose-500/15 text-rose-400 border-rose-500/40'
+                : (dec === 'WATCH' ? 'bg-amber-500/15 text-amber-400 border-amber-500/40' : 'bg-slate-500/15 text-slate-300 border-slate-500/40'));
+            const lv = r.structural_levels || {};
+            const mtf = r.multi_timeframe || {};
+            const reasons = Array.isArray(r.technical_reasons) ? r.technical_reasons : [];
+            const missing = Array.isArray(r.missing_evidence) ? r.missing_evidence : [];
+            const rankScore = r.ranking?.composite_rank_score ?? '--';
+            return `
+              <div class="sub-card-theme border border-theme rounded-xl p-4 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="font-bold text-theme-primary">${escapeHtml(r.instrument || 'NIFTY 50')} · ${escapeHtml(r.horizon || '--')}</span>
+                    <span class="tl-badge-sm border font-mono font-bold ${decCls}">${escapeHtml(dec)}</span>
+                  </div>
+                  <span class="tl-badge-sm border border-theme font-mono text-theme-secondary">${escapeHtml(r.data_freshness || 'UNAVAILABLE')}</span>
+                </div>
+                <div class="text-theme-primary font-medium">${escapeHtml(r.qualification_explanation || '--')}</div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] font-mono">
+                  <div><span class="text-theme-secondary">Support:</span> ${escapeHtml(lv.support !== null && lv.support !== undefined ? String(lv.support) : 'UNAVAILABLE')}</div>
+                  <div><span class="text-theme-secondary">Resistance:</span> ${escapeHtml(lv.resistance !== null && lv.resistance !== undefined ? String(lv.resistance) : 'UNAVAILABLE')}</div>
+                  <div><span class="text-theme-secondary">Multi-TF:</span> ${escapeHtml(mtf.agreement || 'UNAVAILABLE')}</div>
+                  <div><span class="text-theme-secondary">Stop-Loss:</span> ${escapeHtml(r.stop_loss_reference !== null && r.stop_loss_reference !== undefined ? String(r.stop_loss_reference) : 'UNAVAILABLE')}</div>
+                  <div><span class="text-theme-secondary">Target:</span> ${escapeHtml(r.target_reference !== null && r.target_reference !== undefined ? String(r.target_reference) : 'UNAVAILABLE')}</div>
+                  <div><span class="text-theme-secondary">Rank Score:</span> ${escapeHtml(String(rankScore))} (Unvalidated Prob)</div>
+                </div>
+                <div class="text-[11px] text-theme-secondary"><b>Confirmation:</b> ${escapeHtml(r.entry_condition || '--')}</div>
+                <div class="text-[11px] text-theme-secondary"><b>Invalidation:</b> ${escapeHtml(r.invalidation_condition || '--')}</div>
+                ${reasons.length ? `<ul class="list-disc pl-4 text-[11px] text-theme-secondary space-y-0.5">${reasons.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>` : ''}
+                ${missing.length ? `<div class="text-[10px] font-mono text-amber-400">Missing Evidence: ${escapeHtml(missing.join(', '))}</div>` : ''}
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      if (valEl) {
+        const wf = data?.historical_validation || {};
+        const lims = Array.isArray(wf.limitations) ? wf.limitations.join(' | ') : '';
+        valEl.innerHTML = `<b>Causal Walk-Forward (${escapeHtml(wf.evaluated_window || 'N/A')}):</b> Status: <span class="font-mono">${escapeHtml(wf.status || 'UNAVAILABLE')}</span> · Trades: <span class="font-mono">${escapeHtml(String(wf.trade_count ?? 0))}</span> · Expectancy: <span class="font-mono">${escapeHtml(wf.expectancy_pct !== null && wf.expectancy_pct !== undefined ? `${wf.expectancy_pct}%` : 'N/A')}</span> · Max DD: <span class="font-mono">${escapeHtml(wf.max_drawdown_pct !== null && wf.max_drawdown_pct !== undefined ? `${wf.max_drawdown_pct}%` : 'N/A')}</span>${lims ? `<div class="mt-1 opacity-80">${escapeHtml(lims)}</div>` : ''}`;
+      }
+    }
+
+    async function loadNiftyRecommendations() {
+      const seq = ++niftyRecSeq;
+      try {
+        const res = await apiFetch('/api/recommendations/nifty?horizon=ALL');
+        if (seq !== niftyRecSeq) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        renderNiftyRecommendations(data);
+      } catch (_err) {
+        if (seq !== niftyRecSeq) return;
+        renderNiftyRecommendations({
+          market_regime: 'UNAVAILABLE',
+          recommendations: [],
+          historical_validation: { status: 'UNAVAILABLE', limitations: ['Unable to reach /api/recommendations/nifty.'] },
+        });
+      }
+    }
+
+    document.getElementById('niftyRecRefreshBtn')?.addEventListener('click', loadNiftyRecommendations);
+
     // Initialize and auto-refresh every 5 seconds
-    refreshScan();
-    switchTab('intelligence');
+    renderWorkspaceModeButtons();
+    syncDefaultArchiveOnLaunch().finally(() => {
+      switchTab('intelligence');
+      refreshScan();
+    });
     loadPersonalWatchlist();
     loadAdminResearchPanel();
+    loadNiftyRecommendations();
     setInterval(refreshScan, 5000);
   </script>
 </body>

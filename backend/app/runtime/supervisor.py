@@ -346,6 +346,7 @@ class TradeLensSupervisor:
                 spec.command,
                 cwd=spec.cwd,
                 env=merged_env,
+                stdin=subprocess.DEVNULL,
                 stdout=stdout_f,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,

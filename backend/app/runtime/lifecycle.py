@@ -161,6 +161,7 @@ def _default_spawn(cmd: List[str], cwd: Path, env: Dict[str, str]) -> int:
         cmd,
         cwd=str(cwd),
         env=env,
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,

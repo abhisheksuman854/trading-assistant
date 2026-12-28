@@ -86,6 +86,14 @@ class AngelOneBrokerAdapter:
         valid_ticks = int(ws_diag.get("valid_tick_count", 0) or 0)
         stale_ticks = int(signals.get("stale_exchange_tick_count", 0) or 0)
         auth_expired = bool(ws_diag.get("auth_expired", False))
+        rest_auth_error = getattr(self._provider, "last_auth_error", None) if self._provider is not None else None
+        rest_error = getattr(self._provider, "last_rest_error", None) if self._provider is not None else None
+        rest_auth_expired = bool(
+            isinstance(rest_auth_error, Mapping) and rest_auth_error.get("category") == "REST_AUTH_EXPIRED"
+        ) or str(signals.get("broker_auth_status") or "").upper() == "EXPIRED"
+        rest_forbidden = bool(
+            isinstance(rest_error, Mapping) and rest_error.get("category") == "REST_FORBIDDEN"
+        )
         snap_data_status = str(snap.get("data_status") or "").upper()
         snap_freshness = str(signals.get("market_data_freshness") or "").upper()
 
@@ -110,6 +118,15 @@ class AngelOneBrokerAdapter:
             if not has_creds:
                 conn_state = ConnectionState.NOT_CONFIGURED
                 reason = "Angel One credentials missing or not configured."
+            elif rest_auth_expired:
+                conn_state = ConnectionState.AUTH_REQUIRED
+                err_code = rest_auth_error.get("error_code") if isinstance(rest_auth_error, Mapping) else None
+                err_op = rest_auth_error.get("operation") if isinstance(rest_auth_error, Mapping) else None
+                reason = (
+                    f"Angel One REST session expired ({err_code} on {err_op}); explicit re-authentication required."
+                    if err_code
+                    else "Angel One REST session expired; explicit re-authentication required."
+                )
             else:
                 conn_state = ConnectionState.AUTH_REQUIRED
                 reason = "Explicit Angel One login required to start a broker session (no auto-login on startup)."
@@ -139,7 +156,11 @@ class AngelOneBrokerAdapter:
             "auth_expired": auth_expired,
             "last_disconnect_reason": ws_diag.get("last_disconnect_reason"),
             "freshness_status": freshness_status,
+            "last_rest_error": dict(rest_error) if isinstance(rest_error, Mapping) else None,
         }
+        caps = {cap.value: state.value for cap, state in ANGEL_ONE_DESCRIPTOR.capabilities.items()}
+        if rest_forbidden and isinstance(rest_error, Mapping) and rest_error.get("operation") == "fetch_historical_candles":
+            caps["historical_candles"] = "UNAVAILABLE"
 
         return {
             "provider_id": self.provider_id.value,
@@ -148,7 +169,7 @@ class AngelOneBrokerAdapter:
             "authenticated": authenticated,
             "data_connected": conn_state.is_data_connected,
             "read_only": True,
-            "capabilities": {cap.value: state.value for cap, state in ANGEL_ONE_DESCRIPTOR.capabilities.items()},
+            "capabilities": caps,
             "last_authenticated_at": signals.get("last_broker_auth_timestamp"),
             "last_known_data_timestamp": last_ts,
             "diagnostics": sanitized_diag,

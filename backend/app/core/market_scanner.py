@@ -1224,8 +1224,35 @@ def evaluate_market_scan(
     }
 
 
-def _discover_nse_eod_files(data_root: Path) -> Dict[str, List[Path]]:
+def _discover_nse_eod_files(
+    data_root: Path,
+    archive_subdir: Optional[str] = None,
+) -> Dict[str, List[Path]]:
     """Locate verified normalized NSE EOD CSV files in TRADELENS_RESEARCH_DATA_ROOT without silent /tmp fallback."""
+    if archive_subdir:
+        sub_dir = data_root / "prospective" / "archive" / archive_subdir
+        idx = sub_dir / "indices_daily.csv"
+        cm = sub_dir / "cm_eq_isin_prospective.csv"
+        deliv = sub_dir / "delivery_prospective.csv"
+        return {
+            "indices": [idx] if idx.exists() and idx.is_file() else [],
+            "cm_eq": [cm] if cm.exists() and cm.is_file() else [],
+            "delivery": [deliv] if deliv.exists() and deliv.is_file() else [],
+        }
+
+    # Prefer the freshest complete verified archive directory without mixing archive versions.
+    for sub_name in ("normalized_candidate_34", "normalized_candidate_32", "normalized_candidate_30", "normalized"):
+        sub_dir = data_root / "prospective" / "archive" / sub_name
+        idx = sub_dir / "indices_daily.csv"
+        cm = sub_dir / "cm_eq_isin_prospective.csv"
+        deliv = sub_dir / "delivery_prospective.csv"
+        if idx.exists() and idx.is_file() and cm.exists() and cm.is_file():
+            return {
+                "indices": [idx],
+                "cm_eq": [cm],
+                "delivery": [deliv] if deliv.exists() and deliv.is_file() else [],
+            }
+
     index_candidates = [
         data_root / "archive_502" / "normalized" / "indices_daily.csv",
         data_root / "prospective" / "archive" / "normalized" / "indices_daily.csv",
@@ -1251,9 +1278,10 @@ def _discover_nse_eod_files(data_root: Path) -> Dict[str, List[Path]]:
 
 def _load_nse_eod_dataset(
     data_root: Path,
+    archive_subdir: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Load and deduplicate local NSE EOD index, equity, and delivery CSVs conservatively."""
-    discovered = _discover_nse_eod_files(data_root)
+    discovered = _discover_nse_eod_files(data_root, archive_subdir=archive_subdir)
     indices_by_name_date: Dict[str, Dict[str, Dict[str, Any]]] = {}
     bars_by_isin_date: Dict[str, Dict[str, Dict[str, Any]]] = {}
     delivery_records: List[Dict[str, Any]] = []
@@ -1496,6 +1524,7 @@ def scan_public_nse_eod(
     *,
     data_root: Optional[Path] = None,
     environ: Optional[Mapping[str, str]] = None,
+    archive_subdir: Optional[str] = None,
     session_date: Optional[str] = None,
     limit: int = 50,
     offset: int = 0,
@@ -1506,7 +1535,7 @@ def scan_public_nse_eod(
 ) -> Dict[str, Any]:
     """Run market-wide opportunity scan directly against verified local NSE Public EOD storage."""
     root = Path(data_root) if data_root is not None else resolve_research_data_root(environ)
-    loaded = _load_nse_eod_dataset(root)
+    loaded = _load_nse_eod_dataset(root, archive_subdir=archive_subdir)
     sessions = loaded["session_dates"]
 
     if not sessions or not loaded["bars_by_isin_date"]:

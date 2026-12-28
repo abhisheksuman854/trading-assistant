@@ -554,16 +554,18 @@ class RuntimeHealthCoordinator:
         success: bool,
         expired: bool = False,
         reason: str = "",
+        ws_still_active: bool = False,
     ) -> None:
         if expired:
             self.broker_auth_status = BrokerAuthState.EXPIRED
             self.broker_auth_detail = reason or "Angel One authentication session expired."
-            self.feed_connectivity = FeedState.DISCONNECTED
-            self.feed_detail = "Market feed stopped: broker auth expired."
-            self.transport_status = TransportState.SOCKET_DISCONNECTED
-            self.transport_detail = "WebSocket disconnected: broker auth expired."
-            self.subscription_status = SubscriptionState.UNSUBSCRIBED
-            self.market_data_delivery_status = MarketDataDeliveryState.WAITING_FOR_TICKS
+            if not ws_still_active:
+                self.feed_connectivity = FeedState.DISCONNECTED
+                self.feed_detail = "Market feed stopped: broker auth expired."
+                self.transport_status = TransportState.SOCKET_DISCONNECTED
+                self.transport_detail = "WebSocket disconnected: broker auth expired."
+                self.subscription_status = SubscriptionState.UNSUBSCRIBED
+                self.market_data_delivery_status = MarketDataDeliveryState.WAITING_FOR_TICKS
         elif success:
             self.broker_auth_status = BrokerAuthState.AUTHENTICATED
             self.broker_auth_detail = reason or "Angel One SmartAPI session authenticated."

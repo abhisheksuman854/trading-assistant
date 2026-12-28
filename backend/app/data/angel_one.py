@@ -13,9 +13,10 @@ import struct
 import threading
 import urllib.request
 import urllib.error
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 from datetime import datetime
 from .base import MarketDataProvider, DataStatus, issue_provenance_seal
+from .candle_cache import CandleCacheKey, HistoricalRequestScheduler, LocalCandleCache
 from .fno_tokens import FNO_TOKEN_MAP
 from .session_clock import IndianMarketSessionClock, IST_ZONE
 from .candle_store import determine_candle_closure
@@ -86,6 +87,57 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
         self._universe_inflight: Optional[_InflightUniverseFetch] = None
         self._daily_candle_cache: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
         self._daily_candle_ttl_sec: float = 300.0
+        self._candle_scheduler: Optional[HistoricalRequestScheduler] = None
+        self.last_auth_error: Optional[Dict[str, Any]] = None
+        self.last_rest_error: Optional[Dict[str, Any]] = None
+
+    def _record_auth_error(
+        self,
+        *,
+        operation: str,
+        http_status: Optional[int] = None,
+        error_code: Optional[str] = None,
+        message: str = "",
+    ) -> None:
+        self.last_auth_error = {
+            "operation": operation,
+            "http_status": http_status,
+            "error_code": error_code or None,
+            "message": self._redact(message)[:200] if message else None,
+            "category": "REST_AUTH_EXPIRED",
+            "timestamp_utc": datetime.now(IST_ZONE).astimezone().isoformat(),
+        }
+
+    def _read_http_error_body(self, he: urllib.error.HTTPError) -> str:
+        try:
+            raw = he.read()
+            if isinstance(raw, bytes):
+                text = raw.decode("utf-8", errors="replace").strip()
+            else:
+                text = str(raw or "").strip()
+            return self._redact(text)[:300]
+        except Exception:
+            return ""
+
+    def _record_rest_error(
+        self,
+        *,
+        operation: str,
+        category: str,
+        endpoint: Optional[str] = None,
+        http_status: Optional[int] = None,
+        error_code: Optional[str] = None,
+        message: str = "",
+    ) -> None:
+        self.last_rest_error = {
+            "operation": operation,
+            "endpoint": endpoint,
+            "category": category,
+            "http_status": http_status,
+            "error_code": error_code or None,
+            "message": self._redact(message)[:300] if message else None,
+            "timestamp_utc": datetime.now(IST_ZONE).astimezone().isoformat(),
+        }
 
     def invalidate_universe_cache(self) -> None:
         """Clear any cached stock-universe snapshot."""
@@ -251,6 +303,8 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
                 self.jwt_token = res_data["data"].get("jwtToken")
                 self.feed_token = res_data["data"].get("feedToken")
                 self.is_authenticated = True
+                self.last_auth_error = None
+                self.last_rest_error = None
                 print("[✔] Successfully authenticated with Angel One SmartAPI (client identity redacted).")
                 if should_prefetch:
                     # Strictly non-reconnecting single prefetch to prevent connect <-> fetch recursion loops
@@ -322,8 +376,15 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
                     self.last_fetch_time = now
                     return dict(self.cached_quotes)
             except urllib.error.HTTPError as he:
-                if he.code in (401, 403):
-                    print(f"[!] Angel One HTTP {he.code} session expired.")
+                body_snippet = self._read_http_error_body(he)
+                if he.code == 401:
+                    print("[!] Angel One HTTP 401 session expired on quote fetch.")
+                    self._record_auth_error(
+                        operation="fetch_live_quotes",
+                        http_status=401,
+                        error_code="HTTP_401",
+                        message=body_snippet or "Angel One HTTP 401 session expired.",
+                    )
                     self._retire_session_secrets()
                     self.is_authenticated = False
                     self.jwt_token = None
@@ -331,11 +392,34 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
                     if attempt == 0 and _allow_reconnect and not reconnected and self._reconnect_without_prefetch():
                         reconnected = True
                         continue
+                elif he.code == 403:
+                    self._record_rest_error(
+                        operation="fetch_live_quotes",
+                        category="REST_FORBIDDEN",
+                        endpoint="/rest/secure/angelbroking/market/v1/quote/",
+                        http_status=403,
+                        error_code="HTTP_403",
+                        message=body_snippet or "Angel One HTTP 403 Forbidden on quote fetch.",
+                    )
+                    print("[!] Angel One HTTP 403 Forbidden on quote fetch (JWT retained).")
                 else:
+                    self._record_rest_error(
+                        operation="fetch_live_quotes",
+                        category="RATE_LIMITED" if he.code == 429 else "HTTP_ERROR",
+                        endpoint="/rest/secure/angelbroking/market/v1/quote/",
+                        http_status=int(he.code),
+                        error_code=f"HTTP_{he.code}",
+                        message=body_snippet or f"Angel One HTTP {he.code} on quote fetch.",
+                    )
                     print(f"[!] HTTP error fetching live quotes from Angel One: HTTP {he.code}")
                 with self._quotes_lock:
                     return dict(self.cached_quotes)
             except Exception as e:
+                self._record_rest_error(
+                    operation="fetch_live_quotes",
+                    category="NETWORK_ERROR",
+                    message=str(e),
+                )
                 print(f"[!] Error fetching live quotes from Angel One: {self._redact(e)}")
                 with self._quotes_lock:
                     return dict(self.cached_quotes)
@@ -390,34 +474,55 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
         else:
             from_str = from_date
 
-        try:
+        def _fetch_http_candles() -> List[Dict[str, Any]]:
+            class _CandleFetchErr(Exception):
+                def __init__(self, msg: str, http_status: Optional[int] = None, error_code: str = "") -> None:
+                    super().__init__(msg)
+                    self.http_status = http_status
+                    self.error_code = error_code
+
             url = f"{self.BASE_URL}/rest/secure/angelbroking/historical/v1/getCandleData"
             payload = json.dumps({
                 "exchange": exchange,
                 "symboltoken": str(token),
                 "interval": api_interval,
                 "fromdate": from_str,
-                "todate": to_str
+                "todate": to_str,
             }).encode("utf-8")
 
-            req = urllib.request.Request(url, data=payload, headers=self._headers(authenticated=True))
-            with urllib.request.urlopen(req, timeout=10) as response:
-                res = json.loads(response.read().decode("utf-8"))
+            try:
+                req = urllib.request.Request(url, data=payload, headers=self._headers(authenticated=True))
+                with urllib.request.urlopen(req, timeout=10) as response:
+                    res = json.loads(response.read().decode("utf-8"))
+            except urllib.error.HTTPError as he:
+                body_snippet = self._read_http_error_body(he)
+                raise _CandleFetchErr(
+                    body_snippet or f"Angel One HTTP {he.code} on getCandleData.",
+                    http_status=int(he.code),
+                    error_code=f"HTTP_{he.code}",
+                ) from he
+            except Exception as e:
+                raise _CandleFetchErr(str(e), http_status=None, error_code="NETWORK_ERROR") from e
 
-            errorcode = res.get("errorcode", "")
+            errorcode = str(res.get("errorcode") or "").strip()
             if errorcode in ("AG8001", "AG8002"):
-                # Session expired; reconnect at most once cleanly only when _allow_reconnect=True
-                print(f"[!] Angel One JWT expired ({errorcode}).")
-                self._retire_session_secrets()
-                self.jwt_token = ""
-                self.is_authenticated = False
-                self.invalidate_universe_cache()
                 if _allow_reconnect and self._reconnect_without_prefetch():
                     req2 = urllib.request.Request(url, data=payload, headers=self._headers(authenticated=True))
                     with urllib.request.urlopen(req2, timeout=10) as resp2:
                         res = json.loads(resp2.read().decode("utf-8"))
-                else:
-                    return []
+                    errorcode = str(res.get("errorcode") or "").strip()
+                if errorcode in ("AG8001", "AG8002"):
+                    raise _CandleFetchErr(
+                        str(res.get("message") or f"Angel One JWT expired ({errorcode})."),
+                        http_status=401,
+                        error_code=errorcode,
+                    )
+            elif errorcode == "AB1004":
+                raise _CandleFetchErr(
+                    str(res.get("message") or "Angel One historical candle rate limit reached."),
+                    http_status=200,
+                    error_code="AB1004",
+                )
 
             if res.get("status") and "data" in res and res["data"]:
                 candles = []
@@ -447,15 +552,99 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
                         "volume": int(row[5]) if row[5] is not None else 0,
                         "is_closed": is_closed,
                         "timeframe": interval,
-                        "candle_status": candle_status
+                        "candle_status": candle_status,
                     })
                 return candles
-            elif errorcode == "AB1004":
-                print(f"[!] Angel One rate limit reached for token {token}.")
-                return []
             return []
-        except Exception as e:
-            print(f"[!] Error fetching historical candles from Angel One for token {token}: {self._redact(e)}")
+
+        if self._candle_scheduler is not None:
+            cache_key = CandleCacheKey(
+                provider="angel_one",
+                exchange=exchange,
+                symbol=str(token),
+                token=str(token),
+                timeframe=api_interval,
+            )
+            sched_res = self._candle_scheduler.acquire_candles(
+                cache_key,
+                _fetch_http_candles,
+                from_date=from_str,
+                to_date=to_str,
+            )
+            if sched_res.error_category:
+                if sched_res.auth_invalidated or sched_res.error_code in ("AG8001", "AG8002", "HTTP_401"):
+                    print(f"[!] Angel One JWT expired ({sched_res.error_code}).")
+                    self._record_auth_error(
+                        operation="fetch_historical_candles",
+                        http_status=401 if sched_res.error_code == "HTTP_401" else 200,
+                        error_code=sched_res.error_code,
+                        message=sched_res.error_message or "Angel One REST auth expired.",
+                    )
+                    self._retire_session_secrets()
+                    self.jwt_token = ""
+                    self.is_authenticated = False
+                    self.invalidate_universe_cache()
+                else:
+                    cat = "RATE_LIMITED" if sched_res.error_code == "AB1004" else (
+                        "NETWORK_ERROR" if sched_res.error_category == "NETWORK_OR_UNKNOWN" else sched_res.error_category
+                    )
+                    self._record_rest_error(
+                        operation="fetch_historical_candles",
+                        category=cat,
+                        endpoint="/rest/secure/angelbroking/historical/v1/getCandleData",
+                        http_status=403 if sched_res.error_category == "REST_FORBIDDEN" else 200,
+                        error_code=sched_res.error_code,
+                        message=sched_res.error_message or "",
+                    )
+                return []
+            return sched_res.candles
+
+        try:
+            return _fetch_http_candles()
+        except Exception as exc:
+            http_st = getattr(exc, "http_status", None)
+            err_cd = str(getattr(exc, "error_code", "") or "")
+            msg = str(exc)
+            if err_cd in ("AG8001", "AG8002") or http_st == 401:
+                print(f"[!] Angel One JWT expired ({err_cd or 'HTTP_401'}).")
+                self._record_auth_error(
+                    operation="fetch_historical_candles",
+                    http_status=200 if err_cd in ("AG8001", "AG8002") else 401,
+                    error_code=err_cd or "HTTP_401",
+                    message=msg,
+                )
+                self._retire_session_secrets()
+                self.jwt_token = ""
+                self.is_authenticated = False
+                self.invalidate_universe_cache()
+            elif http_st == 403:
+                self._record_rest_error(
+                    operation="fetch_historical_candles",
+                    category="REST_FORBIDDEN",
+                    endpoint="/rest/secure/angelbroking/historical/v1/getCandleData",
+                    http_status=403,
+                    error_code="HTTP_403",
+                    message=msg,
+                )
+            elif err_cd == "AB1004":
+                self._record_rest_error(
+                    operation="fetch_historical_candles",
+                    category="RATE_LIMITED",
+                    http_status=200,
+                    error_code="AB1004",
+                    message=msg,
+                )
+                print(f"[!] Angel One rate limit reached for token {token}.")
+            else:
+                self._record_rest_error(
+                    operation="fetch_historical_candles",
+                    category="NETWORK_ERROR" if http_st is None else ("RATE_LIMITED" if http_st == 429 else "HTTP_ERROR"),
+                    endpoint="/rest/secure/angelbroking/historical/v1/getCandleData",
+                    http_status=http_st,
+                    error_code=err_cd or (f"HTTP_{http_st}" if http_st else None),
+                    message=msg,
+                )
+                print(f"[!] Error fetching historical candles from Angel One for token {token}: {self._redact(msg)}")
             return []
 
     def get_indices(
@@ -637,6 +826,53 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
                 return []
 
             now_iso = datetime.now().isoformat()
+
+            # Pre-warm missing ONE_DAY historical candles with bounded concurrency and a 20s deadline
+            # so cold-start universe fetches do not exceed the 30s single-flight waiter timeout.
+            now_mono_c = time.monotonic()
+            uncached_tokens: List[str] = []
+            for sym, meta in TOKEN_MAP.items():
+                if meta.get("is_index"):
+                    continue
+                live_q = quotes_snapshot.get(sym) or quotes_snapshot.get(sym + "-EQ")
+                if not live_q or not live_q.get("ltp"):
+                    continue
+                tok = meta.get("token")
+                if not tok:
+                    continue
+                cached_entry = self._daily_candle_cache.get(str(tok))
+                if not (cached_entry and (now_mono_c - cached_entry[0]) < self._daily_candle_ttl_sec):
+                    uncached_tokens.append(str(tok))
+
+            if uncached_tokens:
+                from concurrent.futures import ThreadPoolExecutor, as_completed
+                deadline = time.monotonic() + 20.0
+
+                def _fetch_one(tok_str: str) -> Tuple[str, List[Dict[str, Any]]]:
+                    if not self.is_authenticated or time.monotonic() >= deadline:
+                        return tok_str, []
+                    err_cat = (self.last_rest_error or {}).get("category")
+                    if err_cat in ("REST_FORBIDDEN", "RATE_LIMITED"):
+                        return tok_str, []
+                    return tok_str, self.fetch_historical_candles(
+                        token=tok_str,
+                        exchange="NSE",
+                        interval="ONE_DAY",
+                        _allow_reconnect=_allow_reconnect,
+                    )
+
+                with ThreadPoolExecutor(max_workers=3) as pool:
+                    futures = [pool.submit(_fetch_one, t) for t in uncached_tokens]
+                    for fut in as_completed(futures):
+                        try:
+                            tok_str, fetched_candles = fut.result(timeout=max(0.1, deadline - time.monotonic()))
+                            if fetched_candles:
+                                self._daily_candle_cache[tok_str] = (
+                                    time.monotonic(),
+                                    [dict(c) for c in fetched_candles],
+                                )
+                        except Exception:
+                            pass
 
             for sym, meta in TOKEN_MAP.items():
                 if not self.is_authenticated:
@@ -821,14 +1057,30 @@ class AngelOneSmartAPIProvider(MarketDataProvider):
                     res = json.loads(response.read().decode("utf-8"))
                 break
             except urllib.error.HTTPError as he:
-                if he.code in (401, 403):
-                    print(f"[!] Angel One HTTP {he.code} on getPosition.")
+                body_snippet = self._read_http_error_body(he)
+                if he.code == 401:
+                    print("[!] Angel One HTTP 401 on getPosition.")
+                    self._record_auth_error(
+                        operation="get_live_positions",
+                        http_status=401,
+                        error_code="HTTP_401",
+                        message=body_snippet or "Angel One HTTP 401 on getPosition.",
+                    )
                     self._retire_session_secrets()
                     self.is_authenticated = False
                     self.jwt_token = None
                     if attempt == 0 and _allow_reconnect and not reconnected and self._reconnect_without_prefetch():
                         reconnected = True
                         continue
+                elif he.code == 403:
+                    self._record_rest_error(
+                        operation="get_live_positions",
+                        category="REST_FORBIDDEN",
+                        endpoint="/rest/secure/angelbroking/order/v1/getPosition",
+                        http_status=403,
+                        error_code="HTTP_403",
+                        message=body_snippet or "Angel One HTTP 403 Forbidden on getPosition.",
+                    )
                 return empty_positions
             except Exception as e:
                 print(f"[!] Error fetching live positions from Angel One: {self._redact(e)}")
