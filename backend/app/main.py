@@ -1011,7 +1011,9 @@ class TradeLensAppRuntime:
 
         payload = {
             "order_execution_enabled": False,
+            "auto_broker_auth": False,
             "read_only": True,
+            "selected_broker": preferences.get("market_data"),
             "evaluated_at_utc": eval_snap.get("evaluated_at_utc"),
             "providers": providers_payload,
             "preferences": preferences,
@@ -1023,6 +1025,99 @@ class TradeLensAppRuntime:
         }
         return redact_payload(
             payload,
+            extra_secrets=self._collect_all_secrets(),
+            environ=self.environ,
+        )
+
+    def get_symbol_coverage_payload(
+        self,
+        *,
+        symbols: Sequence[str],
+        exchange: str = "NSE",
+    ) -> Dict[str, Any]:
+        """Read-only per-symbol live quote coverage (zero broker logins or external API calls)."""
+        from backend.app.core.market_data_router import (
+            build_symbol_coverage_summary,
+            evaluate_symbol_live_coverage,
+        )
+
+        status_payload = self.get_brokers_status_payload()
+        routing_st = (status_payload.get("market_data_routing") or {}).get("status") or {}
+        cap_matrix = (status_payload.get("market_data_routing") or {}).get("capability_matrix") or {}
+        selected = routing_st.get("selected_broker")
+        market_session = str(routing_st.get("market_session") or "MARKET_CLOSED")
+        hist = routing_st.get("historical_fallback") or {}
+        eod_latest = hist.get("exchange_session_date")
+
+        sel_info = cap_matrix.get(selected) if selected else {}
+        sel_authed = bool((sel_info or {}).get("authenticated", False))
+        sel_caps = (sel_info or {}).get("capabilities") or {}
+        live_cap = str(sel_caps.get("live_quote") or "NOT_SUPPORTED")
+        ws_connected = False
+        sub_symbols: set[str] = set()
+        cached_quotes: Dict[str, Any] = {}
+        if selected == "angel_one":
+            with self._health_lock:
+                snap = self.health.evaluate(power_status=self.check_clock_and_power())
+            sig = snap.get("signals") or {}
+            ws_connected = str(sig.get("transport_status") or "") == "SOCKET_CONNECTED"
+            raw_cached = getattr(self.provider, "cached_quotes", None)
+            if isinstance(raw_cached, dict):
+                cached_quotes = raw_cached
+            if self.ws_feed is not None:
+                tok_list = getattr(self.ws_feed, "_token_list", None)
+                if isinstance(tok_list, list):
+                    for item in tok_list:
+                        if isinstance(item, dict) and item.get("symbol"):
+                            sub_symbols.add(str(item["symbol"]).strip().upper())
+
+        now_utc = datetime.now(timezone.utc)
+        records: List[Dict[str, Any]] = []
+        seen: set[str] = set()
+        for raw_sym in symbols:
+            sym = str(raw_sym or "").strip().upper()
+            if not sym or sym in seen:
+                continue
+            seen.add(sym)
+            q = cached_quotes.get(sym) if isinstance(cached_quotes.get(sym), dict) else None
+            obs: Optional[Dict[str, Any]] = None
+            if q is not None:
+                obs = {
+                    "price": q.get("ltp") if q.get("ltp") is not None else q.get("value"),
+                    "observation_timestamp": q.get("received_at_utc") or q.get("receipt_timestamp"),
+                    "exchange_timestamp": q.get("exchange_timestamp_utc") or q.get("source_timestamp"),
+                    "source": q.get("source") or f"{str(selected).upper()}_WS",
+                }
+            # Note: heartbeats NEVER populate cached_quotes and NEVER prove fresh symbol data.
+            rec = evaluate_symbol_live_coverage(
+                symbol=sym,
+                exchange=exchange,
+                selected_broker=selected,
+                authenticated=sel_authed,
+                broker_capability=live_cap if selected else "UNVERIFIED",
+                ws_connected=ws_connected,
+                subscribed=(sym in sub_symbols) or (obs is not None),
+                token_mapping_valid=True,
+                observation=obs,
+                market_session=market_session,
+                freshness_ttl_seconds=float(getattr(self.health, "freshness_ttl_seconds", 15.0)),
+                now_utc=now_utc,
+                eod_latest_session=eod_latest,
+            )
+            records.append(rec)
+
+        return redact_payload(
+            {
+                "selected_broker": selected,
+                "market_session": market_session,
+                "historical_eod_session": eod_latest,
+                "summary": build_symbol_coverage_summary(records),
+                "symbols": records,
+                "cross_broker_fallback_used": False,
+                "auto_broker_auth": False,
+                "read_only": True,
+                "order_execution_enabled": False,
+            },
             extra_secrets=self._collect_all_secrets(),
             environ=self.environ,
         )
@@ -1057,6 +1152,7 @@ class TradeLensAppRuntime:
         )
 
     _PREFERRED_BROKER_PURPOSES: Tuple[str, ...] = (
+        "market_data",
         "live_quotes",
         "historical_candles",
         "portfolio_holdings",
@@ -1097,7 +1193,15 @@ class TradeLensAppRuntime:
                 cap_state = str(caps.get(purpose) or "NOT_VERIFIED").upper()
                 auth_ok = bool(prov.get("authenticated", False))
                 conn_state = str(prov.get("connection_state") or "NOT_CONFIGURED").upper()
-                if cap_state != "SUPPORTED":
+                if purpose == "market_data":
+                    # Explicit broker selection is independent of authentication & never initiates login.
+                    usable = True
+                    reason = (
+                        f"{prov.get('display_name', pid)} selected."
+                        if auth_ok
+                        else f"{prov.get('display_name', pid)} selectable (authentication required separately for live data)."
+                    )
+                elif cap_state != "SUPPORTED":
                     usable = False
                     reason = f"{prov.get('display_name', pid)} {purpose} capability is {cap_state}."
                 elif not auth_ok:
@@ -1918,6 +2022,30 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
 
             if path == "/api/brokers/status":
                 self._send_json(200, runtime.get_brokers_status_payload(), allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/brokers/symbol-coverage":
+                raw_syms = query.get("symbols", [""])[0]
+                exchange = (query.get("exchange", ["NSE"])[0] or "NSE").strip().upper()
+                symbols = [s.strip().upper() for s in str(raw_syms).split(",") if s.strip()]
+                if not symbols:
+                    symbols = ["NIFTY 50", "BANKNIFTY", "RELIANCE", "TCS", "INFY"]
+                if len(symbols) > 50:
+                    self._send_json(
+                        400,
+                        {"error": "Maximum 50 symbols per symbol-coverage request."},
+                        allowed_origin=dec.allowed_origin,
+                    )
+                    return
+                if exchange not in {"NSE", "BSE", "NFO"}:
+                    self._send_json(
+                        400,
+                        {"error": f"Invalid exchange '{exchange}'. Allowed: NSE, BSE, NFO."},
+                        allowed_origin=dec.allowed_origin,
+                    )
+                    return
+                cov_payload = runtime.get_symbol_coverage_payload(symbols=symbols, exchange=exchange)
+                self._send_json(200, cov_payload, allowed_origin=dec.allowed_origin)
                 return
 
             if path == "/api/candles/coverage":

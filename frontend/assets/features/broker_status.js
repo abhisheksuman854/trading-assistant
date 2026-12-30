@@ -443,6 +443,113 @@ export function createBrokerStatusController(options = {}) {
     return fallback;
   }
 
+  function readinessBadgeClass(stateCode) {
+    const s = String(stateCode || 'NO_BROKER_SELECTED').toUpperCase();
+    if (s === 'LIVE_DATA_READY') return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
+    if (s === 'HISTORICAL_ONLY' || s === 'WAITING_FOR_MARKET_SESSION' || s === 'WAITING_FOR_LIVE_FEED') {
+      return 'bg-sky-500/10 text-sky-400 border-sky-500/30';
+    }
+    if (s === 'AUTHENTICATION_REQUIRED' || s === 'LIVE_DATA_STALE' || s === 'CAPABILITY_UNAVAILABLE') {
+      return 'bg-amber-500/10 text-amber-400 border-amber-500/30';
+    }
+    return 'bg-slate-500/10 text-slate-400 border-slate-700';
+  }
+
+  function renderExplicitSelection(payload) {
+    const sel = document.getElementById('brokersMarketDataSelect');
+    const badge = document.getElementById('brokersReadinessBadge');
+    const msgEl = document.getElementById('brokersReadinessMessage');
+    const metaEl = document.getElementById('brokersReadinessMeta');
+    const histEl = document.getElementById('brokersHistoricalFallbackLine');
+    if (!sel && !badge && !msgEl) return;
+
+    const providers = Array.isArray(payload?.providers) ? payload.providers : [];
+    const routing = (payload && typeof payload.market_data_routing === 'object' && payload.market_data_routing)
+      ? payload.market_data_routing
+      : {};
+    const st = (routing && typeof routing.status === 'object' && routing.status) ? routing.status : {};
+    const selectedId = String(st.selected_broker || payload?.selected_broker || payload?.preferences?.market_data || '');
+    const readinessCode = String(st.live_data_readiness || (selectedId ? 'LIVE_DATA_UNAVAILABLE' : 'NO_BROKER_SELECTED')).toUpperCase();
+    const readinessDetail = st.live_data_readiness_detail || {};
+    const hist = st.historical_fallback || {};
+
+    if (sel) {
+      sel.innerHTML = `<option value="" ${!selectedId ? 'selected' : ''}>No broker selected</option>`
+        + providers.map((p) => {
+          const pid = String(p?.provider_id || '');
+          const label = String(p?.display_name || pid);
+          const tag = p?.authenticated ? 'Authenticated' : 'Auth required';
+          return `<option value="${escapeHtml(pid)}" ${selectedId === pid ? 'selected' : ''}>${escapeHtml(label)} (${tag})</option>`;
+        }).join('');
+    }
+    if (badge) {
+      badge.textContent = readinessCode;
+      badge.className = `tl-badge-sm border font-mono ${readinessBadgeClass(readinessCode)}`;
+    }
+    if (msgEl) {
+      msgEl.textContent = readinessDetail.plain_english || st.unavailable_reason || 'No broker selected. Choose a broker to configure your market-data source.';
+    }
+    if (metaEl) {
+      const capMatrix = routing.capability_matrix || {};
+      const selInfo = selectedId ? (capMatrix[selectedId] || {}) : {};
+      const selCaps = selInfo.capabilities || {};
+      const obsTs = st.latest_observation_timestamp ? formatTs(st.latest_observation_timestamp) : 'Unavailable';
+      metaEl.innerHTML = [
+        `<span><b>Selected:</b> ${escapeHtml(st.selected_broker_display || 'None selected')}</span>`,
+        `<span><b>Auth:</b> ${st.authenticated ? 'AUTHENTICATED' : 'NOT AUTHENTICATED'}</span>`,
+        `<span><b>Live Quotes:</b> ${escapeHtml(selCaps.live_quote || st.live_data_capability || 'UNAVAILABLE')}</span>`,
+        `<span><b>Streaming:</b> ${escapeHtml(selCaps.websocket_streaming || 'UNAVAILABLE')}</span>`,
+        `<span><b>Historical Candles:</b> ${escapeHtml(selCaps.historical_daily_candles || 'UNAVAILABLE')}</span>`,
+        `<span><b>Market Session:</b> ${escapeHtml(st.market_session || 'UNKNOWN')}</span>`,
+        `<span><b>Latest Obs:</b> ${escapeHtml(obsTs)}</span>`,
+      ].join(' · ');
+    }
+    if (histEl) {
+      const hSrc = hist.source || 'PUBLIC_NSE_EOD';
+      const hArch = hist.archive_source || '--';
+      const hDate = hist.exchange_session_date || '--';
+      histEl.textContent = `Historical fallback: ${hSrc} (${hArch} · ${hDate}) — never labelled LIVE.`;
+    }
+  }
+
+  function renderSymbolCoverage(covPayload) {
+    const sumEl = document.getElementById('brokersSymbolCoverageSummary');
+    const bodyEl = document.getElementById('brokersSymbolCoverageBody');
+    if (!sumEl && !bodyEl) return;
+    if (!covPayload || typeof covPayload !== 'object') {
+      if (sumEl) sumEl.textContent = 'Coverage unavailable.';
+      return;
+    }
+    const s = covPayload.summary || {};
+    if (sumEl) {
+      sumEl.textContent = `Fresh Live: ${s.live_ready ?? 0} · Waiting/Unsubscribed: ${s.waiting ?? 0} · Unsupported: ${s.unsupported ?? 0} · Auth Needed: ${s.auth_required ?? 0} · Stale/Unavailable: ${s.stale_or_unavailable ?? 0}`;
+    }
+    if (bodyEl) {
+      const rows = Array.isArray(covPayload.symbols) ? covPayload.symbols : [];
+      bodyEl.innerHTML = rows.length
+        ? rows.map((r) => `
+            <tr class="border-t border-theme">
+              <td class="py-1.5 pr-2 font-mono font-semibold text-theme-primary">${escapeHtml(r.symbol)}</td>
+              <td class="py-1.5 px-2 font-mono text-[10px]">${escapeHtml(r.coverage_state)}</td>
+              <td class="py-1.5 px-2 font-mono text-[10px] text-theme-secondary">${escapeHtml(r.last_observation_timestamp ? formatTs(r.last_observation_timestamp) : '--')}</td>
+              <td class="py-1.5 pl-2 text-[11px] text-theme-secondary">${escapeHtml(r.unavailable_reason || (r.live_ready ? 'Fresh live tick' : '--'))}</td>
+            </tr>
+          `).join('')
+        : '<tr><td colspan="4" class="py-2 text-theme-secondary">No symbols requested.</td></tr>';
+    }
+  }
+
+  async function loadSymbolCoverage() {
+    try {
+      const res = await apiFetch('/api/brokers/symbol-coverage');
+      if (!res.ok) return;
+      const cov = await res.json();
+      renderSymbolCoverage(cov);
+    } catch (_err) {
+      renderSymbolCoverage(null);
+    }
+  }
+
   function renderPreferences(payload) {
     const grid = document.getElementById('brokersPreferencesGrid');
     const statusLine = document.getElementById('brokersPreferencesFeedback');
@@ -539,6 +646,7 @@ export function createBrokerStatusController(options = {}) {
       state.lastRefreshedUtc = body.evaluated_at_utc || new Date().toISOString();
       renderBanner('');
       renderMetaStrip(body);
+      renderExplicitSelection(body);
       renderCards(body);
       renderPreferences(body);
       if (statusLine) {
@@ -835,8 +943,10 @@ export function createBrokerStatusController(options = {}) {
       state.lastError = null;
       renderBanner('');
       renderMetaStrip(payload);
+      renderExplicitSelection(payload);
       renderCards(payload);
       renderPreferences(payload);
+      loadSymbolCoverage();
     } catch (err) {
       if (reqId !== state.requestSeq) return;
       const msg = err?.message || 'Unable to reach TradeLens backend for broker status.';
@@ -863,6 +973,10 @@ export function createBrokerStatusController(options = {}) {
   return {
     state,
     loadBrokersStatus,
+    handlePreferenceChange,
+    renderExplicitSelection,
+    renderSymbolCoverage,
+    loadSymbolCoverage,
     renderCards,
     renderPreferences,
     renderOwnerAuthSummary,

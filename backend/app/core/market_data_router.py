@@ -8,7 +8,7 @@ without silent cross-broker substitution or stale-as-live presentation.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, time
+from datetime import datetime, time, timezone
 from enum import Enum
 from typing import Any, Dict, Mapping, Optional, Protocol, Sequence
 from zoneinfo import ZoneInfo
@@ -30,6 +30,104 @@ class RouterCapabilityState(str, Enum):
     RATE_LIMITED = "RATE_LIMITED"
     TEMPORARILY_UNAVAILABLE = "TEMPORARILY_UNAVAILABLE"
     UNVERIFIED = "UNVERIFIED"
+
+
+class LiveDataReadiness(str, Enum):
+    """Unified, centrally computed live-data readiness state (Lesson 11.6.68)."""
+
+    NO_BROKER_SELECTED = "NO_BROKER_SELECTED"
+    AUTHENTICATION_REQUIRED = "AUTHENTICATION_REQUIRED"
+    CAPABILITY_UNAVAILABLE = "CAPABILITY_UNAVAILABLE"
+    WAITING_FOR_MARKET_SESSION = "WAITING_FOR_MARKET_SESSION"
+    WAITING_FOR_LIVE_FEED = "WAITING_FOR_LIVE_FEED"
+    LIVE_DATA_READY = "LIVE_DATA_READY"
+    LIVE_DATA_STALE = "LIVE_DATA_STALE"
+    LIVE_DATA_UNAVAILABLE = "LIVE_DATA_UNAVAILABLE"
+    HISTORICAL_ONLY = "HISTORICAL_ONLY"
+
+
+def compute_live_data_readiness(
+    *,
+    selected_broker: Optional[str],
+    broker_display: Optional[str],
+    authenticated: bool,
+    live_cap: str,
+    market_session: str,
+    freshness_status: str,
+    eod_latest_session: Optional[str],
+    observation_timestamp: Optional[str] = None,
+    has_symbol_observation: Optional[bool] = None,
+    symbol: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Derive a plain-English, fail-closed LiveDataReadiness state."""
+    disp = broker_display or selected_broker or "Selected broker"
+    fresh = str(freshness_status or "UNAVAILABLE").upper()
+    cap = str(live_cap or RouterCapabilityState.NOT_SUPPORTED.value).upper()
+    hist_suffix = (
+        f" Historical NSE EOD research remains available through {eod_latest_session}."
+        if eod_latest_session
+        else " Historical NSE EOD archive is currently unavailable."
+    )
+
+    if not selected_broker:
+        state = LiveDataReadiness.NO_BROKER_SELECTED
+        msg = f"No broker selected. Choose a broker to configure your market-data source.{hist_suffix}"
+    elif not authenticated:
+        state = LiveDataReadiness.AUTHENTICATION_REQUIRED
+        msg = f"{disp} selected, but authentication is required.{hist_suffix}"
+    elif cap in (
+        RouterCapabilityState.NOT_SUPPORTED.value,
+        RouterCapabilityState.NOT_ENTITLED.value,
+        RouterCapabilityState.UNVERIFIED.value,
+    ):
+        state = LiveDataReadiness.CAPABILITY_UNAVAILABLE if market_session == "REGULAR_MARKET_HOURS" else LiveDataReadiness.HISTORICAL_ONLY
+        msg = (
+            f"{disp} is authenticated, but live quote capability is {cap}.{hist_suffix}"
+            if state is LiveDataReadiness.CAPABILITY_UNAVAILABLE
+            else f"{disp} does not support live quotes ({cap}).{hist_suffix}"
+        )
+    elif market_session != "REGULAR_MARKET_HOURS":
+        state = LiveDataReadiness.WAITING_FOR_MARKET_SESSION if eod_latest_session is None else LiveDataReadiness.HISTORICAL_ONLY
+        msg = f"NSE regular market session is inactive ({market_session}).{hist_suffix}"
+    elif fresh == "STALE":
+        state = LiveDataReadiness.LIVE_DATA_STALE
+        msg = f"{disp} quote is stale and cannot be treated as live.{hist_suffix}"
+    elif has_symbol_observation is False:
+        state = LiveDataReadiness.LIVE_DATA_UNAVAILABLE
+        sym_lbl = f" for {symbol}" if symbol else ""
+        msg = f"Broker authenticated, but fresh equity quotes are unavailable{sym_lbl}.{hist_suffix}"
+    elif cap == RouterCapabilityState.AVAILABLE.value and (
+        (has_symbol_observation is True and fresh == "LIVE")
+        or (has_symbol_observation is None and fresh in ("FRESH", "LIVE") and bool(observation_timestamp))
+    ):
+        state = LiveDataReadiness.LIVE_DATA_READY
+        sym_lbl = f" for {symbol}" if symbol else ""
+        msg = f"Live market data is ready{sym_lbl} via {disp}."
+    elif cap == RouterCapabilityState.TEMPORARILY_UNAVAILABLE.value:
+        state = LiveDataReadiness.WAITING_FOR_LIVE_FEED
+        msg = f"{disp} is authenticated, waiting for live WebSocket feed ticks.{hist_suffix}"
+    else:
+        state = LiveDataReadiness.LIVE_DATA_UNAVAILABLE
+        msg = f"Live data unavailable via {disp} ({cap}).{hist_suffix}"
+
+    return {
+        "state": state.value,
+        "plain_english": msg,
+        "live_ready": state is LiveDataReadiness.LIVE_DATA_READY,
+        "is_historical_fallback": state in (
+            LiveDataReadiness.HISTORICAL_ONLY,
+            LiveDataReadiness.WAITING_FOR_MARKET_SESSION,
+            LiveDataReadiness.NO_BROKER_SELECTED,
+            LiveDataReadiness.AUTHENTICATION_REQUIRED,
+            LiveDataReadiness.CAPABILITY_UNAVAILABLE,
+            LiveDataReadiness.LIVE_DATA_STALE,
+            LiveDataReadiness.LIVE_DATA_UNAVAILABLE,
+            LiveDataReadiness.WAITING_FOR_LIVE_FEED,
+        ) and bool(eod_latest_session),
+        "cross_broker_fallback_used": False,
+        "auto_broker_auth": False,
+        "order_execution_enabled": False,
+    }
 
 
 @dataclass(frozen=True)
@@ -209,20 +307,32 @@ class MarketDataSourceRouter:
         }
 
         if not self.selected_broker or self.selected_broker not in self.capability_matrix:
+            readiness = compute_live_data_readiness(
+                selected_broker=None,
+                broker_display=None,
+                authenticated=False,
+                live_cap=RouterCapabilityState.AUTHENTICATION_REQUIRED.value,
+                market_session=self.market_session,
+                freshness_status="UNAVAILABLE",
+                eod_latest_session=self.eod_latest_session,
+            )
             return {
                 "selected_broker": self.selected_broker,
                 "selected_broker_display": "None selected",
                 "authenticated": False,
                 "live_data_capability": RouterCapabilityState.AUTHENTICATION_REQUIRED.value,
+                "live_data_readiness": readiness["state"],
+                "live_data_readiness_detail": readiness,
                 "market_session": self.market_session,
                 "active_live_source": None,
                 "live_available": False,
                 "freshness_state": "UNAVAILABLE",
                 "latest_observation_timestamp": None,
                 "exchange_session_date": self.eod_latest_session,
-                "unavailable_reason": "No market-data broker selected. Using separately labelled Historical NSE EOD research.",
+                "unavailable_reason": readiness["plain_english"],
                 "historical_fallback": hist_fallback,
                 "cross_broker_fallback_used": False,
+                "auto_broker_auth": False,
                 "order_execution_enabled": False,
             }
 
@@ -231,9 +341,21 @@ class MarketDataSourceRouter:
         authed = bool(info.get("authenticated"))
         live_cap = str(caps.get("live_quote") or RouterCapabilityState.NOT_SUPPORTED.value)
         obs_ts = info.get("last_observation_timestamp")
+        info_fresh = str(info.get("freshness_status") or "UNAVAILABLE").upper()
+
+        readiness = compute_live_data_readiness(
+            selected_broker=self.selected_broker,
+            broker_display=info.get("display_name"),
+            authenticated=authed,
+            live_cap=live_cap,
+            market_session=self.market_session,
+            freshness_status=info_fresh,
+            eod_latest_session=self.eod_latest_session,
+            observation_timestamp=obs_ts,
+        )
 
         if self.market_session == "REGULAR_MARKET_HOURS":
-            if authed and live_cap == RouterCapabilityState.AVAILABLE.value:
+            if readiness["live_ready"]:
                 active_src = f"{self.selected_broker.upper()}_LIVE"
                 live_ok = True
                 freshness = "LIVE"
@@ -241,12 +363,8 @@ class MarketDataSourceRouter:
             else:
                 active_src = None
                 live_ok = False
-                freshness = "UNAVAILABLE"
-                reason = (
-                    f"{info.get('display_name')} is not authenticated for live data."
-                    if not authed
-                    else f"{info.get('display_name')} live quote capability is {live_cap}."
-                )
+                freshness = "STALE" if readiness["state"] == LiveDataReadiness.LIVE_DATA_STALE.value else "UNAVAILABLE"
+                reason = readiness["plain_english"]
         elif self.market_session == "POST_MARKET_PRE_EOD" and not eod_synced_today:
             last_sess_cap = str(caps.get("last_completed_session") or RouterCapabilityState.NOT_SUPPORTED.value)
             if authed and last_sess_cap == RouterCapabilityState.AVAILABLE.value:
@@ -260,22 +378,20 @@ class MarketDataSourceRouter:
                 active_src = None
                 live_ok = False
                 freshness = "UNAVAILABLE"
-                reason = (
-                    f"Market closed and today's NSE EOD is not synced yet; {info.get('display_name')} completed session is {last_sess_cap}."
-                )
+                reason = readiness["plain_english"]
         else:
             active_src = None
             live_ok = False
             freshness = "HISTORICAL_EOD" if self.eod_latest_session else "UNAVAILABLE"
-            reason = (
-                f"NSE regular session is inactive ({self.market_session}); historical research uses {self.eod_archive_source} ({self.eod_latest_session or '--'})."
-            )
+            reason = readiness["plain_english"]
 
         return {
             "selected_broker": self.selected_broker,
             "selected_broker_display": info.get("display_name"),
             "authenticated": authed,
             "live_data_capability": live_cap,
+            "live_data_readiness": readiness["state"],
+            "live_data_readiness_detail": readiness,
             "market_session": self.market_session,
             "active_live_source": active_src,
             "live_available": live_ok,
@@ -285,6 +401,7 @@ class MarketDataSourceRouter:
             "unavailable_reason": reason,
             "historical_fallback": hist_fallback,
             "cross_broker_fallback_used": False,
+            "auto_broker_auth": False,
             "order_execution_enabled": False,
         }
 
@@ -302,7 +419,19 @@ class MarketDataSourceRouter:
         if self.market_session == "REGULAR_MARKET_HOURS" and global_st["live_available"] and adapter is not None:
             if adapter.provider_id == self.selected_broker:
                 obs = adapter.get_quote(sym)
-                if obs.price is not None and obs.freshness == "LIVE":
+                if obs.price is not None and obs.freshness == "LIVE" and obs.observation_timestamp:
+                    sym_ready = compute_live_data_readiness(
+                        selected_broker=self.selected_broker,
+                        broker_display=global_st.get("selected_broker_display"),
+                        authenticated=True,
+                        live_cap=global_st.get("live_data_capability") or RouterCapabilityState.AVAILABLE.value,
+                        market_session=self.market_session,
+                        freshness_status="LIVE",
+                        eod_latest_session=self.eod_latest_session,
+                        observation_timestamp=obs.observation_timestamp,
+                        has_symbol_observation=True,
+                        symbol=sym,
+                    )
                     return {
                         "symbol": sym,
                         "price_provenance": classify_price_freshness(
@@ -312,10 +441,25 @@ class MarketDataSourceRouter:
                             observation_timestamp=obs.observation_timestamp,
                             declared_freshness="LIVE",
                         ),
+                        "live_data_readiness": sym_ready["state"],
                         "live_data_unavailable_reason": None,
                         "historical_fallback_used": False,
+                        "cross_broker_fallback_used": False,
                         "order_execution_enabled": False,
                     }
+                sym_fresh = "STALE" if obs.freshness == "STALE" else "UNAVAILABLE"
+                sym_ready = compute_live_data_readiness(
+                    selected_broker=self.selected_broker,
+                    broker_display=global_st.get("selected_broker_display"),
+                    authenticated=True,
+                    live_cap=global_st.get("live_data_capability") or RouterCapabilityState.AVAILABLE.value,
+                    market_session=self.market_session,
+                    freshness_status=sym_fresh,
+                    eod_latest_session=self.eod_latest_session,
+                    observation_timestamp=obs.observation_timestamp,
+                    has_symbol_observation=False,
+                    symbol=sym,
+                )
                 return {
                     "symbol": sym,
                     "price_provenance": classify_price_freshness(
@@ -323,12 +467,14 @@ class MarketDataSourceRouter:
                         source=f"{self.selected_broker.upper()}_UNAVAILABLE",
                         session_date=None,
                         observation_timestamp=None,
-                        declared_freshness="UNAVAILABLE",
+                        declared_freshness=sym_fresh,
                     ),
-                    "live_data_unavailable_reason": obs.error_reason or "LIVE_DATA_UNAVAILABLE_FOR_SYMBOL",
+                    "live_data_readiness": sym_ready["state"],
+                    "live_data_unavailable_reason": obs.error_reason or sym_ready["plain_english"],
                     "historical_fallback_price": eod_price,
                     "historical_fallback_session": self.eod_latest_session,
                     "historical_fallback_used": False,
+                    "cross_broker_fallback_used": False,
                     "order_execution_enabled": False,
                 }
 
@@ -343,7 +489,190 @@ class MarketDataSourceRouter:
         return {
             "symbol": sym,
             "price_provenance": prov,
+            "live_data_readiness": global_st["live_data_readiness"],
             "live_data_unavailable_reason": global_st["unavailable_reason"],
             "historical_fallback_used": eod_price is not None,
+            "cross_broker_fallback_used": False,
             "order_execution_enabled": False,
         }
+
+
+class SymbolCoverageState(str, Enum):
+    """Deterministic per-symbol live quote coverage states (Lesson 11.6.69)."""
+
+    SYMBOL_SUPPORTED = "SYMBOL_SUPPORTED"
+    SYMBOL_NOT_SUPPORTED = "SYMBOL_NOT_SUPPORTED"
+    SYMBOL_NOT_SUBSCRIBED = "SYMBOL_NOT_SUBSCRIBED"
+    WAITING_FOR_FIRST_TICK = "WAITING_FOR_FIRST_TICK"
+    LIVE_DATA_READY = "LIVE_DATA_READY"
+    LIVE_DATA_STALE = "LIVE_DATA_STALE"
+    LIVE_DATA_UNAVAILABLE = "LIVE_DATA_UNAVAILABLE"
+    AUTHENTICATION_REQUIRED = "AUTHENTICATION_REQUIRED"
+    INSUFFICIENT_MARKET_DATA = "INSUFFICIENT_MARKET_DATA"
+
+
+def _parse_iso_utc(raw: Optional[str]) -> Optional[datetime]:
+    if not raw or not isinstance(raw, str):
+        return None
+    s = raw.strip()
+    if not s:
+        return None
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def evaluate_symbol_live_coverage(
+    *,
+    symbol: str,
+    exchange: str = "NSE",
+    selected_broker: Optional[str],
+    authenticated: bool,
+    broker_capability: str,
+    ws_connected: bool,
+    subscribed: bool,
+    token_mapping_valid: bool = True,
+    observation: Optional[Mapping[str, Any]] = None,
+    market_session: str = "MARKET_CLOSED",
+    freshness_ttl_seconds: float = 15.0,
+    now_utc: Optional[datetime] = None,
+    eod_latest_session: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Evaluate live quote readiness for a single symbol without fabricating timestamps or switching brokers."""
+    sym = str(symbol or "").strip().upper()
+    exch = str(exchange or "NSE").strip().upper() or "NSE"
+    broker = str(selected_broker or "").strip().lower() or None
+    cap = str(broker_capability or "UNVERIFIED").strip().upper()
+    ref_now = (now_utc or datetime.now(timezone.utc)).astimezone(timezone.utc)
+
+    obs_ts_raw = (observation or {}).get("observation_timestamp") if observation else None
+    exch_ts_raw = (observation or {}).get("exchange_timestamp") if observation else None
+    price_raw = (observation or {}).get("price") if observation else None
+    src_raw = (observation or {}).get("source") if observation else None
+    is_duplicate = bool((observation or {}).get("is_duplicate", False))
+    is_out_of_order = bool((observation or {}).get("is_out_of_order", False))
+
+    obs_dt = _parse_iso_utc(obs_ts_raw)
+    exch_dt = _parse_iso_utc(exch_ts_raw)
+    effective_dt = exch_dt or obs_dt
+    age_sec: Optional[float] = None
+    if effective_dt is not None:
+        age_sec = round(max(0.0, (ref_now - effective_dt).total_seconds()), 2)
+
+    valid_price = False
+    if price_raw is not None and not isinstance(price_raw, bool):
+        try:
+            pf = float(price_raw)
+            valid_price = pf == pf and pf > 0
+        except (TypeError, ValueError):
+            valid_price = False
+
+    sub_status = "SUBSCRIBED" if subscribed else "NOT_SUBSCRIBED"
+    obs_freshness = "UNAVAILABLE"
+    reason: Optional[str] = None
+    state: SymbolCoverageState
+
+    if not broker:
+        state = SymbolCoverageState.LIVE_DATA_UNAVAILABLE
+        reason = "NO_BROKER_SELECTED"
+    elif not authenticated:
+        state = SymbolCoverageState.AUTHENTICATION_REQUIRED
+        reason = "SELECTED_BROKER_UNAUTHENTICATED"
+    elif cap in ("NOT_SUPPORTED", "UNSUPPORTED", "NOT_ENTITLED", "UNVERIFIED", "NOT_CONFIGURED"):
+        state = SymbolCoverageState.SYMBOL_NOT_SUPPORTED
+        reason = f"BROKER_CAPABILITY_{cap}"
+    elif not token_mapping_valid:
+        state = SymbolCoverageState.LIVE_DATA_UNAVAILABLE
+        reason = "INVALID_SYMBOL_TOKEN_MAPPING"
+    elif not ws_connected:
+        state = SymbolCoverageState.LIVE_DATA_UNAVAILABLE
+        reason = "WEBSOCKET_DISCONNECTED"
+    elif not subscribed:
+        state = SymbolCoverageState.SYMBOL_NOT_SUBSCRIBED
+        reason = "SYMBOL_NOT_SUBSCRIBED"
+    elif not observation:
+        state = SymbolCoverageState.WAITING_FOR_FIRST_TICK
+        reason = "NO_FIRST_TICK_RECEIVED"
+    elif is_out_of_order:
+        state = SymbolCoverageState.LIVE_DATA_STALE
+        obs_freshness = "STALE"
+        reason = "OUT_OF_ORDER_TICK_REJECTED"
+    elif is_duplicate:
+        state = SymbolCoverageState.LIVE_DATA_STALE
+        obs_freshness = "STALE"
+        reason = "DUPLICATE_TICK_IGNORED"
+    elif not valid_price or effective_dt is None:
+        state = SymbolCoverageState.INSUFFICIENT_MARKET_DATA
+        obs_freshness = "INSUFFICIENT_HISTORY"
+        reason = "MISSING_PRICE_OR_TIMESTAMP"
+    elif market_session != "REGULAR_MARKET_HOURS":
+        state = SymbolCoverageState.LIVE_DATA_STALE
+        obs_freshness = "STALE"
+        reason = f"OUTSIDE_TRADING_HOURS ({market_session})"
+    elif age_sec is not None and age_sec > freshness_ttl_seconds:
+        state = SymbolCoverageState.LIVE_DATA_STALE
+        obs_freshness = "STALE"
+        reason = f"TICK_STALE ({age_sec}s > {freshness_ttl_seconds}s TTL)"
+    else:
+        state = SymbolCoverageState.LIVE_DATA_READY
+        obs_freshness = "LIVE"
+        reason = None
+
+    return {
+        "symbol": sym,
+        "exchange": exch,
+        "selected_broker": broker,
+        "coverage_state": state.value,
+        "broker_capability": cap,
+        "subscription_status": sub_status,
+        "token_mapping_valid": bool(token_mapping_valid),
+        "last_observation_timestamp": str(obs_ts_raw) if obs_ts_raw else None,
+        "exchange_timestamp": str(exch_ts_raw) if exch_ts_raw else None,
+        "observation_freshness": obs_freshness,
+        "age_seconds": age_sec,
+        "data_source": str(src_raw) if src_raw else (f"{broker.upper()}_WS" if (broker and state is SymbolCoverageState.LIVE_DATA_READY) else "UNAVAILABLE"),
+        "live_ready": state is SymbolCoverageState.LIVE_DATA_READY,
+        "historical_eod_session": eod_latest_session,
+        "unavailable_reason": reason,
+        "cross_broker_fallback_used": False,
+        "order_execution_enabled": False,
+    }
+
+
+def build_symbol_coverage_summary(records: Sequence[Mapping[str, Any]]) -> Dict[str, int]:
+    """Summarize per-symbol live quote coverage counts cleanly."""
+    live_ready = 0
+    waiting = 0
+    unsupported = 0
+    auth_req = 0
+    stale_or_unavail = 0
+    for rec in records:
+        st = str(rec.get("coverage_state") or "")
+        if st == SymbolCoverageState.LIVE_DATA_READY.value:
+            live_ready += 1
+        elif st in (
+            SymbolCoverageState.SYMBOL_NOT_SUBSCRIBED.value,
+            SymbolCoverageState.WAITING_FOR_FIRST_TICK.value,
+            SymbolCoverageState.SYMBOL_SUPPORTED.value,
+        ):
+            waiting += 1
+        elif st == SymbolCoverageState.SYMBOL_NOT_SUPPORTED.value:
+            unsupported += 1
+        elif st == SymbolCoverageState.AUTHENTICATION_REQUIRED.value:
+            auth_req += 1
+        else:
+            stale_or_unavail += 1
+    return {
+        "total": len(records),
+        "live_ready": live_ready,
+        "waiting": waiting,
+        "unsupported": unsupported,
+        "auth_required": auth_req,
+        "stale_or_unavailable": stale_or_unavail,
+    }

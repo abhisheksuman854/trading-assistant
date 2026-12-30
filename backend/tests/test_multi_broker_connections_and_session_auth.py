@@ -415,8 +415,8 @@ const mod = await import({json.dumps(harness_path.as_uri())});
 const ctrl = mod.createBrokerStatusController();
 await ctrl.loadBrokersStatus();
 
-// Only GET /api/brokers/status must have been called on load (ZERO auth calls!)
-assert.deepEqual(authCalls.map(c => c.method + ' ' + c.url.replace('http://127.0.0.1:8000', '')), ['GET /api/brokers/status']);
+// Only read-only GET status + symbol-coverage must have been called on load (ZERO auth calls!)
+assert.deepEqual(authCalls.map(c => c.method + ' ' + c.url.replace('http://127.0.0.1:8000', '')), ['GET /api/brokers/status', 'GET /api/brokers/symbol-coverage']);
 
 // Verify action availability per provider
 const angelPre = mod.deriveProviderActionState({{ provider_id: 'angel_one', connection_state: 'AUTH_REQUIRED', authenticated: false, capabilities: {{ authentication: 'SUPPORTED' }} }});

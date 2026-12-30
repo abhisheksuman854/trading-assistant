@@ -4414,6 +4414,55 @@
           </div>
         </div>
 
+        <!-- Explicit Market-Data Broker Selection & Live-Data Readiness -->
+        <div id="brokersSelectionCard" class="sub-card-theme border border-theme rounded-xl p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="space-y-0.5 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <label for="brokersMarketDataSelect" class="text-sm font-bold text-theme-primary">Selected Market-Data Broker</label>
+                <span id="brokersReadinessBadge" class="tl-badge-sm border font-mono bg-slate-500/10 text-slate-400 border-slate-700">NO_BROKER_SELECTED</span>
+              </div>
+              <p class="text-[11px] text-theme-secondary">
+                Selecting a broker is separate from authenticating and separate from receiving fresh live ticks. TradeLens never switches brokers automatically.
+              </p>
+            </div>
+            <select id="brokersMarketDataSelect" aria-label="Select Market-Data Broker"
+              class="px-3 py-1.5 rounded-lg border border-theme card-theme text-xs text-theme-primary font-mono min-w-[220px]">
+              <option value="">No broker selected</option>
+            </select>
+          </div>
+          <p id="brokersReadinessMessage" class="text-xs text-theme-primary">
+            No broker selected. Choose a broker to configure your market-data source.
+          </p>
+          <div id="brokersReadinessMeta" class="text-[11px] text-theme-secondary flex flex-wrap gap-x-2 gap-y-1"></div>
+          <p id="brokersHistoricalFallbackLine" class="text-[11px] text-amber-400 font-mono">
+            Historical fallback: PUBLIC_NSE_EOD — never labelled LIVE.
+          </p>
+        </div>
+
+        <!-- Compact Symbol-Level Live Quote Coverage -->
+        <div id="brokersSymbolCoverageCard" class="sub-card-theme border border-theme rounded-xl p-4 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-theme-primary">Symbol-Level Live Quote Coverage</h3>
+            <span id="brokersSymbolCoverageSummary" class="text-[11px] font-mono text-theme-secondary">Refresh status to inspect symbol coverage.</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="text-[10px] uppercase text-theme-secondary">
+                <tr>
+                  <th class="py-1 pr-2">Symbol</th>
+                  <th class="py-1 px-2">State</th>
+                  <th class="py-1 px-2">Last Observation</th>
+                  <th class="py-1 pl-2">Reason</th>
+                </tr>
+              </thead>
+              <tbody id="brokersSymbolCoverageBody">
+                <tr><td colspan="4" class="py-2 text-theme-secondary">No live quote checks run yet. Historical EOD remains separate.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         <div id="brokersStatusBanner" class="hidden" role="status" aria-live="polite"></div>
 
         <div id="brokersCardsGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -6757,6 +6806,9 @@
     });
     document.getElementById('brokersLockOwnerBtn')?.addEventListener('click', () => {
       lockOwnerSession();
+    });
+    document.getElementById('brokersMarketDataSelect')?.addEventListener('change', (evt) => {
+      brokerStatusController.handlePreferenceChange('market_data', evt.currentTarget.value);
     });
 
     function toggleSidebar() {
