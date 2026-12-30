@@ -1760,6 +1760,111 @@ def scan_angel_one_live_opportunities(
     )
 
 
+def compute_trade_performance_metrics(chunk: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """Compute profit factor, compounded equity drawdown, and trade statistics without fabrication."""
+    if not chunk:
+        return {
+            "count": 0,
+            "win_count": 0,
+            "loss_count": 0,
+            "flat_count": 0,
+            "win_rate_pct": None,
+            "avg_gross_return_pct": None,
+            "avg_net_return_pct": None,
+            "median_net_return_pct": None,
+            "avg_winning_trade_pct": None,
+            "avg_losing_trade_pct": None,
+            "largest_winning_trade_pct": None,
+            "largest_losing_trade_pct": None,
+            "max_consecutive_wins": 0,
+            "max_consecutive_losses": 0,
+            "gross_profit_pct": 0.0,
+            "gross_loss_pct": 0.0,
+            "profit_factor": None,
+            "profit_factor_status": "UNAVAILABLE_NO_TRADES",
+            "max_drawdown_pct": None,
+            "ending_equity_multiple": None,
+            "equity_curve_convention": "COMPOUNDED_SEQUENTIAL_TRADE_RETURNS",
+        }
+
+    net_rets = [float(r["net_return_pct"]) for r in chunk]
+    gross_rets = [float(r["gross_return_pct"]) for r in chunk]
+    wins = [x for x in net_rets if x > 0]
+    losses = [x for x in net_rets if x < 0]
+    flats = [x for x in net_rets if x == 0]
+
+    # Sequential compounded equity curve & max drawdown
+    equity = 1.0
+    peak = 1.0
+    max_dd_pct = 0.0
+    cur_w = 0
+    cur_l = 0
+    max_w = 0
+    max_l = 0
+    for r in net_rets:
+        equity *= max(0.0, 1.0 + (r / 100.0))
+        if equity > peak:
+            peak = equity
+        if peak > 0:
+            dd = ((peak - equity) / peak) * 100.0
+            if dd > max_dd_pct:
+                max_dd_pct = dd
+        if r > 0:
+            cur_w += 1
+            cur_l = 0
+            if cur_w > max_w:
+                max_w = cur_w
+        elif r < 0:
+            cur_l += 1
+            cur_w = 0
+            if cur_l > max_l:
+                max_l = cur_l
+        else:
+            cur_w = 0
+            cur_l = 0
+
+    gross_profit = sum(wins)
+    gross_loss = abs(sum(losses))
+    if gross_loss > 0:
+        pf: Optional[float] = round(gross_profit / gross_loss, 4)
+        pf_status = "CALCULATED"
+    elif gross_profit > 0:
+        pf = None
+        pf_status = "INFINITE_NO_LOSSES"
+    else:
+        pf = None
+        pf_status = "UNAVAILABLE_NO_PROFIT_OR_LOSS"
+
+    sorted_net = sorted(net_rets)
+    n_c = len(sorted_net)
+    mid_idx = n_c // 2
+    median_net = sorted_net[mid_idx] if n_c % 2 == 1 else (sorted_net[mid_idx - 1] + sorted_net[mid_idx]) / 2.0
+
+    return {
+        "count": n_c,
+        "win_count": len(wins),
+        "loss_count": len(losses),
+        "flat_count": len(flats),
+        "win_rate_pct": round((len(wins) / n_c) * 100.0, 2),
+        "avg_gross_return_pct": round(sum(gross_rets) / n_c, 4),
+        "avg_net_return_pct": round(sum(net_rets) / n_c, 4),
+        "median_net_return_pct": round(median_net, 4),
+        "avg_winning_trade_pct": round(sum(wins) / len(wins), 4) if wins else None,
+        "avg_losing_trade_pct": round(sum(losses) / len(losses), 4) if losses else None,
+        "largest_winning_trade_pct": round(max(wins), 4) if wins else None,
+        "largest_losing_trade_pct": round(min(losses), 4) if losses else None,
+        "max_consecutive_wins": max_w,
+        "max_consecutive_losses": max_l,
+        "gross_profit_pct": round(gross_profit, 4),
+        "gross_loss_pct": round(gross_loss, 4),
+        "profit_factor": pf,
+        "profit_factor_status": pf_status,
+        "max_drawdown_pct": round(max_dd_pct, 4),
+        "ending_equity_multiple": round(equity, 4),
+        "equity_curve_convention": "COMPOUNDED_SEQUENTIAL_TRADE_RETURNS",
+    }
+
+
 def run_scanner_walkforward_evaluation(
     *,
     session_dates: Sequence[str],
@@ -1781,6 +1886,7 @@ def run_scanner_walkforward_evaluation(
     if len(ordered) < min_needed:
         return {
             "status": OBS_UNAVAILABLE,
+            "validation_state": "INSUFFICIENT_HISTORY",
             "reason": f"INSUFFICIENT_SESSIONS_FOR_WALKFORWARD:need>={min_needed},have={len(ordered)}",
             "total_signals": 0,
             "resolved_trades": 0,
@@ -1867,34 +1973,45 @@ def run_scanner_walkforward_evaluation(
     mid = n // 2
     in_sample = trades[:mid] if mid > 0 else []
     out_of_sample = trades[mid:] if mid < n else []
-
-    def _summarize(chunk: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
-        if not chunk:
-            return {"count": 0, "win_rate_pct": None, "avg_net_return_pct": None, "avg_gross_return_pct": None}
-        wins = sum(1 for r in chunk if r["net_return_pct"] > 0)
-        return {
-            "count": len(chunk),
-            "win_rate_pct": round((wins / len(chunk)) * 100.0, 2),
-            "avg_gross_return_pct": round(sum(r["gross_return_pct"] for r in chunk) / len(chunk), 4),
-            "avg_net_return_pct": round(sum(r["net_return_pct"] for r in chunk) / len(chunk), 4),
-        }
+    small_sample = len(ordered) < 60 or n < 30
+    sample_warning = (
+        f"Small sample ({len(ordered)} sessions, {n} resolved trades): descriptive only; "
+        "insufficient for out-of-sample statistical confidence."
+        if small_sample
+        else None
+    )
 
     return {
         "status": "AVAILABLE",
+        "validation_state": "SMALL_SAMPLE_DESCRIPTIVE" if small_sample else "DESCRIPTIVE_AVAILABLE",
         "study_design": "CHRONOLOGICAL_WALK_FORWARD_DESCRIPTIVE_ONLY",
+        "methodology": "CAUSAL_WALK_FORWARD_DESCRIPTIVE_ONLY",
         "execution_assumption": f"Signal close[t] -> Entry open[t+1] -> Exit close[t+{holding_sessions}]",
         "round_trip_cost_bps": round_trip_cost_bps,
         "holding_sessions": holding_sessions,
+        "archive_provenance": {
+            "session_count": len(ordered),
+            "earliest_session": ordered[0],
+            "latest_session": ordered[-1],
+            "benchmark": bench_name or "Nifty 50",
+        },
+        "metric_conventions": {
+            "equity_curve": "COMPOUNDED_SEQUENTIAL_TRADE_RETURNS",
+            "profit_factor_zero_loss": "None with profit_factor_status='INFINITE_NO_LOSSES'",
+            "returns": f"GROSS_AND_NET_AFTER_{round_trip_cost_bps}_BPS_ROUND_TRIP_COST",
+        },
+        "sample_size_warning": sample_warning,
         "total_signals": n + unresolved,
         "resolved_trades": n,
         "unresolved_or_excluded": unresolved,
-        "overall_descriptive": _summarize(trades),
-        "chronological_first_half": _summarize(in_sample),
-        "chronological_second_half_oos": _summarize(out_of_sample),
+        "overall_descriptive": compute_trade_performance_metrics(trades),
+        "chronological_first_half": compute_trade_performance_metrics(in_sample),
+        "chronological_second_half_oos": compute_trade_performance_metrics(out_of_sample),
         "limitations": [
             "Fixed-input universe without historical index-constituent survivorship verification.",
             "Descriptive historical simulation only; past chronological performance does not establish future returns.",
             f"Deducts {round_trip_cost_bps} bps round-trip cost assumption (slippage + brokerage + STT/taxes).",
+            "Sequential compounded drawdown assumes unit-weight trades in chronological order without portfolio-level concurrency scaling.",
         ],
         "disclosures": list(SCANNER_DISCLOSURES),
     }

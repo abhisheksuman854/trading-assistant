@@ -3035,6 +3035,95 @@
         </div>
       </div>
 
+      <!-- NSE Equity Discovery & Recommendation Engine (Historical EOD) -->
+      <div id="equityRecommendationPanel" class="card-theme border rounded-2xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="text-sm font-bold text-theme-primary">NSE Equity Discovery &amp; Recommendations</h3>
+              <span id="equityRecFreshnessBadge" class="tl-badge-sm border border-theme sub-card-theme text-theme-secondary font-mono">HISTORICAL_EOD</span>
+              <span id="equityRecRegimeBadge" class="tl-badge-sm border border-theme sub-card-theme text-theme-secondary font-mono">REGIME: CHECKING...</span>
+              <span id="equityRecCoverageBadge" class="tl-badge-sm border border-theme sub-card-theme text-theme-secondary font-mono">UNIVERSE: --</span>
+            </div>
+            <p class="text-[11px] text-theme-secondary mt-0.5">
+              Evidence-backed NSE equity screening from local EOD archives. Never fabricates entry/stop/target prices or calibrated probabilities.
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="equityRecWalkforwardBtn" class="sub-card-theme border border-theme hover:border-sky-500 rounded px-2.5 py-1 text-xs text-theme-primary font-semibold">
+              Run Walk-Forward
+            </button>
+            <button type="button" id="equityRecRefreshBtn" class="sub-card-theme border border-theme hover:border-sky-500 rounded px-2.5 py-1 text-xs text-theme-primary font-semibold">
+              Refresh Equities
+            </button>
+          </div>
+        </div>
+        <div id="equityRecSummaryBanner" class="sub-card-theme border border-theme rounded-lg px-3 py-2 text-xs text-theme-secondary">
+          Loading NSE equity discovery...
+        </div>
+        <div id="equityRecCards" class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div class="col-span-full text-xs text-theme-secondary py-4 text-center">Loading NSE equity candidates...</div>
+        </div>
+        <div id="equityRecValidationBar" class="sub-card-theme border border-theme rounded-lg px-3 py-2 text-[11px] text-theme-secondary">
+          Walk-forward validation available on demand (click Run Walk-Forward).
+        </div>
+
+        <!-- Trade Opportunity Lifecycle Intelligence (integrated into NSE Equity Discovery) -->
+        <div id="opportunityLifecycleSection" class="border-t border-theme pt-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h4 class="text-xs font-bold text-theme-primary">Opportunity Lifecycle Intelligence</h4>
+                <span id="lifecycleFreshnessBadge" class="tl-badge-sm border border-theme sub-card-theme text-theme-secondary font-mono">HISTORICAL_EOD</span>
+              </div>
+              <p class="text-[11px] text-theme-secondary mt-0.5">
+                Tracks whether a stock setup is developing, confirmed, weakening, invalidated, or lacks sufficient evidence — in plain English.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="lifecycleSymbolInput" type="text" placeholder="Inspect symbol (e.g. RELIANCE)" class="sub-card-theme border border-theme rounded px-2 py-1 text-xs text-theme-primary w-44" />
+              <button type="button" id="lifecycleRefreshBtn" class="sub-card-theme border border-theme hover:border-sky-500 rounded px-2.5 py-1 text-xs text-theme-primary font-semibold">
+                Check Lifecycle
+              </button>
+            </div>
+          </div>
+          <div id="lifecycleSummaryBar" class="sub-card-theme border border-theme rounded-lg px-3 py-2 text-xs text-theme-secondary font-mono">
+            Loading lifecycle summary...
+          </div>
+          <div id="lifecycleFilterBar" class="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <button type="button" data-lifecycle-filter="ALL" class="px-2.5 py-1 rounded border border-sky-500 bg-sky-500/15 text-sky-400 font-semibold">All</button>
+            <button type="button" data-lifecycle-filter="CONFIRMED" class="px-2.5 py-1 rounded border border-theme sub-card-theme text-theme-secondary">Confirmed</button>
+            <button type="button" data-lifecycle-filter="DEVELOPING" class="px-2.5 py-1 rounded border border-theme sub-card-theme text-theme-secondary">Developing</button>
+            <button type="button" data-lifecycle-filter="WEAKENING" class="px-2.5 py-1 rounded border border-theme sub-card-theme text-theme-secondary">Weakening</button>
+            <button type="button" data-lifecycle-filter="INVALIDATED" class="px-2.5 py-1 rounded border border-theme sub-card-theme text-theme-secondary">Invalidated</button>
+            <button type="button" data-lifecycle-filter="INSUFFICIENT_DATA" class="px-2.5 py-1 rounded border border-theme sub-card-theme text-theme-secondary">Insufficient Data</button>
+            <button type="button" data-lifecycle-filter="UNAVAILABLE" class="px-2.5 py-1 rounded border border-theme sub-card-theme text-theme-secondary">Unavailable</button>
+          </div>
+          <div id="lifecyclePaginationBar" class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-theme-secondary">
+            <div class="flex items-center gap-2">
+              <label for="lifecyclePageSizeSelect" class="text-theme-secondary">Per page:</label>
+              <select id="lifecyclePageSizeSelect" class="sub-card-theme border border-theme rounded px-2 py-1 text-xs text-theme-primary">
+                <option value="10">10</option>
+                <option value="25" selected>25</option>
+                <option value="50">50</option>
+              </select>
+              <span id="lifecyclePageInfo" class="font-mono">Showing 0 of 0</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="lifecyclePrevBtn" disabled class="sub-card-theme border border-theme rounded px-2.5 py-1 text-xs text-theme-primary font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
+                Previous
+              </button>
+              <button type="button" id="lifecycleNextBtn" disabled class="sub-card-theme border border-theme rounded px-2.5 py-1 text-xs text-theme-primary font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
+                Next
+              </button>
+            </div>
+          </div>
+          <div id="lifecycleCards" class="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+            <div class="col-span-full text-xs text-theme-secondary py-3 text-center">Loading lifecycle assessments...</div>
+          </div>
+        </div>
+      </div>
+
       <div class="flex flex-wrap justify-between items-center gap-3">
         <div>
           <h2 class="text-base font-semibold text-theme-primary">Daily High-Conviction Shortlist & Live Opportunities
@@ -9003,6 +9092,20 @@
         }
         const payload = await res.json();
         const providers = Array.isArray(payload?.providers) ? payload.providers : [];
+        const routingSt = payload?.market_data_routing?.status || null;
+        if (fb && routingSt) {
+          const hist = routingSt.historical_fallback || {};
+          fb.innerHTML = `<div class="sub-card-theme border border-theme rounded-lg p-2.5 text-[11px] text-theme-secondary space-y-0.5">`
+            + `<div><b class="text-theme-primary">Selected Market-Data Broker:</b> <span class="font-mono">${escapeHtml(String(routingSt.selected_broker_display || routingSt.selected_broker || 'None'))}</span> · Auth: <span class="font-mono">${routingSt.authenticated ? 'AUTHENTICATED' : 'UNAUTHENTICATED'}</span> · Live Capability: <span class="font-mono">${escapeHtml(String(routingSt.live_data_capability || 'UNAVAILABLE'))}</span></div>`
+            + `<div><b class="text-theme-primary">Session &amp; Source:</b> <span class="font-mono">${escapeHtml(String(routingSt.market_session || '--'))}</span> · Freshness: <span class="font-mono">${escapeHtml(String(routingSt.freshness_state || 'UNAVAILABLE'))}</span> · Obs: <span class="font-mono">${escapeHtml(String(routingSt.latest_observation_timestamp || '--'))}</span> · Session Date: <span class="font-mono">${escapeHtml(String(routingSt.exchange_session_date || '--'))}</span></div>`
+            + `<div><b class="text-theme-primary">Historical Fallback:</b> <span class="font-mono">${escapeHtml(String(hist.source || 'PUBLIC_NSE_EOD'))} (${escapeHtml(String(hist.archive_source || '--'))} · ${escapeHtml(String(hist.exchange_session_date || '--'))})</span></div>`
+            + (routingSt.unavailable_reason ? `<div class="text-amber-400">${escapeHtml(routingSt.unavailable_reason)}</div>` : '')
+            + `</div>`;
+          const cDateTop = document.getElementById('compactEodDate');
+          if (cDateTop && (!cDateTop.textContent || cDateTop.textContent.includes('--')) && hist.exchange_session_date) {
+            cDateTop.textContent = `Data through ${hist.exchange_session_date}`;
+          }
+        }
         const l2 = document.getElementById('authGateStep2Label');
         const anyConnected = providers.some((p) => p?.authenticated === true);
         if (l2) l2.textContent = anyConnected ? '2. Connect Broker ✓' : '2. Connect Broker';
@@ -10119,13 +10222,6 @@
         const data = await res.json();
         miLatestReport = data;
         if (dateSel && Array.isArray(data.available_dates) && data.available_dates.length > 0 && (dateSel.options.length === 0 || sourceChanged)) {
-          dateSel.innerHTML = '';
-          data.available_dates.slice().reverse().forEach(dt => {
-            const opt = document.createElement('option');
-            opt.value = dt;
-            opt.textContent = dt;
-            dateSel.appendChild(opt);
-          });
           if (data.session_date) dateSel.value = data.session_date;
         }
         if (rangeBadge) {
@@ -10151,19 +10247,8 @@
         const cPill = document.getElementById('compactEodPill');
         const cDate = document.getElementById('compactEodDate');
         if (cPill) cPill.textContent = 'Public NSE EOD Active';
-        if (cDate) cDate.textContent = `Data through ${data.session_date || '--'}`;
-
+        if (cDate) cDate.textContent = data.session_date ? `Data through ${data.session_date}` : 'Data through --';
         const ov = data.market_overview || {};
-        const condEl = document.getElementById('miConditionsSummary');
-        if (condEl) {
-          const dma20Text = ov.pct_above_20_sma !== null && ov.pct_above_20_sma !== undefined ? `${ov.pct_above_20_sma}% above 20-DMA` : '20-DMA breadth unavailable (<20 sessions)';
-          const brokerText = document.getElementById('compactBrokerPill')?.textContent || 'Live Broker: Disconnected';
-          condEl.textContent = `EOD Market Context (${data.session_date} · ${data.archive_source || src}): ${ov.advances ?? '--'} Adv / ${ov.declines ?? '--'} Dec · ${dma20Text} · Historical EOD observations only (${brokerText}).`;
-        }
-        const ctxEl = document.getElementById('miShortlistContext');
-        if (ctxEl) {
-          ctxEl.textContent = `${data.archive_source || src} · ${data.session_date} · ${(data.opportunity_shortlist || []).length} ranked`;
-        }
         const snap = ov.index_snapshot || {};
         const n50 = snap['Nifty 50'];
         const nbn = snap['Nifty Bank'];
@@ -12081,6 +12166,435 @@
 
     document.getElementById('niftyRecRefreshBtn')?.addEventListener('click', loadNiftyRecommendations);
 
+    let equityRecSeq = 0;
+    let equityWalkforwardInFlight = false;
+
+    function renderEquityRecommendations(data) {
+      const freshBadge = document.getElementById('equityRecFreshnessBadge');
+      const regBadge = document.getElementById('equityRecRegimeBadge');
+      const covBadge = document.getElementById('equityRecCoverageBadge');
+      const bannerEl = document.getElementById('equityRecSummaryBanner');
+      const cardsEl = document.getElementById('equityRecCards');
+      const valEl = document.getElementById('equityRecValidationBar');
+
+      if (freshBadge) freshBadge.textContent = `${data?.data_freshness || 'HISTORICAL_EOD'} · ${data?.session_date || '--'}`;
+      if (regBadge) regBadge.textContent = `REGIME: ${data?.market_regime || 'UNAVAILABLE'}`;
+      const uSum = data?.universe_summary || {};
+      if (covBadge) covBadge.textContent = `ELIGIBLE: ${uSum.eligible_evaluated ?? 0} / ${uSum.total_instruments ?? 0}`;
+
+      const counts = data?.decision_counts || {};
+      const rSum = data?.ranking_summary || {};
+      if (bannerEl) {
+        const noBuy = rSum.suitability_banner
+          ? `<div class="mt-1 ${rSum.has_suitable_opportunities ? 'text-emerald-400' : 'text-amber-400'} font-medium">${escapeHtml(rSum.suitability_banner)}</div>`
+          : (data?.no_actionable_reason
+            ? `<div class="mt-1 text-amber-400 font-medium">${escapeHtml(data.no_actionable_reason)}</div>`
+            : '');
+        const pCounts = rSum.priority_counts || {};
+        const pLine = Object.keys(pCounts).length
+          ? `<div class="mt-1 font-mono text-[11px] text-theme-secondary">Priority Groups — Top: ${escapeHtml(String(pCounts['Top Opportunities'] ?? 0))} · Developing: ${escapeHtml(String(pCounts['Developing Opportunities'] ?? 0))} · Watch Carefully: ${escapeHtml(String(pCounts['Watch Carefully'] ?? 0))} · Avoid/Invalidated: ${escapeHtml(String(pCounts['Avoid / Invalidated'] ?? 0))}</div>`
+          : '';
+        bannerEl.innerHTML = `<b>Decisions:</b> <span class="font-mono">BUY: ${escapeHtml(String(counts.BUY ?? 0))} · WATCH: ${escapeHtml(String(counts.WATCH ?? 0))} · NO_TRADE: ${escapeHtml(String(counts.NO_TRADE ?? 0))} · INSUFFICIENT: ${escapeHtml(String(counts.INSUFFICIENT_HISTORY ?? 0))}</span> · Order Execution: <span class="font-mono">DISABLED</span>${noBuy}${pLine}`;
+      }
+
+      if (cardsEl) {
+        const buys = Array.isArray(data?.buy_candidates) ? data.buy_candidates : [];
+        const watches = Array.isArray(data?.watch_candidates) ? data.watch_candidates : [];
+        const rejected = Array.isArray(data?.rejected_samples) ? data.rejected_samples.slice(0, 4) : [];
+        const items = [...buys, ...watches.slice(0, 6), ...rejected];
+        if (!items.length) {
+          cardsEl.innerHTML = `<div class="col-span-full text-xs text-theme-secondary py-4 text-center">${escapeHtml(data?.no_actionable_reason || 'No NSE equity candidates available.')}</div>`;
+        } else {
+          cardsEl.innerHTML = items.map((c) => {
+            const dec = String(c.decision || 'NO_TRADE');
+            const decCls = dec === 'BUY'
+              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+              : (dec === 'WATCH'
+                ? 'bg-amber-500/15 text-amber-400 border-amber-500/40'
+                : 'bg-slate-500/15 text-slate-300 border-slate-500/40');
+            const lv = c.structural_levels || {};
+            const ind = c.indicator_evidence || {};
+            const rk = c.ranking || {};
+            const quals = Array.isArray(c.qualification_reasons) ? c.qualification_reasons.slice(0, 3) : [];
+            const missing = Array.isArray(c.missing_evidence) ? c.missing_evidence : [];
+            const dt = c.decision_timing || {};
+            const dtState = String(dt.primary_decision_state || 'WAIT');
+            const oppRank = c.opportunity_ranking || {};
+            const pGroup = String(oppRank.priority_group || 'Developing Opportunities');
+            const dtCls = dtState === 'ENTRY CONDITIONS MET'
+              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+              : (dtState === 'SETUP DEVELOPING'
+                ? 'bg-sky-500/15 text-sky-400 border-sky-500/40'
+                : (dtState === 'THESIS WEAKENING'
+                  ? 'bg-amber-500/15 text-amber-400 border-amber-500/40'
+                  : (dtState === 'THESIS INVALIDATED'
+                    ? 'bg-rose-500/15 text-rose-400 border-rose-500/40'
+                    : 'bg-slate-500/15 text-slate-300 border-slate-500/40')));
+            return `
+              <div class="sub-card-theme border border-theme rounded-xl p-4 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-mono text-[11px] text-sky-400 font-bold">#${escapeHtml(String(oppRank.rank ?? '--'))}</span>
+                    <span class="font-bold text-theme-primary">${escapeHtml(c.symbol || '--')}</span>
+                    <span class="tl-badge-sm border font-mono font-bold ${decCls}">${escapeHtml(dec)}</span>
+                    <span class="tl-badge-sm border font-mono font-bold ${dtCls}">${escapeHtml(dtState)}</span>
+                  </div>
+                  <span class="tl-badge-sm border border-theme font-mono text-theme-secondary">${escapeHtml(pGroup)} (${escapeHtml(String(oppRank.ranking_score ?? rk.composite_rank_score ?? '--'))}/100) · ${escapeHtml(c.data_freshness || 'HISTORICAL_EOD')}</span>
+                </div>
+                <div class="text-theme-primary">${escapeHtml(oppRank.ranking_explanation || c.explanation || '--')}</div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px] font-mono">
+                  <div><span class="text-theme-secondary">EOD Close (${escapeHtml(String(c.price_provenance?.exchange_session_date || c.observation_date || '--'))}):</span> ₹${escapeHtml(String(lv.last_eod_close ?? '--'))}</div>
+                  <div><span class="text-theme-secondary">20D SMA:</span> ₹${escapeHtml(String(lv.reference_20d_sma ?? 'UNAVAIL'))}</div>
+                  <div><span class="text-theme-secondary">20D High:</span> ₹${escapeHtml(String(lv.reference_20d_closing_high ?? 'UNAVAIL'))}</div>
+                  <div><span class="text-theme-secondary">Tech/Mom:</span> ${escapeHtml(String(rk.technical_quality ?? '--'))} / ${escapeHtml(String(rk.momentum ?? '--'))}</div>
+                  <div><span class="text-theme-secondary">Vol/Deliv:</span> ${escapeHtml(String(rk.volume_participation ?? 'UNAVAIL'))}</div>
+                  <div><span class="text-theme-secondary">RS 20D:</span> ${escapeHtml(ind.rs_vs_nifty_20d_pct !== null && ind.rs_vs_nifty_20d_pct !== undefined ? `${ind.rs_vs_nifty_20d_pct}%` : 'UNAVAIL')}</div>
+                </div>
+                ${c.price_provenance?.staleness_warning ? `<div class="text-[10px] text-amber-400">${escapeHtml(c.price_provenance.staleness_warning)} (Source: ${escapeHtml(String(c.price_provenance.source || 'PUBLIC_NSE_EOD'))})</div>` : ''}
+                ${quals.length ? `<ul class="list-disc pl-4 text-[11px] text-theme-secondary space-y-0.5">${quals.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>` : ''}
+                ${missing.length ? `<div class="text-[10px] font-mono text-amber-400">Missing Evidence: ${escapeHtml(missing.join(', '))}</div>` : ''}
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      if (valEl) {
+        const wf = data?.historical_validation || {};
+        if (wf.status === 'AVAILABLE_ON_REQUEST') {
+          valEl.textContent = wf.detail || 'Walk-forward validation available on demand (click Run Walk-Forward).';
+        } else if (wf.status !== 'AVAILABLE') {
+          valEl.textContent = `Historical validation: ${wf.validation_state || wf.status || 'UNAVAILABLE'}${wf.reason ? ` (${wf.reason})` : ''}`;
+        } else {
+          const ov = wf.overall_descriptive || {};
+          const h1 = wf.chronological_first_half || {};
+          const oos = wf.chronological_second_half_oos || {};
+          const prov = wf.archive_provenance || {};
+          const fmtPf = (m) => {
+            if (m?.profit_factor !== null && m?.profit_factor !== undefined) return String(m.profit_factor);
+            if (m?.profit_factor_status === 'INFINITE_NO_LOSSES') return 'No Losses (Inf)';
+            return 'N/A';
+          };
+          const fmtPct = (v) => (v !== null && v !== undefined ? `${v}%` : 'N/A');
+          const pfWarn = ov.profit_factor !== null && ov.profit_factor !== undefined && ov.profit_factor < 1
+            ? ' (Profit factor below 1 means gross losses exceed gross profits under the reported calculation.)'
+            : '';
+          valEl.innerHTML = `
+            <div class="space-y-1.5">
+              <div><b>Historical Walk-Forward Validation (${escapeHtml(String(prov.session_count ?? '--'))} sessions · ${escapeHtml(String(prov.earliest_session ?? '--'))} → ${escapeHtml(String(prov.latest_session ?? '--'))} · ${escapeHtml(String(wf.holding_sessions ?? 5))}d hold, ${escapeHtml(String(wf.round_trip_cost_bps ?? 20))} bps cost):</b></div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px]">
+                <div><span class="text-theme-secondary">Completed Trades:</span> ${escapeHtml(String(wf.resolved_trades ?? 0))} (${escapeHtml(String(wf.unresolved_or_excluded ?? 0))} excluded)</div>
+                <div><span class="text-theme-secondary">Winning Trades:</span> ${escapeHtml(String(ov.win_count ?? 0))} (${escapeHtml(fmtPct(ov.win_rate_pct))})</div>
+                <div><span class="text-theme-secondary">Avg Return After Costs:</span> ${escapeHtml(fmtPct(ov.avg_net_return_pct))}</div>
+                <div><span class="text-theme-secondary">Profit Factor:</span> ${escapeHtml(fmtPf(ov))}</div>
+                <div><span class="text-theme-secondary">Max Historical Drawdown:</span> ${escapeHtml(fmtPct(ov.max_drawdown_pct))}</div>
+                <div><span class="text-theme-secondary">Out-of-Sample (2nd Half):</span> ${escapeHtml(String(oos.count ?? 0))} trades · ${escapeHtml(fmtPct(oos.win_rate_pct))} win · ${escapeHtml(fmtPct(oos.avg_net_return_pct))} net · PF ${escapeHtml(fmtPf(oos))} · DD ${escapeHtml(fmtPct(oos.max_drawdown_pct))}</div>
+              </div>
+              <div class="text-[10px] opacity-85">
+                Win rate is not the same as profitability.${escapeHtml(pfWarn)} Maximum drawdown measures historical decline from a previous equity peak (compounded sequential trades). Historical performance does not guarantee future results.
+              </div>
+              ${wf.sample_size_warning ? `<div class="text-[10px] text-amber-400">${escapeHtml(wf.sample_size_warning)}</div>` : ''}
+              <details class="text-[10px] opacity-85">
+                <summary class="cursor-pointer font-semibold">Advanced Distribution &amp; First-Half Details</summary>
+                <div class="mt-1 font-mono space-y-0.5">
+                  <div>First Half: ${escapeHtml(String(h1.count ?? 0))} trades · Win ${escapeHtml(fmtPct(h1.win_rate_pct))} · Net ${escapeHtml(fmtPct(h1.avg_net_return_pct))} · PF ${escapeHtml(fmtPf(h1))} · DD ${escapeHtml(fmtPct(h1.max_drawdown_pct))}</div>
+                  <div>Median Net: ${escapeHtml(fmtPct(ov.median_net_return_pct))} · Avg Win: ${escapeHtml(fmtPct(ov.avg_winning_trade_pct))} · Avg Loss: ${escapeHtml(fmtPct(ov.avg_losing_trade_pct))} · Max Streak W/L: ${escapeHtml(String(ov.max_consecutive_wins ?? 0))}/${escapeHtml(String(ov.max_consecutive_losses ?? 0))}</div>
+                </div>
+              </details>
+            </div>
+          `;
+        }
+      }
+    }
+
+    async function loadEquityRecommendations(includeWalkforward = false) {
+      if (includeWalkforward && equityWalkforwardInFlight) return;
+      const seq = ++equityRecSeq;
+      const wfBtn = document.getElementById('equityRecWalkforwardBtn');
+      const refBtn = document.getElementById('equityRecRefreshBtn');
+      const valEl = document.getElementById('equityRecValidationBar');
+      if (includeWalkforward) {
+        equityWalkforwardInFlight = true;
+        if (wfBtn) {
+          wfBtn.disabled = true;
+          wfBtn.classList.add('opacity-50', 'cursor-not-allowed');
+          wfBtn.textContent = 'Running Walk-Forward...';
+        }
+        if (refBtn) {
+          refBtn.disabled = true;
+          refBtn.classList.add('opacity-50', 'cursor-not-allowed');
+        }
+        if (valEl) {
+          valEl.textContent = 'Running causal walk-forward validation across historical EOD sessions (may take ~15–20 seconds)...';
+        }
+      }
+      const wfParam = includeWalkforward ? '&include_walkforward=1' : '';
+      try {
+        const res = await apiFetch(`/api/recommendations/equities?limit=10${wfParam}`);
+        if (seq !== equityRecSeq) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        renderEquityRecommendations(data);
+      } catch (_err) {
+        if (seq !== equityRecSeq) return;
+        renderEquityRecommendations({
+          market_regime: 'UNAVAILABLE',
+          no_actionable_reason: 'Unable to reach /api/recommendations/equities.',
+          buy_candidates: [],
+          watch_candidates: [],
+          rejected_samples: [],
+        });
+      } finally {
+        if (includeWalkforward) {
+          equityWalkforwardInFlight = false;
+          if (wfBtn) {
+            wfBtn.disabled = false;
+            wfBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            wfBtn.textContent = 'Run Walk-Forward';
+          }
+          if (refBtn) {
+            refBtn.disabled = false;
+            refBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+          }
+        }
+      }
+    }
+
+    let lifecycleStateCache = null;
+    let lifecycleActiveFilter = 'ALL';
+    let lifecyclePageLimit = 25;
+    let lifecyclePageOffset = 0;
+    let lifecycleReqSeq = 0;
+
+    function lifecycleBadgeClass(state) {
+      if (state === 'CONFIRMED') return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40';
+      if (state === 'DEVELOPING') return 'bg-sky-500/15 text-sky-400 border-sky-500/40';
+      if (state === 'WEAKENING') return 'bg-amber-500/15 text-amber-400 border-amber-500/40';
+      if (state === 'INVALIDATED') return 'bg-rose-500/15 text-rose-400 border-rose-500/40';
+      return 'bg-slate-500/15 text-slate-300 border-slate-500/40';
+    }
+
+    function renderOpportunityLifecycle(data) {
+      lifecycleStateCache = data;
+      const freshBadge = document.getElementById('lifecycleFreshnessBadge');
+      const summaryEl = document.getElementById('lifecycleSummaryBar');
+      const cardsEl = document.getElementById('lifecycleCards');
+
+      if (freshBadge) {
+        freshBadge.textContent = `${data?.data_freshness || 'HISTORICAL_EOD'} · ${data?.session_date || '--'}`;
+      }
+
+      const sc = data?.state_counts || {};
+      const selState = data?.selected_state || lifecycleActiveFilter || 'ALL';
+      const matchedCnt = Number(data?.matched_count ?? (Array.isArray(data?.assessments) ? data.assessments.length : 0));
+      const returnedCnt = Number(data?.returned_count ?? (Array.isArray(data?.assessments) ? data.assessments.length : 0));
+      const offsetVal = Number(data?.offset ?? lifecyclePageOffset ?? 0);
+      const hasPrev = Boolean(data?.has_prev);
+      const hasNext = Boolean(data?.has_next);
+
+      const rSum = data?.ranking_summary || {};
+      if (summaryEl) {
+        const suitNote = rSum.suitability_banner
+          ? `<div class="mt-1 font-sans ${rSum.has_suitable_opportunities ? 'text-emerald-400' : 'text-amber-400'}">${escapeHtml(rSum.suitability_banner)}</div>`
+          : '';
+        summaryEl.innerHTML =
+          `<b>Lifecycle Summary:</b> `
+          + `Developing: ${escapeHtml(String(sc.DEVELOPING ?? 0))} · `
+          + `Confirmed: ${escapeHtml(String(sc.CONFIRMED ?? 0))} · `
+          + `Weakening: ${escapeHtml(String(sc.WEAKENING ?? 0))} · `
+          + `Invalidated: ${escapeHtml(String(sc.INVALIDATED ?? 0))} · `
+          + `Insufficient Data: ${escapeHtml(String(sc.INSUFFICIENT_DATA ?? 0))} · `
+          + `Unavailable: ${escapeHtml(String(sc.UNAVAILABLE ?? 0))}`
+          + ` <span class="text-sky-400">| Filter: ${escapeHtml(String(selState))} (${escapeHtml(String(matchedCnt))} total)</span>${suitNote}`;
+      }
+
+      const pageInfoEl = document.getElementById('lifecyclePageInfo');
+      const prevBtn = document.getElementById('lifecyclePrevBtn');
+      const nextBtn = document.getElementById('lifecycleNextBtn');
+      if (pageInfoEl) {
+        if (matchedCnt === 0 || returnedCnt === 0) {
+          pageInfoEl.textContent = `Showing 0 of ${matchedCnt}`;
+        } else {
+          const startIdx = offsetVal + 1;
+          const endIdx = offsetVal + returnedCnt;
+          pageInfoEl.textContent = `Showing ${startIdx}–${endIdx} of ${matchedCnt}`;
+        }
+      }
+      if (prevBtn) prevBtn.disabled = !hasPrev;
+      if (nextBtn) nextBtn.disabled = !hasNext;
+
+      if (!cardsEl) return;
+      const filtered = Array.isArray(data?.assessments) ? data.assessments : [];
+
+      if (!filtered.length) {
+        cardsEl.innerHTML = `<div class="col-span-full text-xs text-theme-secondary py-3 text-center">No assessments found for filter ${escapeHtml(String(selState))}.</div>`;
+        return;
+      }
+
+      cardsEl.innerHTML = filtered.map((a) => {
+        const st = String(a.lifecycle_state || 'UNAVAILABLE');
+        const cls = lifecycleBadgeClass(st);
+        const dt = a.decision_timing || {};
+        const swingDt = dt.swing || {};
+        const intraDt = dt.intraday || {};
+        const dtState = String(dt.primary_decision_state || swingDt.decision_state || 'WAIT');
+        const dtCls = dtState === 'ENTRY CONDITIONS MET'
+          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+          : (dtState === 'SETUP DEVELOPING'
+            ? 'bg-sky-500/15 text-sky-400 border-sky-500/40'
+            : (dtState === 'THESIS WEAKENING'
+              ? 'bg-amber-500/15 text-amber-400 border-amber-500/40'
+              : (dtState === 'THESIS INVALIDATED'
+                ? 'bg-rose-500/15 text-rose-400 border-rose-500/40'
+                : 'bg-slate-500/15 text-slate-300 border-slate-500/40')));
+        const lv = a.structural_levels || {};
+        const sup = Array.isArray(a.supporting_evidence) ? a.supporting_evidence : [];
+        const warn = Array.isArray(a.warning_conditions) ? a.warning_conditions : [];
+        const miss = Array.isArray(a.missing_evidence) ? a.missing_evidence : [];
+        const strg = Array.isArray(a.strengthening_conditions) ? a.strengthening_conditions : [];
+        const inv = Array.isArray(a.invalidation_conditions) ? a.invalidation_conditions : [];
+        const blockers = Array.isArray(swingDt.blocking_conditions) ? swingDt.blocking_conditions : [];
+        const prog = a.setup_progression || {};
+        const progState = String(prog.progression_state || 'UNCHANGED');
+        const progCls = progState === 'IMPROVING'
+          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+          : (progState === 'DETERIORATING'
+            ? 'bg-amber-500/15 text-amber-400 border-amber-500/40'
+            : (progState === 'INVALIDATED'
+              ? 'bg-rose-500/15 text-rose-400 border-rose-500/40'
+              : 'bg-slate-500/15 text-slate-300 border-slate-500/40'));
+        const impSig = Array.isArray(prog.improving_signals) ? prog.improving_signals : [];
+        const detSig = Array.isArray(prog.deteriorating_signals) ? prog.deteriorating_signals : [];
+        const oppRank = a.opportunity_ranking || {};
+        return `
+          <div class="sub-card-theme border border-theme rounded-xl p-3.5 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="font-mono text-[11px] text-sky-400 font-bold">#${escapeHtml(String(oppRank.rank ?? '--'))}</span>
+                <span class="font-bold text-theme-primary">${escapeHtml(a.symbol || '--')}</span>
+                <span class="tl-badge-sm border font-mono font-bold ${cls}">${escapeHtml(st)}</span>
+                <span class="tl-badge-sm border font-mono font-bold ${dtCls}">${escapeHtml(dtState)}</span>
+                <span class="tl-badge-sm border font-mono ${progCls}">${escapeHtml(progState)}</span>
+              </div>
+              <span class="text-[10px] font-mono text-theme-secondary">${escapeHtml(String(oppRank.priority_group || '--'))} (${escapeHtml(String(oppRank.ranking_score ?? '--'))}/100) · SWING: ${escapeHtml(a.data_freshness || 'HISTORICAL_EOD')} · ${escapeHtml(a.session_date || '--')}</span>
+            </div>
+            <div class="text-theme-primary">${escapeHtml(oppRank.ranking_explanation || dt.primary_explanation || a.explanation || '--')}</div>
+            <div class="text-[10px] font-mono text-theme-secondary">
+              Progression: ${escapeHtml(progState)} · Swing: ${escapeHtml(String(swingDt.decision_state || dtState))} (${escapeHtml(String(swingDt.data_freshness || a.data_freshness || 'HISTORICAL_EOD'))}) · Intraday: ${escapeHtml(String(intraDt.decision_state || 'INSUFFICIENT DATA'))} (${escapeHtml(String(intraDt.data_freshness || 'UNAVAILABLE'))})
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 text-[11px] font-mono">
+              <div><span class="text-theme-secondary">Close (${escapeHtml(String(a.price_provenance?.exchange_session_date || a.session_date || '--'))}):</span> ${lv.last_eod_close !== null && lv.last_eod_close !== undefined ? `₹${escapeHtml(String(lv.last_eod_close))}` : '--'}</div>
+              <div><span class="text-theme-secondary">20D Avg:</span> ${lv.reference_20d_sma !== null && lv.reference_20d_sma !== undefined ? `₹${escapeHtml(String(lv.reference_20d_sma))}` : '--'}</div>
+              <div><span class="text-theme-secondary">20D High:</span> ${lv.reference_20d_closing_high !== null && lv.reference_20d_closing_high !== undefined ? `₹${escapeHtml(String(lv.reference_20d_closing_high))}` : '--'}</div>
+            </div>
+            ${a.price_provenance?.staleness_warning ? `<div class="text-[10px] text-amber-400">${escapeHtml(a.price_provenance.staleness_warning)} (Source: ${escapeHtml(String(a.price_provenance.source || 'PUBLIC_NSE_EOD'))})</div>` : ''}
+            <details class="text-[11px]">
+              <summary class="cursor-pointer text-sky-400 font-semibold">Inspect Lifecycle Breakdown</summary>
+              <div class="mt-2 space-y-1.5 text-theme-secondary">
+                <div><b class="text-theme-primary">Setup progression:</b> <span class="font-mono">${escapeHtml(progState)}</span> — ${escapeHtml(prog.explanation || '--')}</div>
+                ${impSig.length ? `<div><b class="text-emerald-400">Improving signals (completed sessions):</b><ul class="list-disc pl-4">${impSig.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
+                ${detSig.length ? `<div><b class="text-amber-400">Deteriorating signals:</b><ul class="list-disc pl-4">${detSig.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
+                <div><b class="text-theme-primary">Decision timing:</b> Swing = <span class="font-mono">${escapeHtml(String(swingDt.decision_state || dtState))}</span> (${escapeHtml(String(swingDt.data_provenance || 'PUBLIC_NSE_EOD'))}) · Intraday = <span class="font-mono">${escapeHtml(String(intraDt.decision_state || 'INSUFFICIENT DATA'))}</span> (${escapeHtml(String(intraDt.data_freshness || 'UNAVAILABLE'))})</div>
+                ${intraDt.explanation ? `<div><b class="text-theme-primary">Intraday gate:</b> ${escapeHtml(intraDt.explanation)}</div>` : ''}
+                ${blockers.length ? `<div><b class="text-amber-400">Blocking conditions:</b><ul class="list-disc pl-4">${blockers.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
+                <div><b class="text-theme-primary">Why identified / codes:</b> <span class="font-mono">${escapeHtml((a.reason_codes || []).join(', ') || 'NONE')}</span></div>
+                ${sup.length ? `<div><b class="text-emerald-400">Supporting evidence:</b><ul class="list-disc pl-4">${sup.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
+                ${warn.length ? `<div><b class="text-amber-400">Weakening / warnings:</b><ul class="list-disc pl-4">${warn.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
+                ${miss.length ? `<div><b class="text-slate-300">Missing evidence:</b> <span class="font-mono">${escapeHtml(miss.join(', '))}</span></div>` : ''}
+                ${strg.length ? `<div><b class="text-sky-400">What would strengthen this setup:</b><ul class="list-disc pl-4">${strg.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
+                ${inv.length ? `<div><b class="text-rose-400">What would invalidate this setup:</b><ul class="list-disc pl-4">${inv.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
+                <div class="text-[10px] opacity-80">Reference-only historical levels. No automated orders or fabricated price targets.</div>
+              </div>
+            </details>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function loadOpportunityLifecycle() {
+      const seq = ++lifecycleReqSeq;
+      const symInput = document.getElementById('lifecycleSymbolInput');
+      const sym = (symInput?.value || '').trim().toUpperCase();
+      const symParam = sym ? `&symbol=${encodeURIComponent(sym)}` : '';
+      const stateParam = `&state=${encodeURIComponent(lifecycleActiveFilter || 'ALL')}`;
+      const limitParam = `limit=${encodeURIComponent(String(lifecyclePageLimit || 25))}`;
+      const offsetParam = `&offset=${encodeURIComponent(String(Math.max(0, lifecyclePageOffset || 0)))}`;
+      const cardsEl = document.getElementById('lifecycleCards');
+      const prevBtn = document.getElementById('lifecyclePrevBtn');
+      const nextBtn = document.getElementById('lifecycleNextBtn');
+      if (prevBtn) prevBtn.disabled = true;
+      if (nextBtn) nextBtn.disabled = true;
+      if (cardsEl) {
+        cardsEl.innerHTML = `<div class="col-span-full text-xs text-theme-secondary py-3 text-center">Loading ${escapeHtml(lifecycleActiveFilter || 'ALL')} lifecycle assessments...</div>`;
+      }
+      try {
+        const res = await apiFetch(`/api/opportunities/lifecycle?${limitParam}${offsetParam}${stateParam}${symParam}`);
+        if (seq !== lifecycleReqSeq) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (seq !== lifecycleReqSeq) return;
+        renderOpportunityLifecycle(data);
+      } catch (_err) {
+        if (seq !== lifecycleReqSeq) return;
+        renderOpportunityLifecycle({
+          selected_state: lifecycleActiveFilter || 'ALL',
+          matched_count: 0,
+          returned_count: 0,
+          offset: 0,
+          has_prev: false,
+          has_next: false,
+          data_freshness: 'UNAVAILABLE',
+          session_date: '--',
+          state_counts: { DEVELOPING: 0, CONFIRMED: 0, WEAKENING: 0, INVALIDATED: 0, INSUFFICIENT_DATA: 0, UNAVAILABLE: 0 },
+          assessments: [],
+        });
+      }
+    }
+
+    document.getElementById('lifecycleRefreshBtn')?.addEventListener('click', () => {
+      lifecyclePageOffset = 0;
+      loadOpportunityLifecycle();
+    });
+    document.getElementById('lifecycleSymbolInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        lifecyclePageOffset = 0;
+        loadOpportunityLifecycle();
+      }
+    });
+    document.getElementById('lifecyclePageSizeSelect')?.addEventListener('change', (e) => {
+      const val = parseInt(e.target?.value || '25', 10);
+      lifecyclePageLimit = [10, 25, 50].includes(val) ? val : 25;
+      lifecyclePageOffset = 0;
+      loadOpportunityLifecycle();
+    });
+    document.getElementById('lifecyclePrevBtn')?.addEventListener('click', () => {
+      lifecyclePageOffset = Math.max(0, lifecyclePageOffset - lifecyclePageLimit);
+      loadOpportunityLifecycle();
+    });
+    document.getElementById('lifecycleNextBtn')?.addEventListener('click', () => {
+      lifecyclePageOffset = lifecyclePageOffset + lifecyclePageLimit;
+      loadOpportunityLifecycle();
+    });
+    document.querySelectorAll('[data-lifecycle-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        lifecycleActiveFilter = btn.getAttribute('data-lifecycle-filter') || 'ALL';
+        lifecyclePageOffset = 0;
+        document.querySelectorAll('[data-lifecycle-filter]').forEach((b) => {
+          const active = b === btn;
+          b.className = active
+            ? 'px-2.5 py-1 rounded border border-sky-500 bg-sky-500/15 text-sky-400 font-semibold'
+            : 'px-2.5 py-1 rounded border border-theme sub-card-theme text-theme-secondary';
+        });
+        loadOpportunityLifecycle();
+      });
+    });
+
+    document.getElementById('equityRecRefreshBtn')?.addEventListener('click', () => {
+      loadEquityRecommendations(false);
+      loadOpportunityLifecycle();
+    });
+    document.getElementById('equityRecWalkforwardBtn')?.addEventListener('click', () => loadEquityRecommendations(true));
+
     // Initialize and auto-refresh every 5 seconds
     renderWorkspaceModeButtons();
     syncDefaultArchiveOnLaunch().finally(() => {
@@ -12090,6 +12604,8 @@
     loadPersonalWatchlist();
     loadAdminResearchPanel();
     loadNiftyRecommendations();
+    loadEquityRecommendations(false);
+    loadOpportunityLifecycle();
     setInterval(refreshScan, 5000);
   </script>
 </body>

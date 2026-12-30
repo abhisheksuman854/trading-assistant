@@ -986,6 +986,29 @@ class TradeLensAppRuntime:
         preferences = self._load_broker_preferences()
         preference_eligibility = self._compute_preference_eligibility(providers_payload)
 
+        from backend.app.core.market_data_router import (
+            MarketDataSourceRouter,
+            build_broker_capability_matrix,
+        )
+
+        capability_matrix = build_broker_capability_matrix(providers_payload)
+        eod_archive = self.default_eod_archive_source()
+        eod_latest: Optional[str] = None
+        try:
+            eod_svc = self.get_public_nse_eod_service(eod_archive)
+            sync_state_path = self.state_dir / "eod_sync_status.json"
+            sync_st = eod_svc.get_sync_status(archive_source=eod_archive, sync_state_path=sync_state_path)
+            if sync_st.get("validation_status") == "VALIDATED":
+                eod_latest = sync_st.get("last_imported_session_date") or sync_st.get("last_validated_session_date")
+        except Exception:
+            eod_latest = None
+        router = MarketDataSourceRouter(
+            selected_broker=preferences.get("market_data"),
+            capability_matrix=capability_matrix,
+            eod_archive_source=eod_archive,
+            eod_latest_session=eod_latest,
+        )
+
         payload = {
             "order_execution_enabled": False,
             "read_only": True,
@@ -993,7 +1016,40 @@ class TradeLensAppRuntime:
             "providers": providers_payload,
             "preferences": preferences,
             "preference_eligibility": preference_eligibility,
+            "market_data_routing": {
+                "status": router.resolve_global_status(),
+                "capability_matrix": capability_matrix,
+            },
         }
+        return redact_payload(
+            payload,
+            extra_secrets=self._collect_all_secrets(),
+            environ=self.environ,
+        )
+
+    def get_equity_recommendations_payload(
+        self,
+        *,
+        archive_source: str = "candidate_34",
+        limit: int = 20,
+        min_turnover_cr: float = 1.0,
+        include_rejected: bool = True,
+        include_walkforward: bool = False,
+    ) -> Dict[str, Any]:
+        """Return deterministic, evidence-backed NSE equity recommendations from verified EOD data."""
+        from backend.app.core.equity_recommendations import evaluate_nse_equity_recommendations
+
+        lim = max(1, min(50, int(limit)))
+        min_turn = max(0.0, float(min_turnover_cr))
+        svc = self.get_public_nse_eod_service(archive_source)
+        payload = evaluate_nse_equity_recommendations(
+            svc.data_root,
+            archive_source=archive_source,
+            limit=lim,
+            min_turnover_cr=min_turn,
+            include_rejected=include_rejected,
+            include_walkforward=include_walkforward,
+        )
         return redact_payload(
             payload,
             extra_secrets=self._collect_all_secrets(),
@@ -1378,6 +1434,77 @@ class TradeLensAppRuntime:
             environ=self.environ,
         )
 
+    def get_equity_recommendations_payload(
+        self,
+        *,
+        archive_source: str = "candidate_34",
+        limit: int = 20,
+        min_turnover_cr: float = 1.0,
+        include_rejected: bool = True,
+        include_walkforward: bool = False,
+    ) -> Dict[str, Any]:
+        """Return deterministic, evidence-backed NSE equity recommendations from verified EOD data."""
+        from backend.app.core.equity_recommendations import evaluate_nse_equity_recommendations
+
+        lim = max(1, min(50, int(limit)))
+        min_turn = max(0.0, float(min_turnover_cr))
+        svc = self.get_public_nse_eod_service(archive_source)
+        payload = evaluate_nse_equity_recommendations(
+            svc.data_root,
+            archive_source=archive_source,
+            limit=lim,
+            min_turnover_cr=min_turn,
+            include_rejected=include_rejected,
+            include_walkforward=include_walkforward,
+        )
+        return redact_payload(
+            payload,
+            extra_secrets=self._collect_all_secrets(),
+            environ=self.environ,
+        )
+
+    def get_opportunity_lifecycle_payload(
+        self,
+        *,
+        archive_source: str = "candidate_34",
+        symbol: Optional[str] = None,
+        state: Optional[str] = None,
+        limit: int = 25,
+        offset: int = 0,
+        min_turnover_cr: float = 1.0,
+    ) -> Dict[str, Any]:
+        """Return deterministic Trade Opportunity Lifecycle Intelligence from verified EOD data."""
+        from backend.app.core.opportunity_lifecycle import evaluate_opportunity_lifecycle
+
+        lim = max(1, min(50, int(limit)))
+        off = max(0, int(offset))
+        min_turn = max(0.0, float(min_turnover_cr))
+        snap = self.health.evaluate()
+        in_hours = bool((snap.get("signals") or {}).get("in_trading_hours"))
+        data_status = str(snap.get("data_status") or "UNAVAILABLE")
+        intraday_freshness = "LIVE" if (in_hours and data_status == "LIVE") else (
+            "STALE" if data_status == "STALE" else "UNAVAILABLE"
+        )
+        svc = self.get_public_nse_eod_service(archive_source)
+        payload = evaluate_opportunity_lifecycle(
+            svc.data_root,
+            archive_source=archive_source,
+            symbol=symbol,
+            state=state,
+            limit=lim,
+            offset=off,
+            min_turnover_cr=min_turn,
+            intraday_state_dir=self.state_dir,
+            intraday_freshness=intraday_freshness,
+            in_trading_hours=in_hours,
+            intraday_provenance="WEBSOCKET_V2_LIVE" if intraday_freshness == "LIVE" else "UNAVAILABLE",
+        )
+        return redact_payload(
+            payload,
+            extra_secrets=self._collect_all_secrets(),
+            environ=self.environ,
+        )
+
     def get_scanner_status_payload(self) -> Dict[str, Any]:
         from backend.app.core.market_scanner import inspect_local_scanner_data_status
 
@@ -1473,6 +1600,35 @@ class TradeLensAppRuntime:
             environ=self.environ,
         )
 
+    def get_equity_recommendations_payload(
+        self,
+        *,
+        archive_source: str = "candidate_34",
+        limit: int = 20,
+        min_turnover_cr: float = 1.0,
+        include_rejected: bool = True,
+        include_walkforward: bool = False,
+    ) -> Dict[str, Any]:
+        """Return deterministic, evidence-backed NSE equity recommendations from verified EOD data."""
+        from backend.app.core.equity_recommendations import evaluate_nse_equity_recommendations
+
+        lim = max(1, min(50, int(limit)))
+        min_turn = max(0.0, float(min_turnover_cr))
+        svc = self.get_public_nse_eod_service(archive_source)
+        payload = evaluate_nse_equity_recommendations(
+            svc.data_root,
+            archive_source=archive_source,
+            limit=lim,
+            min_turnover_cr=min_turn,
+            include_rejected=include_rejected,
+            include_walkforward=include_walkforward,
+        )
+        return redact_payload(
+            payload,
+            extra_secrets=self._collect_all_secrets(),
+            environ=self.environ,
+        )
+
     def get_broker_data_service(self):
         from backend.app.brokers.adapters.angel_one_adapter import AngelOneBrokerAdapter
         from backend.app.brokers.contracts import ProviderId
@@ -1527,6 +1683,35 @@ class TradeLensAppRuntime:
                 round_trip_cost_bps=round_trip_cost_bps,
                 min_turnover_cr=min_turnover_cr,
             )
+        return redact_payload(
+            payload,
+            extra_secrets=self._collect_all_secrets(),
+            environ=self.environ,
+        )
+
+    def get_equity_recommendations_payload(
+        self,
+        *,
+        archive_source: str = "candidate_34",
+        limit: int = 20,
+        min_turnover_cr: float = 1.0,
+        include_rejected: bool = True,
+        include_walkforward: bool = False,
+    ) -> Dict[str, Any]:
+        """Return deterministic, evidence-backed NSE equity recommendations from verified EOD data."""
+        from backend.app.core.equity_recommendations import evaluate_nse_equity_recommendations
+
+        lim = max(1, min(50, int(limit)))
+        min_turn = max(0.0, float(min_turnover_cr))
+        svc = self.get_public_nse_eod_service(archive_source)
+        payload = evaluate_nse_equity_recommendations(
+            svc.data_root,
+            archive_source=archive_source,
+            limit=lim,
+            min_turnover_cr=min_turn,
+            include_rejected=include_rejected,
+            include_walkforward=include_walkforward,
+        )
         return redact_payload(
             payload,
             extra_secrets=self._collect_all_secrets(),
@@ -2217,6 +2402,65 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                     payload = runtime.get_nifty_recommendations_payload(
                         horizon=horizon,
                         archive_source=archive,
+                    )
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)}, allowed_origin=dec.allowed_origin)
+                    return
+                self._send_json(200, payload, allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/recommendations/equities":
+                archive = query.get("archive", ["candidate_34"])[0]
+                try:
+                    lim = int(query.get("limit", ["12"])[0])
+                    if lim < 1 or lim > 50:
+                        raise ValueError("limit must be between 1 and 50")
+                    min_turn = float(query.get("min_turnover_cr", ["1.0"])[0])
+                    inc_wf = query.get("include_walkforward", ["0"])[0] in ("1", "true", "yes")
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)}, allowed_origin=dec.allowed_origin)
+                    return
+                try:
+                    payload = runtime.get_equity_recommendations_payload(
+                        archive_source=archive,
+                        limit=lim,
+                        min_turnover_cr=min_turn,
+                        include_rejected=True,
+                        include_walkforward=inc_wf,
+                    )
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)}, allowed_origin=dec.allowed_origin)
+                    return
+                self._send_json(200, payload, allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/opportunities/lifecycle":
+                archive = query.get("archive", ["candidate_34"])[0]
+                raw_symbol = query.get("symbol", [""])[0].strip().upper()
+                raw_state = query.get("state", ["ALL"])[0].strip().upper()
+                try:
+                    if raw_symbol and not all(c.isalnum() or c in ("-", "&", "_") for c in raw_symbol):
+                        raise ValueError("symbol contains invalid characters")
+                    lim = int(query.get("limit", ["25"])[0])
+                    if lim < 1 or lim > 50:
+                        raise ValueError("limit must be between 1 and 50")
+                    off = int(query.get("offset", ["0"])[0])
+                    if off < 0:
+                        raise ValueError("offset must be >= 0")
+                    min_turn = float(query.get("min_turnover_cr", ["1.0"])[0])
+                    if min_turn < 0:
+                        raise ValueError("min_turnover_cr must be >= 0")
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)}, allowed_origin=dec.allowed_origin)
+                    return
+                try:
+                    payload = runtime.get_opportunity_lifecycle_payload(
+                        archive_source=archive,
+                        symbol=raw_symbol or None,
+                        state=raw_state,
+                        limit=lim,
+                        offset=off,
+                        min_turnover_cr=min_turn,
                     )
                 except ValueError as ve:
                     self._send_json(400, {"error": str(ve)}, allowed_origin=dec.allowed_origin)
