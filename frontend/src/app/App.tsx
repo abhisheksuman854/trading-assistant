@@ -4,6 +4,7 @@ import { EmptyState, PageHeader, StatusIndicator } from '../components/shared';
 import { Card } from '../components/ui';
 import { BrokerConnectionsPanel } from '../features/brokers/components';
 import { MarketIntelligencePage } from '../features/market-intelligence/components';
+import { OpportunityScannerPage } from '../features/opportunity-scanner/components';
 import { useUserPreferencesStore } from '../stores/useUserPreferencesStore';
 import { useWorkspaceStore } from '../stores/useWorkspaceStore';
 
@@ -19,6 +20,8 @@ export function App() {
         <BrokerConnectionsPanel />
       ) : activeTab === 'intelligence' ? (
         <MarketIntelligencePage />
+      ) : activeTab === 'scanner' ? (
+        <OpportunityScannerPage />
       ) : (
         <Card className="space-y-4">
           <PageHeader

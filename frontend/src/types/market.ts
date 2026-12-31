@@ -38,14 +38,21 @@ export interface ScanResponse {
 export interface MarketIndexQuote {
   readonly name?: string;
   readonly symbol?: string;
+  readonly value?: number | null;
+  readonly previous_close?: number | null;
   readonly close?: number | null;
   readonly open?: number | null;
   readonly high?: number | null;
   readonly low?: number | null;
   readonly ltp?: number | null;
+  readonly change_pts?: number | null;
   readonly change_pct?: number | null;
   readonly provenance?: string;
   readonly data_status?: string;
+  readonly data_source?: string;
+  readonly freshness_status?: string;
+  readonly is_live?: boolean;
+  readonly last_updated_at?: string | null;
   readonly timestamp?: string | null;
 }
 

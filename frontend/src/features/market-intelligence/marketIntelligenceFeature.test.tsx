@@ -9,6 +9,7 @@ import type {
   MarketIntelligenceResponse,
   ScanResponse,
 } from '../../types';
+import { IndexOverviewPanel } from './components/IndexOverviewPanel';
 import { MarketIntelligencePage } from './components/MarketIntelligencePage';
 import { MarketSessionStatus } from './components/MarketSessionStatus';
 import { resolveWorkspaceMode } from './hooks/useWorkspaceMode';
@@ -463,5 +464,48 @@ describe('Chunk 5 Feature 3: Market Intelligence & Historical/Live Workspace Sel
       expect(screen.getByText('24,111.11')).toBeInTheDocument();
     });
     expect(screen.queryByText('22,999.99')).not.toBeInTheDocument();
+  });
+
+  it('renders live /api/scan index prices from value field and keeps missing prices Unavailable', () => {
+    const liveStatus = makeStatusPayload({
+      selectedBroker: 'angel_one',
+      authenticated: true,
+      liveAvailable: true,
+      readiness: 'LIVE_DATA_READY',
+      freshness: 'LIVE',
+      marketSession: 'REGULAR_MARKET_HOURS',
+    }).market_data_routing!.status;
+
+    const scanWithValues: ScanResponse = {
+      ...makeScanPayload({ live: true }),
+      indices: [
+        { symbol: 'NIFTY 50', value: 25092.45, previous_close: 25078.65, change_pts: 13.8, change_pct: 0.06, data_source: 'REST_SNAPSHOT', last_updated_at: '2026-12-31T12:37:28' },
+        { symbol: 'BANKNIFTY', value: 62366.9, previous_close: 62653.45, change_pts: -286.55, change_pct: -0.46, data_source: 'REST_SNAPSHOT', last_updated_at: '2026-12-31T12:37:28' },
+        { symbol: 'FINNIFTY', value: 27450.1, change_pct: 0.25, data_source: 'REST_SNAPSHOT' },
+        { symbol: 'MIDCPNIFTY', value: 13210.0, change_pct: -0.2, data_source: 'REST_SNAPSHOT' },
+        { symbol: 'INDIA VIX', value: null, change_pct: 2.76, data_source: 'REST_SNAPSHOT' },
+      ],
+    };
+
+    render(
+      <IndexOverviewPanel
+        resolution={{
+          requestedMode: 'AUTO',
+          activeSource: 'LIVE_MARKET',
+          liveReady: true,
+          historicalAvailable: true,
+          reason: 'Live ready',
+        }}
+        routingStatus={liveStatus}
+        scanData={scanWithValues}
+        intelligenceData={null}
+      />,
+    );
+
+    expect(screen.getByText('25,092.45')).toBeInTheDocument();
+    expect(screen.getByText('62,366.9')).toBeInTheDocument();
+    expect(screen.getByText('27,450.1')).toBeInTheDocument();
+    expect(screen.getByText('13,210')).toBeInTheDocument();
+    expect(screen.getByText('Unavailable')).toBeInTheDocument();
   });
 });
