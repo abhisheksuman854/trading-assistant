@@ -222,10 +222,15 @@ describe('Chunk 5 Feature 5: Trade Recommendations & Vetoed Gatekeeper', () => {
     expect(screen.getByText('FINEORG')).toBeInTheDocument();
     expect(screen.getByText('DIFFNKG')).toBeInTheDocument();
 
-    // Open detail panel for FINEORG and verify no fabricated SL/Target
+    // Open detail panel for FINEORG and verify no fabricated SL/Target and Beginner WATCH sections
     const inspectBtns = screen.getAllByRole('button', { name: 'Inspect Details' });
     fireEvent.click(inspectBtns[1]!);
     expect(screen.getByLabelText('Recommendation details for FINEORG')).toBeInTheDocument();
+    expect(screen.getByText('Why this stock is on the watchlist')).toBeInTheDocument();
+    expect(screen.getByText('What must happen before considering entry')).toBeInTheDocument();
+    expect(screen.getByText('What would invalidate this setup')).toBeInTheDocument();
+    expect(screen.getByText(/Data reference:/)).toBeInTheDocument();
+    expect(screen.queryByText('No pending entry upgrade conditions listed.')).not.toBeInTheDocument();
     expect(
       screen.getByText('Stop-loss / target references: Unavailable (TradeLens does not fabricate order prices or win probabilities).'),
     ).toBeInTheDocument();

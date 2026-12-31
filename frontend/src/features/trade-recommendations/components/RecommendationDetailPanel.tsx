@@ -17,13 +17,26 @@ export function RecommendationDetailPanel({
     item.qualification_reasons && item.qualification_reasons.length > 0
       ? item.qualification_reasons
       : (swing?.supporting_evidence ?? []);
-  const entryReqs = swing?.next_upgrade_requirements ?? [];
+  const entryReqs =
+    swing?.next_upgrade_requirements && swing.next_upgrade_requirements.length > 0
+      ? swing.next_upgrade_requirements
+      : item.entry_condition
+        ? [item.entry_condition]
+        : [];
   const blocking = swing?.blocking_conditions ?? [];
-  const invalidations = swing?.invalidation_conditions ?? [];
+  const invalidations =
+    swing?.invalidation_conditions && swing.invalidation_conditions.length > 0
+      ? swing.invalidation_conditions
+      : item.invalidation_condition
+        ? [item.invalidation_condition]
+        : [];
   const rejectReasons = item.rejection_reasons ?? [];
   const riskFlags = item.risk_flags ?? [];
   const missing = item.missing_evidence ?? [];
   const px = item.last_eod_close ?? item.price_provenance?.price;
+  const decUpper = String(item.decision ?? '').toUpperCase();
+  const isWatch = decUpper === 'WATCH';
+  const isBuy = decUpper === 'BUY';
 
   return (
     <Card className="space-y-4 border-brand/40" aria-label={`Recommendation details for ${item.symbol}`}>
@@ -35,8 +48,10 @@ export function RecommendationDetailPanel({
             <DataFreshnessIndicator freshness={item.data_freshness ?? 'HISTORICAL_EOD'} />
           </div>
           <p className="font-mono text-[11px] text-text-secondary">
-            Price: {typeof px === 'number' ? `₹${px.toFixed(2)}` : 'Unavailable'} · Session:{' '}
+            Data reference: {item.data_freshness ?? 'HISTORICAL_EOD'} · Price:{' '}
+            {typeof px === 'number' ? `₹${px.toFixed(2)}` : 'Unavailable'} · Session:{' '}
             {item.observation_date ?? 'Unavailable'} · Source: {item.data_source ?? 'PUBLIC_NSE_EOD'}
+            {item.strategy_version ? ` · Strategy: ${item.strategy_version}` : ''}
           </p>
           {item.price_provenance?.staleness_warning && (
             <p className="text-[11px] text-warning">{item.price_provenance.staleness_warning}</p>
@@ -49,7 +64,9 @@ export function RecommendationDetailPanel({
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Card subtle className="space-y-1.5">
-          <h4 className="text-xs font-bold text-text-primary">1. Current Decision &amp; 2. Why</h4>
+          <h4 className="text-xs font-bold text-text-primary">
+            {isWatch ? 'Why this stock is on the watchlist' : '1. Current Decision & Why'}
+          </h4>
           <RecommendationDecisionBadge decision={item.decision} showDescription />
           {item.explanation && <p className="text-xs text-text-primary">{item.explanation}</p>}
           {whyReasons.length > 0 && (
@@ -61,32 +78,48 @@ export function RecommendationDetailPanel({
           )}
         </Card>
 
-        <Card subtle className="space-y-1.5">
-          <h4 className="text-xs font-bold text-text-primary">3. Conditions to Satisfy &amp; 4. Invalidation</h4>
-          {entryReqs.length > 0 ? (
-            <div>
-              <div className="text-[11px] font-semibold text-text-primary">Entry readiness requirements:</div>
+        <Card subtle className="space-y-3">
+          <div className="space-y-1">
+            <h4 className="text-xs font-bold text-text-primary">
+              {isWatch
+                ? 'What must happen before considering entry'
+                : isBuy
+                  ? 'Confirmed setup & entry conditions (Read-Only)'
+                  : 'Entry & setup requirements'}
+            </h4>
+            {entryReqs.length > 0 ? (
               <ul className="list-disc space-y-0.5 pl-4 text-xs text-text-secondary">
                 {entryReqs.map((req, i) => (
                   <li key={i}>{req}</li>
                 ))}
               </ul>
-            </div>
-          ) : (
-            <p className="text-xs text-text-secondary">No pending entry upgrade conditions listed.</p>
-          )}
-          {invalidations.length > 0 ? (
-            <div>
-              <div className="text-[11px] font-semibold text-danger">Invalidation conditions:</div>
+            ) : (
+              <p className="text-xs text-text-secondary">
+                {missing.length > 0
+                  ? `Unavailable due to missing evidence (${missing.join(', ')}).`
+                  : isWatch
+                    ? 'Awaiting additional market confirmation; not ready for entry.'
+                    : 'Not applicable for current decision.'}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1">
+            <h4 className="text-xs font-bold text-danger">What would invalidate this setup</h4>
+            {invalidations.length > 0 ? (
               <ul className="list-disc space-y-0.5 pl-4 text-xs text-text-secondary">
                 {invalidations.map((inv, i) => (
                   <li key={i}>{inv}</li>
                 ))}
               </ul>
-            </div>
-          ) : (
-            <p className="text-xs text-text-secondary">No specific invalidation triggers returned.</p>
-          )}
+            ) : (
+              <p className="text-xs text-text-secondary">
+                {missing.length > 0
+                  ? `Structural invalidation level unavailable (${missing.join(', ')}).`
+                  : 'No structural invalidation level available for this decision.'}
+              </p>
+            )}
+          </div>
         </Card>
       </div>
 

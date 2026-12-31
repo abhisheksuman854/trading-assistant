@@ -117,8 +117,11 @@ export interface EquityRecommendationDetail {
   readonly data_source?: string;
   readonly price_provenance?: EquityPriceProvenance;
   readonly decision: RecommendationDecision | string;
+  readonly strategy_version?: string | null;
   readonly breakout_status?: string;
   readonly market_regime?: string;
+  readonly entry_condition?: string | null;
+  readonly invalidation_condition?: string | null;
   readonly last_eod_close?: number | null;
   readonly daily_change_pct?: number | null;
   readonly turnover_cr?: number | null;
