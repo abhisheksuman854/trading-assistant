@@ -1,0 +1,339 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../../app/App';
+import { ThemeProvider } from '../../app/providers/ThemeProvider';
+import { useBrokerStore } from '../brokers/stores/useBrokerStore';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
+import { TopShortlistedTradesPage } from './components/TopShortlistedTradesPage';
+import { VetoedGatekeeperPage } from './components/VetoedGatekeeperPage';
+
+function makeNiftyPayload() {
+  return {
+    instrument: 'NIFTY 50',
+    exchange: 'NSE',
+    horizon_filter: 'ALL',
+    market_regime: 'DOWNTREND',
+    intraday_suitable: false,
+    swing_suitable: true,
+    recommendations: [
+      {
+        horizon: 'SWING',
+        decision: 'WATCH',
+        market_regime: 'DOWNTREND',
+        data_freshness: 'HISTORICAL_EOD',
+        source_provenance: 'PUBLIC_NSE_EOD_CANDIDATE_34',
+        closed_candles_used: 36,
+        latest_timestamp: '2026-12-28',
+        entry_condition: 'Wait for daily close below 20D EMA (25572.84).',
+        invalidation_condition: 'Regime flip away from DOWNTREND.',
+        structural_levels: { support: 25163.55, pivot: 25343.22, resistance: 26150.55 },
+        known_limitations: ['Only 36 daily sessions available; EMA50 and EMA200 are INSUFFICIENT_HISTORY.'],
+        qualification_explanation: 'WATCH (Swing): Causal regime is DOWNTREND.',
+        technical_reasons: ['Close 25390.65 vs 20D EMA 25572.84 (below).'],
+      },
+      {
+        horizon: 'INTRADAY',
+        decision: 'NO_TRADE',
+        market_regime: 'DOWNTREND',
+        data_freshness: 'UNAVAILABLE',
+        source_provenance: 'PERSISTED_WS_V2',
+        closed_candles_used: 79,
+        latest_timestamp: '2026-12-31T10:10:00+05:30',
+        entry_condition: 'NO_TRADE — Requires active NSE regular session with LIVE WebSocket candles.',
+        invalidation_condition: null,
+        missing_evidence: ['NOT_LIVE_DATA (UNAVAILABLE)'],
+        qualification_explanation: 'NO_TRADE (Intraday): Market is not LIVE.',
+      },
+    ],
+    order_execution_enabled: false,
+  };
+}
+
+function makeEquityPayload() {
+  return {
+    status: 'AVAILABLE',
+    archive_source: 'candidate_34',
+    data_source: 'PUBLIC_NSE_EOD',
+    data_freshness: 'HISTORICAL_EOD',
+    session_date: '2026-12-28',
+    market_regime: 'DOWNTREND',
+    decision_counts: { BUY: 1, WATCH: 1, NO_TRADE: 1 },
+    no_actionable_reason: '0 BUY recommendations today: NIFTY 50 causal regime is DOWNTREND.',
+    buy_candidates: [
+      {
+        symbol: 'BUYTEST',
+        exchange: 'NSE',
+        decision: 'BUY',
+        data_freshness: 'HISTORICAL_EOD',
+        data_source: 'PUBLIC_NSE_EOD',
+        observation_date: '2026-12-28',
+        last_eod_close: 1250.0,
+        qualification_reasons: ['Confirmed 20D breakout'],
+        explanation: 'BUY (Research Signal, Historical EOD): BUYTEST confirmed breakout.',
+        opportunity_ranking: {
+          ranking_score: 88.2,
+          rank: 1,
+          priority_group: 'Top Opportunities',
+          lifecycle_state: 'CONFIRMED',
+        },
+        setup_progression: { progression_state: 'IMPROVING' },
+        decision_timing: {
+          swing: {
+            next_upgrade_requirements: [],
+            invalidation_conditions: ['Close below 1180'],
+          },
+        },
+      },
+    ],
+    watch_candidates: [
+      {
+        symbol: 'FINEORG',
+        exchange: 'NSE',
+        decision: 'WATCH',
+        data_freshness: 'HISTORICAL_EOD',
+        data_source: 'PUBLIC_NSE_EOD',
+        observation_date: '2026-12-28',
+        last_eod_close: 7624.5,
+        qualification_reasons: ['Close ₹7,624.50 above 20-day SMA'],
+        missing_evidence: ['INSUFFICIENT_50D_HISTORY'],
+        explanation: 'WATCH (Counter-Trend): FINEORG shows a confirmed 20D breakout.',
+        opportunity_ranking: {
+          ranking_score: 79.4,
+          rank: 2,
+          priority_group: 'Developing Opportunities',
+          lifecycle_state: 'DEVELOPING',
+        },
+        setup_progression: { progression_state: 'IMPROVING' },
+        decision_timing: {
+          swing: {
+            blocking_conditions: ['Broader NIFTY 50 market regime (DOWNTREND) does not support swing entries.'],
+            next_upgrade_requirements: ['NIFTY 50 regime shifts out of DOWNTREND'],
+            invalidation_conditions: ['Close below 20D SMA'],
+          },
+        },
+      },
+    ],
+    rejected_samples: [
+      {
+        symbol: 'DIFFNKG',
+        exchange: 'NSE',
+        decision: 'NO_TRADE',
+        data_freshness: 'HISTORICAL_EOD',
+        data_source: 'PUBLIC_NSE_EOD',
+        observation_date: '2026-12-28',
+        last_eod_close: 499.25,
+        rejection_reasons: ['Momentum softened below threshold'],
+        risk_flags: ['REGIME_CONFLICT'],
+        missing_evidence: ['FO_OI_UNAVAILABLE'],
+        explanation: 'NO_TRADE: DIFFNKG does not meet breakout and risk-quality thresholds.',
+        opportunity_ranking: {
+          ranking_score: 37.07,
+          rank: 74,
+          priority_group: 'Avoid / Invalidated',
+          lifecycle_state: 'INVALIDATED',
+        },
+        setup_progression: { progression_state: 'DETERIORATING' },
+        decision_timing: {
+          swing: {
+            blocking_conditions: ['Recent momentum or price structure has softened.'],
+          },
+        },
+      },
+    ],
+    order_execution_enabled: false,
+  };
+}
+
+function makeBrokerStatus() {
+  return {
+    order_execution_enabled: false,
+    read_only: true,
+    preferences: { market_data: null },
+    providers: [],
+    market_data_routing: {
+      status: {
+        selected_broker: null,
+        authenticated: false,
+        live_data_capability: 'UNAVAILABLE',
+        live_data_readiness: 'NO_BROKER_SELECTED',
+        market_session: 'MARKET_CLOSED',
+        active_live_source: null,
+        live_available: false,
+        freshness_state: 'UNAVAILABLE',
+        latest_observation_timestamp: null,
+        exchange_session_date: '2026-12-28',
+        unavailable_reason: 'No broker selected.',
+        historical_fallback: {
+          source: 'PUBLIC_NSE_EOD',
+          archive_source: 'candidate_34',
+          exchange_session_date: '2026-12-28',
+          data_freshness: 'HISTORICAL_EOD',
+          synced_for_today: false,
+        },
+        cross_broker_fallback_used: false,
+        order_execution_enabled: false,
+      },
+      capability_matrix: {},
+    },
+  };
+}
+
+describe('Chunk 5 Feature 5: Trade Recommendations & Vetoed Gatekeeper', () => {
+  beforeEach(() => {
+    useBrokerStore.getState().reset();
+    useWorkspaceStore.setState({
+      activeWorkspace: 'opportunities',
+      activeTab: 'shortlist',
+      workspaceMode: 'AUTO',
+      sidebarOpen: false,
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('renders NIFTY Intraday gate, NIFTY Swing historical provenance, and Equity BUY/WATCH/NO_TRADE', async () => {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => {
+      if (url.includes('/api/brokers/status')) {
+        return new Response(JSON.stringify(makeBrokerStatus()), { status: 200 });
+      }
+      if (url.includes('/api/recommendations/nifty')) {
+        return new Response(JSON.stringify(makeNiftyPayload()), { status: 200 });
+      }
+      if (url.includes('/api/recommendations/equities')) {
+        return new Response(JSON.stringify(makeEquityPayload()), { status: 200 });
+      }
+      throw new Error(`Unexpected call: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<TopShortlistedTradesPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('NIFTY 50 — Intraday')).toBeInTheDocument();
+    });
+
+    expect(screen.getByText('NIFTY 50 — Swing (Historical EOD)')).toBeInTheDocument();
+    expect(screen.getByText('LIVE GATE INACTIVE')).toBeInTheDocument();
+    expect(screen.getByText(/PUBLIC_NSE_EOD_CANDIDATE_34/)).toBeInTheDocument();
+
+    expect(screen.getByText('BUYTEST')).toBeInTheDocument();
+    expect(screen.getByText('FINEORG')).toBeInTheDocument();
+    expect(screen.getByText('DIFFNKG')).toBeInTheDocument();
+
+    // Open detail panel for FINEORG and verify no fabricated SL/Target
+    const inspectBtns = screen.getAllByRole('button', { name: 'Inspect Details' });
+    fireEvent.click(inspectBtns[1]!);
+    expect(screen.getByLabelText('Recommendation details for FINEORG')).toBeInTheDocument();
+    expect(
+      screen.getByText('Stop-loss / target references: Unavailable (TradeLens does not fabricate order prices or win probabilities).'),
+    ).toBeInTheDocument();
+
+    // Verify no broker auth or subscriptions triggered
+    const urls = fetchMock.mock.calls.map(([u]) => u);
+    expect(urls.some((u) => u.includes('/authenticate'))).toBe(false);
+    expect(urls.some((u) => u.includes('/subscriptions'))).toBe(false);
+  });
+
+  it('renders Vetoed Gatekeeper with scan vetoes, rejected equities, and regime/intraday gates', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.includes('/api/scan')) {
+          return new Response(
+            JSON.stringify({
+              data_status: 'HISTORICAL_EOD',
+              data_source: 'PUBLIC_NSE_EOD',
+              engine_status: 'OK',
+              indices: [],
+              signals: {},
+              top_movers: [],
+              top_swing_setups: [],
+              top_options_setups: [],
+              avoid_or_vetoed: [
+                {
+                  symbol: 'VETOEDSYM',
+                  name: 'Vetoed Corp',
+                  veto_reasons: ['Circuit limit / abnormal spread'],
+                },
+              ],
+              all_watchlist_stocks: [],
+              failure_reasons: [],
+              warnings: [],
+              server_time: '2026-12-31T12:00:00Z',
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes('/api/recommendations/equities')) {
+          return new Response(JSON.stringify(makeEquityPayload()), { status: 200 });
+        }
+        if (url.includes('/api/recommendations/nifty')) {
+          return new Response(JSON.stringify(makeNiftyPayload()), { status: 200 });
+        }
+        throw new Error(`Unexpected call: ${url}`);
+      }),
+    );
+
+    render(<VetoedGatekeeperPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('VETOEDSYM')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Circuit limit / abnormal spread')).toBeInTheDocument();
+    expect(screen.getByText('DIFFNKG')).toBeInTheDocument();
+    expect(screen.getByText(/Momentum softened below threshold/)).toBeInTheDocument();
+    expect(screen.getByText(/Regime Gate:/)).toBeInTheDocument();
+    expect(screen.getByText(/Intraday Readiness Gate:/)).toBeInTheDocument();
+  });
+
+  it('displays loading, error, and retry states and supports App navigation between shortlist and vetoed', async () => {
+    let failFirst = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (failFirst) {
+          return new Response(JSON.stringify({ error: 'Recommendations unavailable' }), { status: 503 });
+        }
+        if (url.includes('/api/brokers/status')) {
+          return new Response(JSON.stringify(makeBrokerStatus()), { status: 200 });
+        }
+        if (url.includes('/api/recommendations/nifty')) {
+          return new Response(JSON.stringify(makeNiftyPayload()), { status: 200 });
+        }
+        if (url.includes('/api/recommendations/equities')) {
+          return new Response(JSON.stringify(makeEquityPayload()), { status: 200 });
+        }
+        if (url.includes('/api/scan')) {
+          return new Response(JSON.stringify({ avoid_or_vetoed: [] }), { status: 200 });
+        }
+        throw new Error(`Unexpected call: ${url}`);
+      }),
+    );
+
+    render(
+      <ThemeProvider>
+        <App />
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Recommendations unavailable')).toBeInTheDocument();
+
+    failFirst = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('NIFTY 50 — Intraday')).toBeInTheDocument();
+    });
+
+    // Navigate to Vetoed Gatekeeper
+    fireEvent.click(screen.getByRole('button', { name: 'Vetoed Gatekeeper' }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Vetoed Gatekeeper' })).toBeInTheDocument();
+    });
+  });
+});

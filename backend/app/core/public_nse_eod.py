@@ -309,6 +309,20 @@ class PublicNseEodService:
             except Exception:
                 persisted = {}
 
+        available_set = set(st.get("available_dates") or [])
+        persisted_pending = [
+            str(d).strip()
+            for d in (persisted.get("pending_sessions") or [])
+            if str(d).strip() and str(d).strip() not in available_set and self.clock.is_trading_day(date.fromisoformat(str(d).strip()))
+        ]
+        missing = sorted(set(missing) | set(persisted_pending))
+
+        persisted_watermark = persisted.get("last_validated_session_date")
+        if persisted_pending and persisted_watermark and latest_imported and persisted_watermark < latest_imported:
+            effective_watermark = persisted_watermark
+        else:
+            effective_watermark = persisted_watermark or latest_imported
+
         if st["status"] == "AVAILABLE" and not missing:
             avail = "UP_TO_DATE"
             sync_label = "UP TO DATE"
@@ -336,7 +350,7 @@ class PublicNseEodService:
             "sync_state": sync_label,
             "last_fetch_attempt_at": persisted.get("last_fetch_attempt_at"),
             "last_successful_fetch_at": persisted.get("last_successful_fetch_at"),
-            "last_validated_session_date": persisted.get("last_validated_session_date") or latest_imported,
+            "last_validated_session_date": effective_watermark,
             "last_imported_session_date": latest_imported,
             "last_dashboard_session_date": latest_imported,
             "expected_latest_session_date": expected_latest,
@@ -344,6 +358,7 @@ class PublicNseEodService:
             "source_status": "SCHEDULED_LAUNCHD" if sched["scheduler_enabled"] else "MANUAL_SYNC_ONLY_NO_SCHEDULER",
             "validation_status": "VALIDATED" if st["status"] == "AVAILABLE" else st["status"],
             "missing_sessions": missing,
+            "pending_sessions": persisted_pending,
             "last_error": persisted.get("last_error"),
             "availability_status": avail,
             "scheduler_installed": sched["scheduler_installed"],

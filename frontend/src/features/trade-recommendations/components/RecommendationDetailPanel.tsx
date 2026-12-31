@@ -1,0 +1,119 @@
+import { Button, Card } from '../../../components/ui';
+import { DataFreshnessIndicator } from '../../brokers/components';
+import type { EquityRecommendationDetail } from '../types/recommendations';
+import { RecommendationDecisionBadge } from './RecommendationDecisionBadge';
+
+export interface RecommendationDetailPanelProps {
+  readonly item: EquityRecommendationDetail;
+  readonly onClose: () => void;
+}
+
+export function RecommendationDetailPanel({
+  item,
+  onClose,
+}: RecommendationDetailPanelProps) {
+  const swing = item.decision_timing?.swing;
+  const whyReasons =
+    item.qualification_reasons && item.qualification_reasons.length > 0
+      ? item.qualification_reasons
+      : (swing?.supporting_evidence ?? []);
+  const entryReqs = swing?.next_upgrade_requirements ?? [];
+  const blocking = swing?.blocking_conditions ?? [];
+  const invalidations = swing?.invalidation_conditions ?? [];
+  const rejectReasons = item.rejection_reasons ?? [];
+  const riskFlags = item.risk_flags ?? [];
+  const missing = item.missing_evidence ?? [];
+  const px = item.last_eod_close ?? item.price_provenance?.price;
+
+  return (
+    <Card className="space-y-4 border-brand/40" aria-label={`Recommendation details for ${item.symbol}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-mono text-base font-bold text-text-primary">{item.symbol}</h3>
+            <RecommendationDecisionBadge decision={item.decision} />
+            <DataFreshnessIndicator freshness={item.data_freshness ?? 'HISTORICAL_EOD'} />
+          </div>
+          <p className="font-mono text-[11px] text-text-secondary">
+            Price: {typeof px === 'number' ? `₹${px.toFixed(2)}` : 'Unavailable'} · Session:{' '}
+            {item.observation_date ?? 'Unavailable'} · Source: {item.data_source ?? 'PUBLIC_NSE_EOD'}
+          </p>
+          {item.price_provenance?.staleness_warning && (
+            <p className="text-[11px] text-warning">{item.price_provenance.staleness_warning}</p>
+          )}
+        </div>
+        <Button variant="ghost" size="sm" onClick={onClose}>
+          Close Details
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <Card subtle className="space-y-1.5">
+          <h4 className="text-xs font-bold text-text-primary">1. Current Decision &amp; 2. Why</h4>
+          <RecommendationDecisionBadge decision={item.decision} showDescription />
+          {item.explanation && <p className="text-xs text-text-primary">{item.explanation}</p>}
+          {whyReasons.length > 0 && (
+            <ul className="list-disc space-y-0.5 pl-4 text-xs text-text-secondary">
+              {whyReasons.map((r, i) => (
+                <li key={i}>{r}</li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card subtle className="space-y-1.5">
+          <h4 className="text-xs font-bold text-text-primary">3. Conditions to Satisfy &amp; 4. Invalidation</h4>
+          {entryReqs.length > 0 ? (
+            <div>
+              <div className="text-[11px] font-semibold text-text-primary">Entry readiness requirements:</div>
+              <ul className="list-disc space-y-0.5 pl-4 text-xs text-text-secondary">
+                {entryReqs.map((req, i) => (
+                  <li key={i}>{req}</li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="text-xs text-text-secondary">No pending entry upgrade conditions listed.</p>
+          )}
+          {invalidations.length > 0 ? (
+            <div>
+              <div className="text-[11px] font-semibold text-danger">Invalidation conditions:</div>
+              <ul className="list-disc space-y-0.5 pl-4 text-xs text-text-secondary">
+                {invalidations.map((inv, i) => (
+                  <li key={i}>{inv}</li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="text-xs text-text-secondary">No specific invalidation triggers returned.</p>
+          )}
+        </Card>
+      </div>
+
+      <Card subtle className="space-y-1.5">
+        <h4 className="text-xs font-bold text-text-primary">5. Why TradeLens May Advise Not Trading</h4>
+        {blocking.length === 0 && rejectReasons.length === 0 && riskFlags.length === 0 && missing.length === 0 ? (
+          <p className="text-xs text-text-secondary">No additional blocking reasons reported.</p>
+        ) : (
+          <div className="space-y-1 text-xs text-text-secondary">
+            {blocking.map((b, i) => (
+              <p key={`b-${i}`} className="text-warning">• Blocking: {b}</p>
+            ))}
+            {rejectReasons.map((r, i) => (
+              <p key={`r-${i}`} className="text-danger">• Rejected: {r}</p>
+            ))}
+            {riskFlags.length > 0 && (
+              <p>• Risk flags: {riskFlags.join(', ')}</p>
+            )}
+            {missing.length > 0 && (
+              <p>• Missing evidence: {missing.join(', ')}</p>
+            )}
+          </div>
+        )}
+        <p className="font-mono text-[10px] text-text-muted">
+          Stop-loss / target references: Unavailable (TradeLens does not fabricate order prices or win probabilities).
+        </p>
+      </Card>
+    </Card>
+  );
+}

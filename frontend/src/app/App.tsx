@@ -5,6 +5,10 @@ import { Card } from '../components/ui';
 import { BrokerConnectionsPanel } from '../features/brokers/components';
 import { MarketIntelligencePage } from '../features/market-intelligence/components';
 import { OpportunityScannerPage } from '../features/opportunity-scanner/components';
+import {
+  TopShortlistedTradesPage,
+  VetoedGatekeeperPage,
+} from '../features/trade-recommendations/components';
 import { useUserPreferencesStore } from '../stores/useUserPreferencesStore';
 import { useWorkspaceStore } from '../stores/useWorkspaceStore';
 
@@ -22,6 +26,10 @@ export function App() {
         <MarketIntelligencePage />
       ) : activeTab === 'scanner' ? (
         <OpportunityScannerPage />
+      ) : activeTab === 'shortlist' ? (
+        <TopShortlistedTradesPage />
+      ) : activeTab === 'vetoed' ? (
+        <VetoedGatekeeperPage />
       ) : (
         <Card className="space-y-4">
           <PageHeader

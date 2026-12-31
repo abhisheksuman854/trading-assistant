@@ -36,8 +36,8 @@ class IndianMarketSessionClock:
     MARKET_CLOSE = time(15, 30, 0)
     POST_MARKET_END = time(16, 0, 0)
 
-    # Standard national holidays in YYYY-MM-DD format (expandable)
-    DEFAULT_HOLIDAYS_2025_2026: Set[str] = {
+    # Standard trading holidays in YYYY-MM-DD format (2025-2026 + NSE 2027 CM/F&O circulars)
+    DEFAULT_HOLIDAYS_2025_2027: Set[str] = {
         "2025-01-26", "2025-02-26", "2025-03-14", "2025-03-31",
         "2025-04-10", "2025-04-14", "2025-04-18", "2025-05-01",
         "2025-08-15", "2025-08-27", "2025-10-02", "2025-10-21",
@@ -45,7 +45,52 @@ class IndianMarketSessionClock:
         "2026-01-26", "2026-03-03", "2026-03-20", "2026-04-03",
         "2026-04-14", "2026-05-01", "2026-08-15", "2026-10-02",
         "2026-10-20", "2026-11-08", "2026-11-24", "2026-12-25",
-        "2027-01-26"
+        # 2027 weekday trading holidays (NSE/CMTR/78111 & NSE/FAOP/78112, Dec 22, 2026)
+        "2027-01-26", "2027-03-10", "2027-03-22", "2027-03-26",
+        "2027-04-14", "2027-04-15", "2027-04-19", "2027-05-17",
+        "2027-06-16",
+    }
+    DEFAULT_HOLIDAYS_2025_2026: Set[str] = DEFAULT_HOLIDAYS_2025_2027
+    UNNOTIFIED_SPECIAL_SESSIONS: Dict[str, str] = {
+        "2027-10-29": "MUHURAT_TRADING_TIMINGS_NOT_NOTIFIED (Diwali Laxmi Pujan, NSE/CMTR/78111 & NSE/FAOP/78112)",
+    }
+    WEEKEND_HOLIDAYS_2027: Set[str] = {
+        "2027-03-06", "2027-05-01", "2027-08-15", "2027-09-04",
+        "2027-10-02", "2027-10-09", "2027-10-30", "2027-11-14", "2027-12-25",
+    }
+    VERIFIED_CALENDAR_YEARS: Set[int] = {2025, 2026, 2027}
+    CALENDAR_SOURCE = "NSE_CMTR_78111_&_NSE_FAOP_78112_2027_WITH_2025_2026"
+    CALENDAR_EFFECTIVE_RANGE = "2025-01-01..2027-12-31"
+    CALENDAR_PROVENANCE: Dict[str, Any] = {
+        "segments": ["NSE_CM", "NSE_FO"],
+        "verified_years": [2025, 2026, 2027],
+        "source_organization": "National Stock Exchange of India Limited",
+        "effective_start_date": "2025-01-01",
+        "effective_end_date": "2027-12-31",
+        "verification_status": "VERIFIED_OFFICIAL_CIRCULARS",
+        "sources_2027": {
+            "NSE_CM": {
+                "circular": "NSE/CMTR/78111",
+                "circular_ref": "173/2026",
+                "publication_date": "2026-12-22",
+                "url": "https://nsearchives.nseindia.in/content/circulars/CMTR78111.pdf",
+            },
+            "NSE_FO": {
+                "circular": "NSE/FAOP/78112",
+                "circular_ref": "179/2026",
+                "publication_date": "2026-12-22",
+                "url": "https://archives.nseindia.com/content/circulars/FAOP78112.pdf",
+            },
+        },
+        "special_session_notes": (
+            "2027-10-29 Diwali Laxmi Pujan Muhurat Trading timings shall be notified subsequently; "
+            "classified as SPECIAL_SESSION_REQUIRES_REVIEW."
+        ),
+        "interpretation": (
+            "A weekday not listed as a holiday in the published annual calendar is classified as a "
+            "scheduled trading day under that calendar, subject to subsequent exchange notices and "
+            "exceptional-session overrides."
+        ),
     }
 
     # Exceptional special trading sessions published via NSE circulars
@@ -68,13 +113,68 @@ class IndianMarketSessionClock:
     def __init__(
         self,
         holidays: Optional[Set[str]] = None,
-        exceptional_sessions: Optional[Dict[str, List[Dict[str, Any]]]] = None
+        exceptional_sessions: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+        verified_years: Optional[Set[int]] = None,
     ):
         self.holidays = holidays if holidays is not None else set(self.DEFAULT_HOLIDAYS_2025_2026)
         self.exceptional_sessions = (
             exceptional_sessions if exceptional_sessions is not None
             else dict(self.DEFAULT_EXCEPTIONAL_SESSIONS)
         )
+        self.verified_years = (
+            set(verified_years) if verified_years is not None else set(self.VERIFIED_CALENDAR_YEARS)
+        )
+
+    def assess_trading_day(self, d: date) -> Dict[str, Any]:
+        """Classify a date with explicit calendar confidence (never assumes unverified future weekdays)."""
+        d_str = d.strftime("%Y-%m-%d")
+        if d_str in self.UNNOTIFIED_SPECIAL_SESSIONS:
+            return {
+                "date": d_str,
+                "calendar_status": "SPECIAL_SESSION_REQUIRES_REVIEW",
+                "reason": self.UNNOTIFIED_SPECIAL_SESSIONS[d_str],
+                "calendar_source": self.CALENDAR_SOURCE,
+                "calendar_effective_range": self.CALENDAR_EFFECTIVE_RANGE,
+            }
+        if d_str in self.exceptional_sessions:
+            return {
+                "date": d_str,
+                "calendar_status": "SPECIAL_SESSION_REQUIRES_REVIEW",
+                "reason": "EXCEPTIONAL_SESSION_SCHEDULE_REQUIRES_REVIEW",
+                "calendar_source": self.CALENDAR_SOURCE,
+                "calendar_effective_range": self.CALENDAR_EFFECTIVE_RANGE,
+            }
+        if d.weekday() >= 5:
+            return {
+                "date": d_str,
+                "calendar_status": "VERIFIED_NON_TRADING_DAY",
+                "reason": "WEEKEND",
+                "calendar_source": self.CALENDAR_SOURCE,
+                "calendar_effective_range": self.CALENDAR_EFFECTIVE_RANGE,
+            }
+        if d_str in self.holidays:
+            return {
+                "date": d_str,
+                "calendar_status": "VERIFIED_NON_TRADING_DAY",
+                "reason": "NSE_EXCHANGE_HOLIDAY",
+                "calendar_source": self.CALENDAR_SOURCE,
+                "calendar_effective_range": self.CALENDAR_EFFECTIVE_RANGE,
+            }
+        if d.year not in self.verified_years:
+            return {
+                "date": d_str,
+                "calendar_status": "CALENDAR_UNCERTAINTY",
+                "reason": f"UNVERIFIED_NSE_HOLIDAY_CALENDAR_FOR_{d.year}",
+                "calendar_source": self.CALENDAR_SOURCE,
+                "calendar_effective_range": self.CALENDAR_EFFECTIVE_RANGE,
+            }
+        return {
+            "date": d_str,
+            "calendar_status": "VERIFIED_TRADING_DAY",
+            "reason": "VERIFIED_REGULAR_WEEKDAY",
+            "calendar_source": self.CALENDAR_SOURCE,
+            "calendar_effective_range": self.CALENDAR_EFFECTIVE_RANGE,
+        }
 
     def add_exceptional_session(
         self,
@@ -126,6 +226,8 @@ class IndianMarketSessionClock:
             target = dt_or_d
 
         d_str = target.strftime("%Y-%m-%d")
+        if d_str in self.UNNOTIFIED_SPECIAL_SESSIONS:
+            return False
         if d_str in self.exceptional_sessions:
             return True
 

@@ -15,6 +15,7 @@ from backend.app.core.market_scanner import (
 )
 
 EQUITY_DECISIONS = ("BUY", "WATCH", "NO_TRADE", "INSUFFICIENT_HISTORY", "UNAVAILABLE")
+EQUITY_STRATEGY_VERSION = "eq_swing_breakout_v1"
 _WF_CACHE_LOCK = threading.Lock()
 _WF_CACHE: Dict[Tuple[str, str, float, str], Dict[str, Any]] = {}
 
@@ -194,6 +195,55 @@ def classify_equity_candidate(
         "level_semantics": "HISTORICAL_EOD_REFERENCE_ONLY_NOT_ORDER_PRICES",
     }
 
+    rs_20d_val = _safe_float(rs_info.get("vs_nifty_20d_pct"))
+    vol_ratio_val = _safe_float(vol_info.get("volume_ratio_20d"))
+    deliv_pct_val = _safe_float(deliv_info.get("delivery_pct"))
+
+    upgrade_reqs: List[str] = []
+    inv_reqs: List[str] = []
+    if decision == "WATCH":
+        if breakout_status == "CONFIRMED_20D_HIGH_BREAKOUT":
+            if market_regime == "DOWNTREND":
+                upgrade_reqs.append("Broader NIFTY 50 regime shifts from DOWNTREND to UPTREND or RANGE")
+            elif market_regime == "RANGE":
+                if rs_20d_val is None or rs_20d_val < 5.0:
+                    cur_rs = f"{rs_20d_val:+.2f}%" if rs_20d_val is not None else "unavailable"
+                    upgrade_reqs.append(f"20D relative strength vs NIFTY 50 >= +5.00% (currently {cur_rs})")
+                if deliv_pct_val is None or deliv_pct_val < 45.0:
+                    cur_deliv = f"{deliv_pct_val:.1f}%" if deliv_pct_val is not None else "unavailable"
+                    upgrade_reqs.append(f"Verified delivery participation >= 45.0% (currently {cur_deliv})")
+            elif market_regime == "UPTREND":
+                if rs_20d_val is None or rs_20d_val <= 0:
+                    upgrade_reqs.append("20D relative strength vs NIFTY 50 turns positive (> 0.00%)")
+                if vol_ratio_val is not None and vol_ratio_val < 1.2:
+                    upgrade_reqs.append(f"Volume expansion >= 1.20x 20D average (currently {vol_ratio_val:.2f}x)")
+            else:
+                upgrade_reqs.append(f"Verified NIFTY 50 market regime required (currently {market_regime})")
+        elif breakout_status in ("APPROACHING_BREAKOUT", "APPROACHING_20D_HIGH", "EARLY_STRENGTH"):
+            if prior_20d_high is not None:
+                upgrade_reqs.append(f"Daily EOD close above prior 20D closing high ₹{prior_20d_high:.2f}")
+            else:
+                missing_flags.append("MISSING_20D_HIGH_ENTRY_REFERENCE")
+            if market_regime == "DOWNTREND":
+                upgrade_reqs.append("Broader NIFTY 50 regime shifts from DOWNTREND to UPTREND or RANGE")
+            if vol_ratio_val is not None and vol_ratio_val < 1.2:
+                upgrade_reqs.append(f"Volume expansion >= 1.20x 20D average (currently {vol_ratio_val:.2f}x)")
+    elif decision == "BUY":
+        if prior_20d_high is not None and last_price is not None:
+            upgrade_reqs.append(
+                f"Confirmed daily EOD close ₹{last_price:.2f} above prior 20D closing high ₹{prior_20d_high:.2f} (regime: {market_regime})"
+            )
+        else:
+            missing_flags.append("MISSING_20D_HIGH_ENTRY_REFERENCE")
+
+    if decision in ("BUY", "WATCH"):
+        if sma_20 is not None and sma_20 > 0:
+            inv_reqs.append(f"Structural invalidation reference: daily EOD close below 20-day SMA ₹{sma_20:.2f}")
+        else:
+            missing_flags.append("MISSING_20D_SMA_INVALIDATION_LEVEL")
+        if decision == "BUY" and market_regime == "UPTREND":
+            inv_reqs.append("Broader NIFTY 50 regime deteriorates to DOWNTREND")
+
     ranking = _build_equity_ranking(cand, regime=market_regime, freshness=freshness_status)
     from backend.app.core.decision_timing import evaluate_swing_decision_timing
 
@@ -213,13 +263,15 @@ def classify_equity_candidate(
         breakout_status=breakout_status,
         last_price=last_price,
         sma_20=sma_20,
-        rs_20d=_safe_float(rs_info.get("vs_nifty_20d_pct")),
-        vol_ratio=_safe_float(vol_info.get("volume_ratio_20d")),
-        deliv_pct=_safe_float(deliv_info.get("delivery_pct")),
+        rs_20d=rs_20d_val,
+        vol_ratio=vol_ratio_val,
+        deliv_pct=deliv_pct_val,
         risk_flags=risk_flags,
         supporting_evidence=qual_reasons,
         warning_conditions=rej_reasons,
         missing_evidence=missing_flags,
+        strengthening_conditions=upgrade_reqs,
+        invalidation_conditions=inv_reqs,
     )
     from backend.app.core.data_freshness import classify_price_freshness
 
@@ -241,12 +293,15 @@ def classify_equity_candidate(
         "data_source": cand.get("data_source") or "PUBLIC_NSE_EOD",
         "price_provenance": price_prov,
         "decision": decision,
+        "strategy_version": EQUITY_STRATEGY_VERSION,
         "breakout_status": breakout_status,
         "market_regime": market_regime,
         "last_eod_close": last_price,
         "daily_change_pct": _safe_float(cand.get("daily_change_pct")),
         "turnover_cr": turnover,
         "structural_levels": structural_levels,
+        "entry_condition": "; ".join(upgrade_reqs) if upgrade_reqs else None,
+        "invalidation_condition": "; ".join(inv_reqs) if inv_reqs else None,
         "stop_loss_reference": None,
         "target_reference": None,
         "risk_reward_ratio": None,
@@ -296,7 +351,7 @@ def evaluate_nse_equity_recommendations(
     data_root: Path,
     *,
     archive_source: str = "candidate_34",
-    limit: int = 20,
+    limit: Optional[int] = 20,
     min_turnover_cr: float = 1.0,
     include_rejected: bool = True,
     include_walkforward: bool = False,
@@ -313,6 +368,7 @@ def evaluate_nse_equity_recommendations(
         return {
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "status": "UNAVAILABLE",
+            "strategy_version": EQUITY_STRATEGY_VERSION,
             "archive_source": archive_source,
             "data_source": "PUBLIC_NSE_EOD",
             "data_freshness": "UNAVAILABLE",
@@ -452,6 +508,7 @@ def evaluate_nse_equity_recommendations(
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "status": "AVAILABLE",
+        "strategy_version": EQUITY_STRATEGY_VERSION,
         "archive_source": archive_source,
         "data_source": "PUBLIC_NSE_EOD",
         "data_freshness": freshness,
@@ -468,9 +525,9 @@ def evaluate_nse_equity_recommendations(
         },
         "decision_counts": decision_counts,
         "ranking_summary": eq_ranking_summary,
-        "buy_candidates": buy_list[:limit],
-        "watch_candidates": watch_list[:limit],
-        "rejected_samples": rejected_list[:limit],
+        "buy_candidates": buy_list if limit is None else buy_list[:limit],
+        "watch_candidates": watch_list if limit is None else watch_list[:limit],
+        "rejected_samples": rejected_list if limit is None else rejected_list[:limit],
         "no_actionable_reason": no_action_reason,
         "historical_validation": walkforward,
         "order_execution_enabled": False,

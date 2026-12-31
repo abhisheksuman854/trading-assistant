@@ -30,6 +30,7 @@ export interface OpportunityRankingPayload {
   readonly ranking_score?: number | null;
   readonly rank?: number | null;
   readonly priority_group?: string | null;
+  readonly lifecycle_state?: string | null;
   readonly factor_breakdown?: Record<string, number | null>;
   readonly ranking_explanation?: string | null;
 }

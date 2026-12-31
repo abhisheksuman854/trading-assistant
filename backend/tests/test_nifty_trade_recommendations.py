@@ -202,6 +202,160 @@ class TestNiftyTradeRecommendations(unittest.TestCase):
             chk = subprocess.run(["node", "--check", str(js_file)], capture_output=True, text=True, check=False)
             self.assertEqual(chk.returncode, 0, f"Frontend inline JS syntax error:\n{chk.stderr}")
 
+    def test_06_intraday_current_session_and_prior_session_isolation(self) -> None:
+        from backend.app.data.session_clock import IST_ZONE
+
+        # A. Valid current-session data (22 continuous 5m bars = 110 x 1m bars on 2026-12-31)
+        cur_start = datetime(2026, 12, 31, 9, 15, tzinfo=IST_ZONE)
+        valid_1m = [
+            {
+                "timestamp": (cur_start + timedelta(minutes=i)).isoformat(),
+                "open": 25000.0 + i,
+                "high": 25005.0 + i,
+                "low": 24998.0 + i,
+                "close": 25002.0 + i,
+                "volume": 1000.0,
+                "is_closed": True,
+            }
+            for i in range(110)
+        ]
+        now_valid = cur_start + timedelta(minutes=111)
+        ok_rec = evaluate_nifty_intraday_recommendation(
+            valid_1m,
+            higher_tf_regime="UPTREND",
+            data_freshness="LIVE",
+            in_trading_hours=True,
+            current_session_date="2026-12-31",
+            now_ist=now_valid,
+        )
+        self.assertIn(ok_rec["decision"], ("BUY", "WATCH"))
+
+        # B. Prior-session contamination: 100 bars from 2026-12-30 + only 25 bars from 2026-12-31 (5 x 5m)
+        prev_start = datetime(2026, 12, 30, 9, 15, tzinfo=IST_ZONE)
+        mixed_1m = [
+            {
+                "timestamp": (prev_start + timedelta(minutes=i)).isoformat(),
+                "open": 24900.0 + i,
+                "high": 24905.0 + i,
+                "low": 24898.0 + i,
+                "close": 24902.0 + i,
+                "volume": 1000.0,
+                "is_closed": True,
+            }
+            for i in range(100)
+        ] + valid_1m[:25]
+        contam_rec = evaluate_nifty_intraday_recommendation(
+            mixed_1m,
+            higher_tf_regime="UPTREND",
+            data_freshness="LIVE",
+            in_trading_hours=True,
+            current_session_date="2026-12-31",
+            now_ist=cur_start + timedelta(minutes=26),
+        )
+        self.assertEqual(contam_rec["decision"], "NO_TRADE")
+        self.assertEqual(contam_rec["closed_candles_used"], 5)
+        self.assertIn("PRIOR_SESSION_CONTAMINATION_INSUFFICIENT_CURRENT_BARS", contam_rec["missing_evidence"])
+        self.assertEqual(contam_rec["candle_integrity"]["prior_session_bars_excluded"], 100)
+
+        # G. Mixed sessions with >= 20 current-session bars -> isolates cleanly to 2026-12-31
+        isolated_rec = evaluate_nifty_intraday_recommendation(
+            mixed_1m[:100] + valid_1m,
+            higher_tf_regime="UPTREND",
+            data_freshness="LIVE",
+            in_trading_hours=True,
+            current_session_date="2026-12-31",
+            now_ist=now_valid,
+        )
+        self.assertIn(isolated_rec["decision"], ("BUY", "WATCH"))
+        self.assertEqual(isolated_rec["closed_candles_used"], 22)
+
+    def test_07_intraday_continuity_gap_stale_bar_developing_and_timestamps(self) -> None:
+        from backend.app.data.session_clock import IST_ZONE
+
+        cur_start = datetime(2026, 12, 31, 9, 15, tzinfo=IST_ZONE)
+        # D. 21 completed 5m bars, but skip bucket #10 (minutes 50..54) -> gap in lookback
+        gapped_1m = [
+            {
+                "timestamp": (cur_start + timedelta(minutes=i)).isoformat(),
+                "open": 25000.0 + i,
+                "high": 25005.0 + i,
+                "low": 24998.0 + i,
+                "close": 25002.0 + i,
+                "volume": 1000.0,
+                "is_closed": True,
+            }
+            for i in range(110)
+            if not (50 <= i < 55)
+        ]
+        gap_rec = evaluate_nifty_intraday_recommendation(
+            gapped_1m,
+            higher_tf_regime="UPTREND",
+            data_freshness="LIVE",
+            in_trading_hours=True,
+            current_session_date="2026-12-31",
+            now_ist=cur_start + timedelta(minutes=111),
+        )
+        self.assertEqual(gap_rec["decision"], "NO_TRADE")
+        self.assertTrue(any("CONTINUITY_GAP_IN_5M_LOOKBACK" in m for m in gap_rec["missing_evidence"]))
+
+        # C/Stale latest 5m bar: 22 bars ending at 11:05 IST, but now_ist is 11:20 IST (>360s)
+        valid_1m = [
+            {
+                "timestamp": (cur_start + timedelta(minutes=i)).isoformat(),
+                "open": 25000.0 + i,
+                "high": 25005.0 + i,
+                "low": 24998.0 + i,
+                "close": 25002.0 + i,
+                "volume": 1000.0,
+                "is_closed": True,
+            }
+            for i in range(110)
+        ]
+        stale_bar_rec = evaluate_nifty_intraday_recommendation(
+            valid_1m,
+            higher_tf_regime="UPTREND",
+            data_freshness="LIVE",
+            in_trading_hours=True,
+            current_session_date="2026-12-31",
+            now_ist=cur_start + timedelta(minutes=125),
+        )
+        self.assertEqual(stale_bar_rec["decision"], "NO_TRADE")
+        self.assertEqual(stale_bar_rec["data_freshness"], "STALE")
+        self.assertTrue(any("STALE_LATEST_5M_BAR" in m for m in stale_bar_rec["missing_evidence"]))
+
+        # E & F. Developing bucket (4 of 5 mins) + duplicate + out-of-order + invalid timestamps
+        partial_1m = valid_1m[:95]  # 19 complete 5m bars
+        # Add 4 closed bars + 1 open bar for bucket 20 -> incomplete bucket!
+        for m in range(95, 99):
+            partial_1m.append({
+                "timestamp": (cur_start + timedelta(minutes=m)).isoformat(),
+                "open": 25100.0, "high": 25105.0, "low": 25098.0, "close": 25102.0,
+                "volume": 1000.0, "is_closed": True,
+            })
+        partial_1m.append({
+            "timestamp": (cur_start + timedelta(minutes=99)).isoformat(),
+            "open": 25100.0, "high": 25105.0, "low": 25098.0, "close": 25102.0,
+            "volume": 1000.0, "is_closed": False,
+        })
+        # Inject duplicate, out-of-order, and invalid timestamp
+        partial_1m.append(dict(partial_1m[10]))
+        partial_1m.append({**partial_1m[5], "timestamp": (cur_start + timedelta(minutes=3, seconds=30)).isoformat()})
+        partial_1m.append({"timestamp": "not-a-timestamp", "open": 25100.0, "high": 25105.0, "low": 25098.0, "close": 25102.0, "is_closed": True})
+
+        bad_rec = evaluate_nifty_intraday_recommendation(
+            partial_1m,
+            higher_tf_regime="UPTREND",
+            data_freshness="LIVE",
+            in_trading_hours=True,
+            current_session_date="2026-12-31",
+            now_ist=cur_start + timedelta(minutes=100),
+        )
+        self.assertEqual(bad_rec["decision"], "NO_TRADE")
+        self.assertEqual(bad_rec["closed_candles_used"], 19)
+        self.assertEqual(bad_rec["candle_integrity"]["duplicate_timestamps_rejected"], 1)
+        self.assertEqual(bad_rec["candle_integrity"]["out_of_order_rejected"], 1)
+        self.assertEqual(bad_rec["candle_integrity"]["invalid_timestamps_rejected"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

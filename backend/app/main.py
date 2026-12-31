@@ -162,6 +162,10 @@ class TradeLensAppRuntime:
         ws_transport_factory: Optional[Callable[..., Any]] = None,
         ws_clock: Optional[Callable[[], datetime]] = None,
         ws_mono_clock: Optional[Callable[[], float]] = None,
+        enable_startup_eod_recovery: Optional[bool] = None,
+        eod_fetcher: Optional[Callable[[str, Path], Dict[str, Any]]] = None,
+        eod_recovery_debounce_seconds: float = 30.0,
+        eod_resume_poll_interval_seconds: float = 300.0,
     ) -> None:
         self.environ = dict(environ) if environ is not None else read_env_dict()
         self.state_dir = Path(
@@ -248,6 +252,20 @@ class TradeLensAppRuntime:
 
         self._lock = threading.RLock()
         self._health_lock = threading.RLock()
+        self._eod_recovery_lock = threading.Lock()
+        self._eod_recovery_stop = threading.Event()
+        self._eod_recovery_thread: Optional[threading.Thread] = None
+        self._eod_resume_watcher_thread: Optional[threading.Thread] = None
+        self._last_eod_recovery_trigger_mono: float = 0.0
+        self._eod_recovery_debounce_seconds: float = max(0.0, float(eod_recovery_debounce_seconds))
+        self._eod_resume_poll_interval_seconds: float = max(0.05, float(eod_resume_poll_interval_seconds))
+        self._eod_fetcher = eod_fetcher
+        if self.environ.get("TRADELENS_DISABLE_STARTUP_EOD_RECOVERY", "0") == "1":
+            self._enable_eod_recovery = False
+        elif enable_startup_eod_recovery is not None:
+            self._enable_eod_recovery = bool(enable_startup_eod_recovery)
+        else:
+            self._enable_eod_recovery = self.environ.get("TRADELENS_ENABLE_STARTUP_EOD_RECOVERY", "0") == "1"
         self._auth_lock = threading.RLock()
         self._universe_lock = threading.Lock()
         self._universe_cache: Optional[List[Dict[str, Any]]] = None
@@ -286,6 +304,11 @@ class TradeLensAppRuntime:
         }
         from backend.app.core.personal_watchlist import PersonalWatchlistStore
         self.personal_watchlist = PersonalWatchlistStore(state_dir=self.state_dir)
+        from backend.app.core.recommendation_journal import (
+            JOURNAL_DB_FILENAME,
+            RecommendationJournal,
+        )
+        self.recommendation_journal = RecommendationJournal(self.state_dir / JOURNAL_DB_FILENAME)
         if isinstance(self.provider, AngelOneSmartAPIProvider) and getattr(self.provider, "_candle_scheduler", None) is None:
             from backend.app.data.candle_cache import HistoricalRequestScheduler, LocalCandleCache
             self.provider._candle_scheduler = HistoricalRequestScheduler(
@@ -620,6 +643,125 @@ class TradeLensAppRuntime:
             "Home Mac sleep interruption detected (%.1fs); broker WebSocket feed stopped and invalidated until refreshed.",
             drift_seconds,
         )
+        if getattr(self, "_enable_eod_recovery", False):
+            self.trigger_eod_recovery(reason="SYSTEM_RESUME")
+
+    def trigger_eod_recovery(
+        self,
+        *,
+        reason: str = "STARTUP",
+        now_ist: Optional[datetime] = None,
+    ) -> bool:
+        """Start a non-blocking background EOD missing-session recovery worker if needed."""
+        with self._eod_recovery_lock:
+            if self._eod_recovery_stop.is_set():
+                return False
+            if self._eod_recovery_thread is not None and self._eod_recovery_thread.is_alive():
+                return False
+            now_mono = time.monotonic()
+            if (
+                reason != "STARTUP"
+                and self._last_eod_recovery_trigger_mono > 0.0
+                and (now_mono - self._last_eod_recovery_trigger_mono) < self._eod_recovery_debounce_seconds
+            ):
+                return False
+
+            try:
+                arch = self.default_eod_archive_source()
+                svc = self.get_public_nse_eod_service(arch)
+                st = svc.get_sync_status(
+                    archive_source=arch,
+                    sync_state_path=self.state_dir / "eod_sync_status.json",
+                    now_ist=now_ist,
+                )
+                missing = list(st.get("missing_sessions") or [])
+            except Exception as exc:
+                self.logger.warning("EOD recovery pre-check failed (%s): %s", reason, exc)
+                return False
+
+            if not missing:
+                return False
+
+            self._last_eod_recovery_trigger_mono = now_mono
+            self.logger.info(
+                "Starting background EOD recovery (%s) for %d missing session(s): %s",
+                reason,
+                len(missing),
+                ", ".join(missing),
+            )
+            t = threading.Thread(
+                target=self._run_eod_recovery_worker,
+                kwargs={"reason": reason, "now_ist": now_ist},
+                name="tradelens-eod-recovery",
+                daemon=True,
+            )
+            self._eod_recovery_thread = t
+            t.start()
+            return True
+
+    def _run_eod_recovery_worker(
+        self,
+        *,
+        reason: str,
+        now_ist: Optional[datetime] = None,
+    ) -> None:
+        from backend.app.runtime.eod_sync import _default_nse_fetch, run_eod_sync
+
+        fetcher = self._eod_fetcher or _default_nse_fetch
+        try:
+            res = run_eod_sync(
+                data_root=self.public_nse_eod.data_root,
+                state_dir=self.state_dir,
+                fetcher=fetcher,
+                now_ist=now_ist,
+                on_sync_complete=lambda sync_res: self.capture_recommendation_snapshots(
+                    archive_source=str(sync_res.get("archive_source") or "candidate_34"),
+                    event_source="EOD_SYNC_COMPLETION",
+                    generation_event_id=(
+                        f"eod:{sync_res.get('archive_source') or 'candidate_34'}:"
+                        f"{sync_res.get('last_validated_session_date') or 'none'}"
+                    ),
+                ),
+            )
+            self.logger.info(
+                "Background EOD recovery (%s) finished: sync_state=%s imported=%s pending=%s",
+                reason,
+                res.get("sync_state"),
+                res.get("imported_sessions"),
+                res.get("pending_sessions"),
+            )
+        except Exception as exc:
+            self.logger.warning("Background EOD recovery (%s) failed: %s", reason, exc)
+
+    def _start_eod_resume_watcher(self) -> None:
+        with self._eod_recovery_lock:
+            if self._eod_recovery_stop.is_set():
+                return
+            if self._eod_resume_watcher_thread is not None and self._eod_resume_watcher_thread.is_alive():
+                return
+            t = threading.Thread(
+                target=self._eod_resume_watcher_loop,
+                name="tradelens-eod-resume-watcher",
+                daemon=True,
+            )
+            self._eod_resume_watcher_thread = t
+            t.start()
+
+    def _eod_resume_watcher_loop(self) -> None:
+        while not self._eod_recovery_stop.wait(self._eod_resume_poll_interval_seconds):
+            if self._eod_recovery_stop.is_set():
+                break
+            try:
+                self.power_monitor.record_tick(persist=True)
+                self.trigger_eod_recovery(reason="RESUME_WATCHER")
+            except Exception as exc:
+                self.logger.warning("EOD resume watcher tick failed: %s", exc)
+
+    def shutdown_eod_recovery(self, timeout: float = 2.0) -> None:
+        self._eod_recovery_stop.set()
+        for t in (self._eod_resume_watcher_thread, self._eod_recovery_thread):
+            if t is not None and t.is_alive():
+                t.join(timeout=timeout)
 
     def _startup_init(self) -> None:
         prior = self.power_monitor.inspect_previous_shutdown()
@@ -634,6 +776,9 @@ class TradeLensAppRuntime:
             internet_ok=True if self.environ.get("TRADELENS_ASSUME_ONLINE_TEST") == "1" else False,
             prior_unclean_shutdown=bool(prior.get("unexpected_shutdown_detected", False)),
         )
+        if getattr(self, "_enable_eod_recovery", False):
+            self.trigger_eod_recovery(reason="STARTUP")
+            self._start_eod_resume_watcher()
 
     def check_clock_and_power(self) -> Dict[str, Any]:
         with self._health_lock:
@@ -1306,7 +1451,7 @@ class TradeLensAppRuntime:
         self,
         *,
         archive_source: str = "candidate_34",
-        limit: int = 20,
+        limit: Optional[int] = 20,
         min_turnover_cr: float = 1.0,
         include_rejected: bool = True,
         include_walkforward: bool = False,
@@ -1314,7 +1459,7 @@ class TradeLensAppRuntime:
         """Return deterministic, evidence-backed NSE equity recommendations from verified EOD data."""
         from backend.app.core.equity_recommendations import evaluate_nse_equity_recommendations
 
-        lim = max(1, min(50, int(limit)))
+        lim = None if limit is None else max(1, min(50, int(limit)))
         min_turn = max(0.0, float(min_turnover_cr))
         svc = self.get_public_nse_eod_service(archive_source)
         payload = evaluate_nse_equity_recommendations(
@@ -1638,6 +1783,7 @@ class TradeLensAppRuntime:
         *,
         horizon: str = "ALL",
         archive_source: str = "candidate_34",
+        capture_snapshot: bool = False,
     ) -> Dict[str, Any]:
         """Return deterministic, evidence-backed NIFTY 50 Intraday & Swing recommendations."""
         from backend.app.core.market_scanner import _find_benchmark_bars, _load_nse_eod_dataset
@@ -1681,12 +1827,17 @@ class TradeLensAppRuntime:
             except Exception:
                 bars_1m = []
 
+        from backend.app.data.session_clock import IST_ZONE
+
+        now_ist = datetime.now(IST_ZONE)
         intraday_rec = evaluate_nifty_intraday_recommendation(
             bars_1m,
             higher_tf_regime=swing_rec["market_regime"],
             data_freshness=intraday_freshness,
             in_trading_hours=in_hours,
             source_provenance="WEBSOCKET_V2_LIVE" if intraday_freshness == "LIVE" else "PERSISTED_WS_V2",
+            current_session_date=now_ist.date().isoformat(),
+            now_ist=now_ist,
         )
 
         candidates = []
@@ -1712,11 +1863,18 @@ class TradeLensAppRuntime:
             "order_execution_enabled": False,
             "research_only": True,
         }
-        return redact_payload(
+        redacted = redact_payload(
             payload,
             extra_secrets=self._collect_all_secrets(),
             environ=self.environ,
         )
+        if capture_snapshot:
+            from backend.app.core.recommendation_journal import adapt_nifty_recommendations
+
+            snaps = adapt_nifty_recommendations(redacted)
+            cap = self.recommendation_journal.capture_batch(source_type="NIFTY", snapshots=snaps)
+            redacted["journal_capture"] = cap.to_dict()
+        return redacted
 
     def get_equity_recommendations_payload(
         self,
@@ -1726,6 +1884,7 @@ class TradeLensAppRuntime:
         min_turnover_cr: float = 1.0,
         include_rejected: bool = True,
         include_walkforward: bool = False,
+        capture_snapshot: bool = False,
     ) -> Dict[str, Any]:
         """Return deterministic, evidence-backed NSE equity recommendations from verified EOD data."""
         from backend.app.core.equity_recommendations import evaluate_nse_equity_recommendations
@@ -1741,11 +1900,66 @@ class TradeLensAppRuntime:
             include_rejected=include_rejected,
             include_walkforward=include_walkforward,
         )
-        return redact_payload(
+        redacted = redact_payload(
             payload,
             extra_secrets=self._collect_all_secrets(),
             environ=self.environ,
         )
+        if capture_snapshot:
+            from backend.app.core.recommendation_journal import adapt_equity_recommendations
+
+            snaps = adapt_equity_recommendations(redacted)
+            cap = self.recommendation_journal.capture_batch(source_type="EQUITIES", snapshots=snaps)
+            redacted["journal_capture"] = cap.to_dict()
+        return redacted
+
+    def capture_recommendation_snapshots(
+        self,
+        *,
+        archive_source: str = "candidate_34",
+        include_scan_vetoes: bool = True,
+        generation_event_id: Optional[str] = None,
+        event_source: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Explicit recommendation generation + immutable snapshot capture event."""
+        from backend.app.core.recommendation_journal import (
+            adapt_equity_recommendations,
+            adapt_nifty_recommendations,
+            adapt_scan_veto_records,
+            build_capture_coverage_accounting,
+        )
+
+        nifty_payload = self.get_nifty_recommendations_payload(
+            horizon="ALL",
+            archive_source=archive_source,
+            capture_snapshot=False,
+        )
+        equity_payload = self.get_equity_recommendations_payload(
+            archive_source=archive_source,
+            limit=None,
+            include_rejected=True,
+            include_walkforward=False,
+        )
+        scan_payload = self.get_scan_payload() if include_scan_vetoes else None
+        all_snaps = []
+        all_snaps.extend(adapt_nifty_recommendations(nifty_payload))
+        all_snaps.extend(adapt_equity_recommendations(equity_payload))
+        if scan_payload is not None:
+            all_snaps.extend(adapt_scan_veto_records(scan_payload))
+
+        cat_cov = build_capture_coverage_accounting(
+            nifty_payload=nifty_payload,
+            equity_payload=equity_payload,
+            scan_payload=scan_payload,
+        )
+        cap = self.recommendation_journal.capture_batch(
+            source_type="COMBINED",
+            snapshots=all_snaps,
+            generation_event_id=generation_event_id,
+            event_source=event_source or "EXPLICIT_GENERATION",
+            category_coverage=cat_cov,
+        )
+        return cap.to_dict()
 
     def get_opportunity_lifecycle_payload(
         self,
@@ -1888,7 +2102,7 @@ class TradeLensAppRuntime:
         self,
         *,
         archive_source: str = "candidate_34",
-        limit: int = 20,
+        limit: Optional[int] = 20,
         min_turnover_cr: float = 1.0,
         include_rejected: bool = True,
         include_walkforward: bool = False,
@@ -1896,7 +2110,7 @@ class TradeLensAppRuntime:
         """Return deterministic, evidence-backed NSE equity recommendations from verified EOD data."""
         from backend.app.core.equity_recommendations import evaluate_nse_equity_recommendations
 
-        lim = max(1, min(50, int(limit)))
+        lim = None if limit is None else max(1, min(50, int(limit)))
         min_turn = max(0.0, float(min_turnover_cr))
         svc = self.get_public_nse_eod_service(archive_source)
         payload = evaluate_nse_equity_recommendations(
@@ -1977,7 +2191,7 @@ class TradeLensAppRuntime:
         self,
         *,
         archive_source: str = "candidate_34",
-        limit: int = 20,
+        limit: Optional[int] = 20,
         min_turnover_cr: float = 1.0,
         include_rejected: bool = True,
         include_walkforward: bool = False,
@@ -1985,7 +2199,7 @@ class TradeLensAppRuntime:
         """Return deterministic, evidence-backed NSE equity recommendations from verified EOD data."""
         from backend.app.core.equity_recommendations import evaluate_nse_equity_recommendations
 
-        lim = max(1, min(50, int(limit)))
+        lim = None if limit is None else max(1, min(50, int(limit)))
         min_turn = max(0.0, float(min_turnover_cr))
         svc = self.get_public_nse_eod_service(archive_source)
         payload = evaluate_nse_equity_recommendations(
@@ -2747,6 +2961,78 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                 self._send_json(200, payload, allowed_origin=dec.allowed_origin)
                 return
 
+            if path == "/api/recommendations/journal/coverage":
+                cov = runtime.recommendation_journal.get_coverage_report(state_dir=runtime.state_dir)
+                self._send_json(200, cov, allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/recommendations/outcomes/coverage":
+                bid = (query.get("batch_id", [None])[0] or "").strip() or None
+                arch = (query.get("archive_source", ["candidate_34"])[0] or "candidate_34").strip()
+                cov = runtime.recommendation_journal.get_outcome_coverage(
+                    batch_id=bid,
+                    data_root=runtime.public_nse_eod.data_root,
+                    archive_source=arch,
+                )
+                self._send_json(200, cov, allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/recommendations/outcomes":
+                bid = (query.get("batch_id", [None])[0] or "").strip() or None
+                rec_id = (query.get("recommendation_id", [None])[0] or "").strip() or None
+                hz_filter = (query.get("horizon", [None])[0] or "").strip().upper() or None
+                elig_filter = (query.get("eligibility_status", [None])[0] or "").strip().upper() or None
+                dec_filter = (query.get("decision", [None])[0] or "").strip().upper() or None
+                latest_only = str(query.get("latest_revision_only", ["0"])[0]).strip().lower() in {"1", "true", "yes"}
+                try:
+                    lim = int(query.get("limit", ["50"])[0])
+                    off = int(query.get("offset", ["0"])[0])
+                    if lim < 1 or lim > 100 or off < 0:
+                        raise ValueError("limit must be 1-100 and offset >= 0")
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)}, allowed_origin=dec.allowed_origin)
+                    return
+                res = runtime.recommendation_journal.query_outcomes(
+                    batch_id=bid,
+                    recommendation_id=rec_id,
+                    horizon=hz_filter,
+                    eligibility_status=elig_filter,
+                    decision=dec_filter,
+                    latest_revision_only=latest_only,
+                    limit=lim,
+                    offset=off,
+                )
+                self._send_json(200, res, allowed_origin=dec.allowed_origin)
+                return
+
+            if path == "/api/recommendations/journal":
+                rec_id = (query.get("recommendation_id", [None])[0] or "").strip() or None
+                sym = (query.get("symbol", [None])[0] or "").strip().upper() or None
+                dec_filter = (query.get("decision", [None])[0] or "").strip().upper() or None
+                hz_filter = (query.get("horizon", [None])[0] or "").strip().upper() or None
+                d_from = (query.get("date_from", [None])[0] or "").strip() or None
+                d_to = (query.get("date_to", [None])[0] or "").strip() or None
+                try:
+                    lim = int(query.get("limit", ["50"])[0])
+                    off = int(query.get("offset", ["0"])[0])
+                    if lim < 1 or lim > 100 or off < 0:
+                        raise ValueError("limit must be 1-100 and offset >= 0")
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)}, allowed_origin=dec.allowed_origin)
+                    return
+                res = runtime.recommendation_journal.query_snapshots(
+                    recommendation_id=rec_id,
+                    symbol=sym,
+                    decision=dec_filter,
+                    horizon=hz_filter,
+                    date_from=d_from,
+                    date_to=d_to,
+                    limit=lim,
+                    offset=off,
+                )
+                self._send_json(200, res, allowed_origin=dec.allowed_origin)
+                return
+
             if path == "/api/opportunities/lifecycle":
                 archive = query.get("archive", ["candidate_34"])[0]
                 raw_symbol = query.get("symbol", [""])[0].strip().upper()
@@ -3170,6 +3456,36 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                 self._send_json(200, res, allowed_origin=decision.allowed_origin)
                 return
 
+            if path == "/api/recommendations/journal/capture":
+                archive = str(payload.get("archive_source") or "candidate_34").strip()
+                include_vetoes = bool(payload.get("include_scan_vetoes", True))
+                res = runtime.capture_recommendation_snapshots(
+                    archive_source=archive,
+                    include_scan_vetoes=include_vetoes,
+                )
+                self._send_json(200 if res.get("ok") else 500, res, allowed_origin=decision.allowed_origin)
+                return
+
+            if path == "/api/recommendations/outcomes/evaluate":
+                from backend.app.core.recommendation_outcomes import evaluate_journal_eod_outcomes
+
+                archive = str(payload.get("archive_source") or "candidate_34").strip()
+                bid = str(payload.get("batch_id") or "").strip() or None
+                raw_hz = payload.get("horizons")
+                horizons = tuple(str(h).strip().upper() for h in raw_hz) if isinstance(raw_hz, list) and raw_hz else ("1D", "3D", "5D", "10D")
+                try:
+                    res = evaluate_journal_eod_outcomes(
+                        journal=runtime.recommendation_journal,
+                        data_root=runtime.public_nse_eod.data_root,
+                        archive_source=archive,
+                        horizons=horizons,
+                        batch_id=bid,
+                    )
+                    self._send_json(200 if res.get("ok") else 500, res, allowed_origin=decision.allowed_origin)
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)}, allowed_origin=decision.allowed_origin)
+                return
+
             if path == "/api/brokers/zerodha/login-url":
                 res = runtime.zerodha_adapter.initiate_login()
                 code = 200 if res.get("status") == "READY" else 400
@@ -3232,6 +3548,14 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                 res = run_eod_sync(
                     data_root=runtime.public_nse_eod.data_root,
                     state_dir=runtime.state_dir,
+                    on_sync_complete=lambda sync_res: runtime.capture_recommendation_snapshots(
+                        archive_source=str(sync_res.get("archive_source") or "candidate_34"),
+                        event_source="EOD_SYNC_COMPLETION",
+                        generation_event_id=(
+                            f"eod:{sync_res.get('archive_source') or 'candidate_34'}:"
+                            f"{sync_res.get('last_validated_session_date') or 'none'}"
+                        ),
+                    ),
                 )
                 code = 200 if res.get("ok") else (202 if res.get("sync_state") == "WAITING FOR NSE PUBLICATION" else 502)
                 self._send_json(code, res, allowed_origin=decision.allowed_origin)
@@ -3696,7 +4020,7 @@ def build_api_server(
     tls_keyfile: Optional[str | Path] = None,
     allow_insecure_remote_http: bool = False,
 ) -> Tuple[ThreadingTradeLensServer, TradeLensAppRuntime]:
-    rt = runtime or TradeLensAppRuntime()
+    rt = runtime or TradeLensAppRuntime(enable_startup_eod_recovery=True)
     safe_host = validate_bind_host(bind_host, allowed_vpn_cidrs=rt.remote_access.allowed_vpn_cidrs)
     if not _is_loopback_bind(safe_host) and not allow_insecure_remote_http:
         if not tls_certfile or not tls_keyfile:
@@ -3754,6 +4078,7 @@ def run_server(port: int = 8000, bind_host: Optional[str] = None) -> None:
     except KeyboardInterrupt:
         rt.logger.info("Received KeyboardInterrupt; shutting down cleanly.")
     finally:
+        rt.shutdown_eod_recovery(timeout=2.0)
         rt.ws_feed.stop(reason="SERVER_EXIT")
         rt.chart_service.flush_all()
         rt.power_monitor.mark_clean_shutdown(reason="SERVER_EXIT")

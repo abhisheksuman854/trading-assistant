@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from backend.app.core.market_scanner import classify_nifty_pivot_regime
@@ -12,6 +12,7 @@ from backend.app.core.technicals import (
     calculate_pivots,
     calculate_rsi,
 )
+from backend.app.data.session_clock import IST_ZONE
 
 DECISIONS = ("BUY", "SELL", "WATCH", "NO_TRADE")
 HORIZONS = ("INTRADAY", "SWING")
@@ -27,46 +28,112 @@ def _safe_float(val: Any) -> Optional[float]:
         return None
 
 
-def _resample_closed_bars(bars_1m: Sequence[Mapping[str, Any]], bucket_minutes: int) -> List[Dict[str, Any]]:
-    """Aggregate closed 1m bars into closed N-minute bars without lookahead or repainting."""
-    closed = [b for b in bars_1m if b.get("is_closed", True) is True]
-    if not closed or bucket_minutes <= 1:
-        return [dict(b) for b in closed]
+def _parse_iso_ist(raw: Any) -> Optional[datetime]:
+    ts_raw = str(raw or "").strip()
+    if len(ts_raw) < 16:
+        return None
+    try:
+        dt = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=IST_ZONE)
+    return dt.astimezone(IST_ZONE)
 
-    buckets: Dict[str, List[Mapping[str, Any]]] = {}
-    order: List[str] = []
-    for bar in closed:
-        ts_raw = str(bar.get("timestamp") or "")
-        if len(ts_raw) < 16:
+
+def _validate_and_resample_1m_bars(
+    bars_1m: Sequence[Mapping[str, Any]],
+    *,
+    bucket_minutes: int,
+    target_session_date: Optional[str],
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """Validate 1m bars, isolate target session, and resample into complete aligned buckets."""
+    invalid_ts = 0
+    duplicate_ts = 0
+    out_of_order_ts = 0
+    developing_excluded = 0
+    prior_session_excluded = 0
+
+    valid_closed: List[Tuple[datetime, Mapping[str, Any]]] = []
+    seen_ts: set[str] = set()
+    prev_dt: Optional[datetime] = None
+
+    for bar in bars_1m:
+        if bar.get("is_closed") is False:
+            developing_excluded += 1
             continue
-        try:
-            dt = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
-        except ValueError:
+        if bar.get("is_closed", True) is not True:
+            developing_excluded += 1
             continue
+        dt = _parse_iso_ist(bar.get("timestamp"))
+        if dt is None:
+            invalid_ts += 1
+            continue
+        iso_key = dt.isoformat()
+        if iso_key in seen_ts:
+            duplicate_ts += 1
+            continue
+        if prev_dt is not None and dt <= prev_dt:
+            out_of_order_ts += 1
+            continue
+        seen_ts.add(iso_key)
+        prev_dt = dt
+        valid_closed.append((dt, bar))
+
+    resolved_session = target_session_date
+    if resolved_session is None and valid_closed:
+        resolved_session = valid_closed[-1][0].date().isoformat()
+
+    session_bars: List[Tuple[datetime, Mapping[str, Any]]] = []
+    for dt, bar in valid_closed:
+        if resolved_session is not None and dt.date().isoformat() != resolved_session:
+            prior_session_excluded += 1
+            continue
+        session_bars.append((dt, bar))
+
+    if bucket_minutes <= 1:
+        return [dict(b) for _, b in session_bars], {
+            "session_date": resolved_session,
+            "invalid_timestamps_rejected": invalid_ts,
+            "duplicate_timestamps_rejected": duplicate_ts,
+            "out_of_order_rejected": out_of_order_ts,
+            "developing_bars_excluded": developing_excluded,
+            "prior_session_bars_excluded": prior_session_excluded,
+            "incomplete_buckets_excluded": 0,
+        }
+
+    buckets: Dict[datetime, Dict[int, Mapping[str, Any]]] = {}
+    order: List[datetime] = []
+    for dt, bar in session_bars:
         floored_min = (dt.minute // bucket_minutes) * bucket_minutes
         b_dt = dt.replace(minute=floored_min, second=0, microsecond=0)
-        b_key = b_dt.isoformat()
-        if b_key not in buckets:
-            buckets[b_key] = []
-            order.append(b_key)
-        buckets[b_key].append(bar)
+        offset_min = dt.minute - floored_min
+        if b_dt not in buckets:
+            buckets[b_dt] = {}
+            order.append(b_dt)
+        buckets[b_dt][offset_min] = bar
 
     out: List[Dict[str, Any]] = []
-    for b_key in order:
-        grp = buckets[b_key]
-        if len(grp) < bucket_minutes:
-            # Exclude incomplete developing bucket to ensure completed-candle-only signals
+    incomplete_buckets = 0
+    expected_offsets = set(range(bucket_minutes))
+    for b_dt in order:
+        grp_map = buckets[b_dt]
+        if set(grp_map.keys()) != expected_offsets:
+            incomplete_buckets += 1
             continue
+        grp = [grp_map[m] for m in range(bucket_minutes)]
         opens = [_safe_float(g.get("open")) for g in grp]
         highs = [_safe_float(g.get("high")) for g in grp]
         lows = [_safe_float(g.get("low")) for g in grp]
         closes = [_safe_float(g.get("close")) for g in grp]
         if any(x is None for x in (opens[0], closes[-1])) or any(x is None for x in highs) or any(x is None for x in lows):
+            incomplete_buckets += 1
             continue
         vols = [_safe_float(g.get("volume")) for g in grp]
         vol_sum = sum(v for v in vols if v is not None) if all(v is not None for v in vols) else None
         out.append({
-            "timestamp": b_key,
+            "timestamp": b_dt.isoformat(),
+            "_bucket_dt": b_dt,
             "open": float(opens[0]),
             "high": max(float(h) for h in highs if h is not None),
             "low": min(float(l) for l in lows if l is not None),
@@ -74,7 +141,28 @@ def _resample_closed_bars(bars_1m: Sequence[Mapping[str, Any]], bucket_minutes: 
             "volume": vol_sum,
             "is_closed": True,
         })
-    return out
+
+    return out, {
+        "session_date": resolved_session,
+        "invalid_timestamps_rejected": invalid_ts,
+        "duplicate_timestamps_rejected": duplicate_ts,
+        "out_of_order_rejected": out_of_order_ts,
+        "developing_bars_excluded": developing_excluded,
+        "prior_session_bars_excluded": prior_session_excluded,
+        "incomplete_buckets_excluded": incomplete_buckets,
+    }
+
+
+def _resample_closed_bars(bars_1m: Sequence[Mapping[str, Any]], bucket_minutes: int) -> List[Dict[str, Any]]:
+    """Aggregate closed 1m bars into closed N-minute bars without lookahead or repainting."""
+    bars, _ = _validate_and_resample_1m_bars(
+        bars_1m,
+        bucket_minutes=bucket_minutes,
+        target_session_date=None,
+    )
+    for b in bars:
+        b.pop("_bucket_dt", None)
+    return bars
 
 
 def _evaluate_volume_evidence(bars: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -205,6 +293,7 @@ def evaluate_nifty_swing_recommendation(
             "instrument": "NIFTY 50",
             "exchange": "NSE",
             "horizon": "SWING",
+            "strategy_version": "nifty_swing_v1",
             "decision": "NO_TRADE",
             "signal_direction": "UNAVAILABLE",
             "market_regime": "UNAVAILABLE",
@@ -346,6 +435,7 @@ def evaluate_nifty_swing_recommendation(
         "instrument": "NIFTY 50",
         "exchange": "NSE",
         "horizon": "SWING",
+        "strategy_version": "nifty_swing_v1",
         "decision": decision,
         "signal_direction": direction,
         "market_regime": regime,
@@ -393,53 +483,132 @@ def evaluate_nifty_intraday_recommendation(
     data_freshness: str = "UNAVAILABLE",
     in_trading_hours: bool = False,
     source_provenance: str = "WEBSOCKET_V2",
+    current_session_date: Optional[str] = None,
+    now_ist: Optional[datetime] = None,
+    max_bar_staleness_seconds: float = 360.0,
 ) -> Dict[str, Any]:
-    """Evaluate NIFTY 50 intraday recommendation from completed 1m->5m/15m bars. Never uses stale/EOD data as live."""
-    provisional_present = any(b.get("is_closed") is False for b in (intraday_1m_bars or []))
-    bars_5m = _resample_closed_bars(intraday_1m_bars or [], 5)
-    bars_15m = _resample_closed_bars(intraday_1m_bars or [], 15)
+    """Evaluate NIFTY 50 intraday recommendation from completed, continuous current-session 1m->5m/15m bars."""
+    raw_bars = intraday_1m_bars or []
+    provisional_present = any(b.get("is_closed") is False for b in raw_bars)
+    ref_now = now_ist.astimezone(IST_ZONE) if now_ist is not None else None
+    target_session = current_session_date or (ref_now.date().isoformat() if ref_now is not None else None)
+
+    bars_5m, diag_5m = _validate_and_resample_1m_bars(
+        raw_bars, bucket_minutes=5, target_session_date=target_session
+    )
+    bars_15m, _ = _validate_and_resample_1m_bars(
+        raw_bars, bucket_minutes=15, target_session_date=target_session
+    )
     vol_ev = _evaluate_volume_evidence(bars_5m)
+
+    # Validate 20-bar 5m lookback continuity
+    lookback_5m = bars_5m[-20:] if len(bars_5m) >= 20 else bars_5m
+    missing_5m_buckets = 0
+    for idx in range(1, len(lookback_5m)):
+        prev_dt = lookback_5m[idx - 1].get("_bucket_dt")
+        cur_dt = lookback_5m[idx].get("_bucket_dt")
+        if isinstance(prev_dt, datetime) and isinstance(cur_dt, datetime):
+            gap_sec = (cur_dt - prev_dt).total_seconds()
+            if gap_sec > 300.0:
+                missing_5m_buckets += max(1, int(gap_sec // 300.0) - 1)
+
+    # Validate latest completed 5m bar staleness against current IST time
+    stale_latest_bar = False
+    latest_5m_age_seconds: Optional[float] = None
+    if ref_now is not None and bars_5m:
+        last_dt = bars_5m[-1].get("_bucket_dt")
+        if isinstance(last_dt, datetime):
+            bar_close_dt = last_dt + timedelta(minutes=5)
+            latest_5m_age_seconds = max(0.0, (ref_now - bar_close_dt).total_seconds())
+            if data_freshness == "LIVE" and latest_5m_age_seconds > max_bar_staleness_seconds:
+                stale_latest_bar = True
+
+    for b in bars_5m:
+        b.pop("_bucket_dt", None)
+    for b in bars_15m:
+        b.pop("_bucket_dt", None)
+
+    candle_integrity = {
+        **diag_5m,
+        "usable_5m_bars": len(bars_5m),
+        "usable_15m_bars": len(bars_15m),
+        "missing_5m_buckets_in_lookback": missing_5m_buckets,
+        "stale_latest_bar": stale_latest_bar,
+        "latest_5m_age_seconds": round(latest_5m_age_seconds, 1) if latest_5m_age_seconds is not None else None,
+        "provisional_candle_present": provisional_present,
+    }
 
     missing_evidence: List[str] = []
     if vol_ev["status"] == "UNAVAILABLE":
         missing_evidence.append("INDEX_INTRADAY_VOLUME_UNAVAILABLE")
+    if diag_5m["prior_session_bars_excluded"] > 0 and len(bars_5m) < 20:
+        missing_evidence.append("PRIOR_SESSION_CONTAMINATION_INSUFFICIENT_CURRENT_BARS")
     if len(bars_5m) < 20:
         missing_evidence.append(f"INSUFFICIENT_5M_BARS ({len(bars_5m)}/20)")
     if len(bars_15m) < 6:
         missing_evidence.append(f"INSUFFICIENT_15M_BARS ({len(bars_15m)}/6)")
+    if missing_5m_buckets > 0:
+        missing_evidence.append(f"CONTINUITY_GAP_IN_5M_LOOKBACK ({missing_5m_buckets}_MISSING_BUCKETS)")
+    if stale_latest_bar:
+        missing_evidence.append(f"STALE_LATEST_5M_BAR ({int(latest_5m_age_seconds or 0)}s_OLD)")
+    if diag_5m["duplicate_timestamps_rejected"] > 0:
+        missing_evidence.append(f"DUPLICATE_1M_TIMESTAMPS_REJECTED ({diag_5m['duplicate_timestamps_rejected']})")
+    if diag_5m["out_of_order_rejected"] > 0:
+        missing_evidence.append(f"OUT_OF_ORDER_1M_TIMESTAMPS_REJECTED ({diag_5m['out_of_order_rejected']})")
+    if diag_5m["invalid_timestamps_rejected"] > 0:
+        missing_evidence.append(f"INVALID_1M_TIMESTAMPS_REJECTED ({diag_5m['invalid_timestamps_rejected']})")
 
     limitations = [
         "Intraday recommendations require LIVE market ticks during NSE regular hours (09:15–15:30 IST); stale or EOD data is never promoted to BUY/SELL.",
         "Spot NIFTY 50 index feed does not include traded volume.",
     ]
 
-    # Strict live gate: never issue intraday BUY/SELL outside live session or on stale/EOD data
-    if not in_trading_hours or data_freshness != "LIVE" or len(bars_5m) < 20:
+    # Strict live & candle-integrity gate: never issue intraday BUY/SELL on stale, gapped, or prior-session bars
+    guard_failed = (
+        not in_trading_hours
+        or data_freshness != "LIVE"
+        or len(bars_5m) < 20
+        or missing_5m_buckets > 0
+        or stale_latest_bar
+    )
+    if guard_failed:
         if not in_trading_hours:
             missing_evidence.append("OUTSIDE_NSE_REGULAR_HOURS")
         if data_freshness != "LIVE":
             missing_evidence.append(f"NOT_LIVE_DATA ({data_freshness})")
         levels = _compute_structural_levels(bars_5m)
+        reason_detail = (
+            "5m lookback continuity gap detected"
+            if missing_5m_buckets > 0
+            else "Latest completed 5m bar is stale"
+            if stale_latest_bar
+            else "Market is outside regular hours"
+            if not in_trading_hours
+            else "Market is not LIVE"
+            if data_freshness != "LIVE"
+            else "Insufficient current-session completed 5m bars"
+        )
         return {
             "instrument": "NIFTY 50",
             "exchange": "NSE",
             "horizon": "INTRADAY",
+            "strategy_version": "nifty_intraday_v1",
             "decision": "NO_TRADE",
             "signal_direction": "UNAVAILABLE",
             "market_regime": higher_tf_regime,
             "technical_reasons": [
-                f"Closed 5m bars available: {len(bars_5m)}; closed 15m bars available: {len(bars_15m)}.",
+                f"Closed 5m bars available in session ({diag_5m['session_date'] or '--'}): {len(bars_5m)}; closed 15m bars: {len(bars_15m)}.",
                 "Incomplete/developing 1m candle excluded from signal calculation." if provisional_present else "No provisional candle present.",
             ],
             "multi_timeframe": {
                 "higher_tf_bias": higher_tf_regime,
                 "lower_tf_bias": "UNAVAILABLE",
                 "agreement": "UNAVAILABLE",
-                "explanation": "Intraday live gate inactive; multi-timeframe intraday entry is disabled.",
+                "explanation": "Intraday live/continuity gate inactive; multi-timeframe intraday entry is disabled.",
             },
             "volume_participation": vol_ev,
             "structural_levels": levels,
-            "entry_condition": "NO_TRADE — Requires active NSE regular session with LIVE WebSocket candles.",
+            "entry_condition": "NO_TRADE — Requires active NSE regular session with continuous LIVE current-session candles.",
             "invalidation_condition": "UNAVAILABLE",
             "stop_loss_reference": None,
             "target_reference": None,
@@ -448,16 +617,18 @@ def evaluate_nifty_intraday_recommendation(
                 "liquidity_status": "HIGH_BENCHMARK_PROXY",
                 "execution_cost_note": "Intraday slippage and STT/brokerage apply on NIFTY futures/options.",
             },
-            "data_freshness": data_freshness,
+            "data_freshness": "STALE" if stale_latest_bar else data_freshness,
             "source_provenance": source_provenance,
             "closed_candles_used": len(bars_5m),
             "provisional_candle_present": provisional_present,
             "latest_timestamp": str(bars_5m[-1]["timestamp"]) if bars_5m else None,
+            "candle_integrity": candle_integrity,
             "missing_evidence": missing_evidence,
             "known_limitations": limitations,
             "qualification_explanation": (
-                f"NO_TRADE (Intraday): Market is {'outside regular hours' if not in_trading_hours else 'not LIVE'} "
-                f"(freshness={data_freshness}, closed_5m={len(bars_5m)}). Historical/stale bars are never used as live intraday signals."
+                f"NO_TRADE (Intraday): {reason_detail} "
+                f"(freshness={data_freshness}, closed_5m={len(bars_5m)}, gaps={missing_5m_buckets}). "
+                "Historical/stale/gapped bars are never used as live intraday signals."
             ),
             "ranking": _build_ranking(
                 technical_quality=0.0, regime_alignment=0.0, volume_quality=0.0,
@@ -546,6 +717,7 @@ def evaluate_nifty_intraday_recommendation(
         "instrument": "NIFTY 50",
         "exchange": "NSE",
         "horizon": "INTRADAY",
+        "strategy_version": "nifty_intraday_v1",
         "decision": decision,
         "signal_direction": direction,
         "market_regime": higher_tf_regime,

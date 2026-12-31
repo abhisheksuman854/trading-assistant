@@ -403,6 +403,7 @@ def run_eod_sync(
     backoff_seconds: float = 0.5,
     now_ist: Optional[datetime] = None,
     from_scheduler: bool = False,
+    on_sync_complete: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """
     Execute locked, bounded-retry, idempotent NSE EOD catch-up & validation.
@@ -436,6 +437,9 @@ def run_eod_sync(
         sync_state = "UP TO DATE"
         requests_made = 0
         imported: List[str] = []
+        pending_sessions: List[str] = []
+        had_hard_failure = False
+        had_not_published = False
 
         if not missing:
             logger.info("EOD sync check: archive %s is UP TO DATE through %s.", archive_source, watermark)
@@ -464,6 +468,7 @@ def run_eod_sync(
                 }
 
                 session_ok = False
+                session_404 = False
                 for attempt in range(max_retries + 1):
                     try:
                         metas: Dict[str, Dict[str, Any]] = {}
@@ -474,8 +479,9 @@ def run_eod_sync(
                             metas[kind] = meta
                             if meta.get("status") == "NOT_FOUND_404":
                                 not_published = True
+                                session_404 = True
+                                had_not_published = True
                                 last_error = f"NSE EOD file not published yet (404) for {dt_str} ({kind})."
-                                sync_state = "WAITING FOR NSE PUBLICATION"
                                 break
                             if meta.get("status") not in {"DOWNLOADED", "CACHED"}:
                                 raise RuntimeError(meta.get("error") or f"Download failed for {kind} on {dt_str}")
@@ -508,7 +514,9 @@ def run_eod_sync(
                             session_date=dt_str,
                         )
 
-                        watermark = dt_str
+                        # Only advance contiguous watermark if no earlier session is still pending.
+                        if not pending_sessions:
+                            watermark = dt_str
                         last_success_ts = datetime.now(timezone.utc).isoformat()
                         imported.append(dt_str)
                         session_ok = True
@@ -516,20 +524,28 @@ def run_eod_sync(
                         break
                     except Exception as exc:
                         last_error = str(exc)
-                        sync_state = "SYNC FAILED"
                         logger.warning("EOD sync attempt %d failed for %s: %s", attempt + 1, dt_str, exc)
                         if attempt < max_retries and backoff_seconds > 0:
                             time.sleep(backoff_seconds * (2 ** attempt))
                 if not session_ok:
-                    break
+                    pending_sessions.append(dt_str)
+                    if not session_404:
+                        had_hard_failure = True
 
-            if len(imported) == len(missing) and last_error is None:
+            if not pending_sessions and last_error is None:
                 sync_state = "UP TO DATE"
+            elif had_hard_failure:
+                sync_state = "SYNC FAILED"
+            elif had_not_published:
+                sync_state = "WAITING FOR NSE PUBLICATION"
+            else:
+                sync_state = "MISSING SESSIONS"
 
         state_payload: Dict[str, Any] = {
             "last_fetch_attempt_at": attempt_ts,
             "last_successful_fetch_at": last_success_ts,
             "last_validated_session_date": watermark,
+            "pending_sessions": pending_sessions,
             "last_error": last_error,
             "sync_state": sync_state,
         }
@@ -547,23 +563,63 @@ def run_eod_sync(
         tmp_state.write_text(json.dumps(state_payload, indent=2), encoding="utf-8")
         os.replace(tmp_state, sync_state_path)
 
-        return {
+        partial_recovery = bool(imported and pending_sessions)
+        result: Dict[str, Any] = {
             "ok": sync_state == "UP TO DATE",
+            "partial_recovery": partial_recovery,
             "sync_state": sync_state,
             "archive_source": archive_source,
             "archive_dir": str(target_dir),
             "imported_sessions": imported,
-            "remaining_missing_sessions": [d for d in missing if d not in imported],
+            "pending_sessions": pending_sessions,
+            "remaining_missing_sessions": list(pending_sessions),
             "last_validated_session_date": watermark,
+            "latest_imported_session_date": imported[-1] if imported else watermark,
             "requests_made": requests_made,
             "last_error": last_error,
         }
+        should_capture = (
+            on_sync_complete is not None
+            and (len(imported) > 0 or (result["ok"] and last_error is None and watermark is not None))
+        )
+        if should_capture:
+            try:
+                cap = on_sync_complete(result)
+                if isinstance(cap, dict) and partial_recovery:
+                    cap = {
+                        **cap,
+                        "partial_recovery": True,
+                        "pending_sessions": list(pending_sessions),
+                    }
+                result["journal_capture"] = cap
+            except Exception as exc:
+                logger.warning("Post-EOD recommendation capture failed: %s", exc)
+                result["journal_capture"] = {"ok": False, "status": "FAILED", "error": str(exc)}
+        return result
     finally:
         try:
             fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
         except Exception:
             pass
         lock_fh.close()
+
+
+def _run_standalone_post_sync_capture(
+    sync_res: Dict[str, Any],
+    *,
+    state_dir: Path,
+) -> Dict[str, Any]:
+    """Instantiate TradeLensAppRuntime safely in standalone CLI mode and capture snapshots."""
+    from backend.app.main import TradeLensAppRuntime
+
+    archive_src = str(sync_res.get("archive_source") or "candidate_34")
+    watermark = str(sync_res.get("last_validated_session_date") or "none")
+    rt = TradeLensAppRuntime(state_dir=state_dir)
+    return rt.capture_recommendation_snapshots(
+        archive_source=archive_src,
+        event_source="SCHEDULED_EOD_SYNC",
+        generation_event_id=f"eod:{archive_src}:{watermark}",
+    )
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -583,9 +639,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         st.update(inspect_scheduler_status())
         print(json.dumps(st, indent=2))
         return 0
-    res = run_eod_sync(from_scheduler=True)
+    state_dir = REPO_ROOT / "runtime_state"
+    res = run_eod_sync(
+        from_scheduler=True,
+        state_dir=state_dir,
+        on_sync_complete=lambda sync_res: _run_standalone_post_sync_capture(
+            sync_res, state_dir=state_dir
+        ),
+    )
     print(json.dumps(res, indent=2))
-    return 0 if res.get("ok") else 1
+    cap_ok = (res.get("journal_capture") or {}).get("ok", True) if res.get("ok") else False
+    return 0 if (res.get("ok") and cap_ok) else 1
 
 
 if __name__ == "__main__":

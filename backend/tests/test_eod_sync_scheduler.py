@@ -186,7 +186,7 @@ class TestEodSyncScheduler(unittest.TestCase):
             )
             self.assertFalse(res_404["ok"])
             self.assertEqual(res_404["sync_state"], "WAITING FOR NSE PUBLICATION")
-            self.assertEqual(len(calls_404), 1)
+            self.assertEqual(len(calls_404), 2)
 
     def test_04_dashboard_sync_ui_and_protected_sync_route(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

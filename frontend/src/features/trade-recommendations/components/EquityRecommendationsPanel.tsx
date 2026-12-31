@@ -1,0 +1,200 @@
+import { useMemo, useState } from 'react';
+import { EmptyState, FilterBar, MetricCard, SearchInput } from '../../../components/shared';
+import { Badge, Button, Card, Select } from '../../../components/ui';
+import { DataFreshnessIndicator } from '../../brokers/components';
+import { OpportunityProgressionIndicator, OpportunityScoreDisplay } from '../../opportunity-scanner/components';
+import type {
+  EquityRecommendationDetail,
+  EquityRecommendationsPayload,
+} from '../types/recommendations';
+import { RecommendationDecisionBadge } from './RecommendationDecisionBadge';
+
+export interface EquityRecommendationsPanelProps {
+  readonly payload: EquityRecommendationsPayload | null;
+  readonly selectedSymbol: string | null;
+  readonly onSelectSymbol: (symbol: string | null) => void;
+  readonly includeWalkforward: boolean;
+  readonly onRunWalkforward: () => void;
+}
+
+type EquityDecisionFilter = 'ALL' | 'BUY' | 'WATCH' | 'NO_TRADE';
+
+export function EquityRecommendationsPanel({
+  payload,
+  selectedSymbol,
+  onSelectSymbol,
+  includeWalkforward,
+  onRunWalkforward,
+}: EquityRecommendationsPanelProps) {
+  const [decisionFilter, setDecisionFilter] = useState<EquityDecisionFilter>('ALL');
+  const [searchTerm, setSearchTerm] = useState('');
+
+  const allItems = useMemo(() => {
+    if (!payload) return [] as readonly EquityRecommendationDetail[];
+    return [
+      ...(payload.buy_candidates ?? []),
+      ...(payload.watch_candidates ?? []),
+      ...(payload.rejected_samples ?? []),
+    ];
+  }, [payload]);
+
+  const filteredItems = useMemo(() => {
+    const q = searchTerm.trim().toUpperCase();
+    return allItems.filter((item) => {
+      if (q && !item.symbol.toUpperCase().includes(q)) return false;
+      if (decisionFilter !== 'ALL' && String(item.decision).toUpperCase() !== decisionFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [allItems, searchTerm, decisionFilter]);
+
+  if (!payload || payload.status === 'UNAVAILABLE') {
+    return (
+      <Card subtle>
+        <EmptyState
+          title="NSE Equity recommendations unavailable"
+          description="Local NSE EOD research data is currently unavailable."
+        />
+      </Card>
+    );
+  }
+
+  const dc = payload.decision_counts ?? {};
+  const hv = payload.historical_validation;
+
+  return (
+    <div className="space-y-3" aria-label="NSE Equity Recommendations">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-0.5">
+          <h3 className="text-sm font-bold text-text-primary">NSE Equity Recommendations (Historical EOD)</h3>
+          <p className="font-mono text-[11px] text-text-secondary">
+            Source: {payload.data_source ?? 'PUBLIC_NSE_EOD'} ({payload.archive_source ?? '--'}) · Session:{' '}
+            {payload.session_date ?? '--'} · Regime: {payload.market_regime ?? '--'}
+          </p>
+        </div>
+        <DataFreshnessIndicator freshness={payload.data_freshness ?? 'HISTORICAL_EOD'} />
+      </div>
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <MetricCard label="BUY Candidates" value={dc.BUY ?? 0} detail="Met all configured entry gates" />
+        <MetricCard label="WATCH Candidates" value={dc.WATCH ?? 0} detail="Monitoring; conditions pending" />
+        <MetricCard label="NO_TRADE (Rejected)" value={dc.NO_TRADE ?? 0} detail="Did not meet rules" />
+      </div>
+
+      {payload.no_actionable_reason && (
+        <div className="rounded-lg border border-info/30 bg-info/5 px-3 py-2 text-xs text-text-primary" role="status">
+          <b>Why 0 BUY recommendations:</b> {payload.no_actionable_reason}
+        </div>
+      )}
+
+      <Card subtle className="space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] text-text-secondary">
+            <b>Historical Validation Limitation:</b> Archive covers 36 sessions through 2026-12-28 with weak/negative walk-forward expectancy; not proof of profitability.
+          </p>
+          {!includeWalkforward && (
+            <Button variant="secondary" size="sm" onClick={onRunWalkforward}>
+              Run Historical Validation
+            </Button>
+          )}
+        </div>
+        {hv && typeof hv.resolved_trades === 'number' && (
+          <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-text-secondary">
+            <span>Trades: {hv.resolved_trades}</span>
+            <span>Win Rate: {hv.win_rate_pct ?? '--'}%</span>
+            <span>Avg Net: {hv.avg_net_return_pct ?? '--'}%</span>
+            <span>Profit Factor: {hv.profit_factor ?? '--'}</span>
+            <span>Max Drawdown: {hv.max_drawdown_pct ?? '--'}%</span>
+          </div>
+        )}
+      </Card>
+
+      <FilterBar>
+        <SearchInput
+          aria-label="Filter equity recommendations"
+          placeholder="Search symbol..."
+          value={searchTerm}
+          onChange={(ev) => setSearchTerm(ev.target.value)}
+          className="w-44 font-mono"
+        />
+        <Select
+          aria-label="Filter by recommendation decision"
+          value={decisionFilter}
+          onChange={(ev) => setDecisionFilter(ev.target.value as EquityDecisionFilter)}
+          className="w-44 font-mono"
+        >
+          <option value="ALL">All Decisions ({allItems.length})</option>
+          <option value="BUY">BUY ({dc.BUY ?? 0})</option>
+          <option value="WATCH">WATCH ({dc.WATCH ?? 0})</option>
+          <option value="NO_TRADE">NO_TRADE ({dc.NO_TRADE ?? 0})</option>
+        </Select>
+      </FilterBar>
+
+      {filteredItems.length === 0 ? (
+        <EmptyState
+          title="No equity recommendations match current filter"
+          description="Try switching decision filter or clearing the search term."
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+          {filteredItems.map((item) => {
+            const isSelected = item.symbol === selectedSymbol;
+            const px = item.last_eod_close ?? item.price_provenance?.price;
+            const prog = String(
+              item.setup_progression?.progression_state ??
+                item.setup_progression?.state ??
+                'INSUFFICIENT_EVIDENCE',
+            );
+            const lc = String(item.opportunity_ranking?.lifecycle_state ?? 'DEVELOPING');
+            return (
+              <Card
+                key={item.symbol}
+                subtle
+                className={`flex flex-col justify-between space-y-2.5 ${isSelected ? 'border-brand' : ''}`}
+              >
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-sm font-bold text-text-primary">{item.symbol}</span>
+                      <Badge variant="neutral">{item.exchange ?? 'NSE'}</Badge>
+                    </div>
+                    <RecommendationDecisionBadge decision={item.decision} />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-text-secondary">
+                    <span>{typeof px === 'number' ? `₹${px.toFixed(2)}` : 'Unavailable'}</span>
+                    <DataFreshnessIndicator freshness={item.data_freshness ?? 'HISTORICAL_EOD'} />
+                  </div>
+
+                  <OpportunityScoreDisplay
+                    score={item.opportunity_ranking?.ranking_score ?? item.ranking?.composite_rank_score}
+                    rank={item.opportunity_ranking?.rank}
+                    priorityGroup={item.opportunity_ranking?.priority_group}
+                  />
+
+                  <OpportunityProgressionIndicator
+                    lifecycleState={lc}
+                    progressionState={prog}
+                  />
+
+                  {item.explanation && (
+                    <p className="line-clamp-3 text-xs text-text-secondary">{item.explanation}</p>
+                  )}
+                </div>
+
+                <Button
+                  variant={isSelected ? 'primary' : 'secondary'}
+                  size="sm"
+                  onClick={() => onSelectSymbol(isSelected ? null : item.symbol)}
+                >
+                  {isSelected ? 'Selected' : 'Inspect Details'}
+                </Button>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
