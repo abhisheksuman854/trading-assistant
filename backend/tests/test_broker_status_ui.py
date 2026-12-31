@@ -34,7 +34,12 @@ class TestBrokerStatusUI(unittest.TestCase):
         panel_match = re.search(r'<section id="panel-brokers"[\s\S]*?</section>', html)
         self.assertIsNotNone(panel_match)
         panel_html = panel_match.group(0)
-        self.assertNotIn("<input", panel_html)
+        input_tags = re.findall(r"<input\b[^>]*>", panel_html, flags=re.I)
+        self.assertTrue(
+            all('id="brokersSubSymbolInput"' in tag for tag in input_tags),
+            f"Unexpected <input> in #panel-brokers: {input_tags}",
+        )
+        self.assertNotIn('type="password"', panel_html.lower())
         self.assertNotIn("Place Order", panel_html)
         self.assertIn("Order Execution: DISABLED (Read-Only)", panel_html)
 

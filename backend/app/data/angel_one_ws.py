@@ -461,6 +461,7 @@ class AngelOneSmartWebSocketFeed:
         on_heartbeat_pong: Optional[Callable[[datetime, int], None]] = None,
         on_auth_expired: Optional[Callable[[str, int], None]] = None,
         on_packet_rejected: Optional[Callable[[str, int], None]] = None,
+        on_subscription_ack: Optional[Callable[[str, bool, Tuple[str, ...], Optional[str], int], None]] = None,
         transport_factory: Optional[Callable[[], WebSocketTransport]] = None,
         logger: Optional[logging.Logger] = None,
         clock: Optional[Callable[[], datetime]] = None,
@@ -477,6 +478,7 @@ class AngelOneSmartWebSocketFeed:
         self._on_heartbeat_pong = on_heartbeat_pong
         self._on_auth_expired = on_auth_expired
         self._on_packet_rejected = on_packet_rejected
+        self._on_subscription_ack = on_subscription_ack
         self._transport_factory = transport_factory or _StdlibTLSWebSocketConnection
         self._logger = logger or logging.getLogger("tradelens.ws_feed")
         self._clock = clock or (lambda: datetime.now(timezone.utc))
@@ -499,8 +501,10 @@ class AngelOneSmartWebSocketFeed:
         self._client_code = ""
         self._feed_token = ""
         self._token_list: List[Dict[str, Any]] = []
+        self._baseline_tokens: set[Tuple[int, str]] = set()
         self._mode: int = MODE_QUOTE
         self._pending_corr_id: Optional[str] = None
+        self._pending_subscriptions: Dict[str, Dict[str, Any]] = {}
         self._subscribed_tokens: set[Tuple[int, str]] = set()
         self._subscription_confirmed = False
 
@@ -592,6 +596,7 @@ class AngelOneSmartWebSocketFeed:
             self._token_list = [dict(g, tokens=list(g.get("tokens") or [])) for g in token_list]
             self._mode = mode
             self._subscribed_tokens = self._token_key_set(self._token_list)
+            self._baseline_tokens = set(self._subscribed_tokens)
             self._subscription_confirmed = False
             self._auth_expired = False
             self._running = True
@@ -619,15 +624,112 @@ class AngelOneSmartWebSocketFeed:
             if mode is not None:
                 self._mode = mode
             self._subscribed_tokens = self._token_key_set(self._token_list)
+            self._baseline_tokens = set(self._subscribed_tokens)
             conn = self._active_conn
             gen = self._connection_gen
             if self._running and conn is not None:
                 self._send_subscribe_unlocked(conn, self._token_list, self._mode, gen)
 
+    def subscribe_tokens(
+        self,
+        tokens: Sequence[str],
+        *,
+        exchange_type: int = EXCHANGE_NSE_CM,
+        mode: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Incrementally subscribe additional tokens on the single active SmartAPI WebSocket."""
+        clean_tokens = [str(t).strip() for t in tokens if str(t).strip()]
+        if not clean_tokens:
+            return {"added": 0, "correlation_id": None}
+        with self._lock:
+            if not (self._running and self._active_conn is not None):
+                raise WebSocketProtocolError("WebSocket V2 is not connected.")
+            ex_int = int(exchange_type)
+            merged: List[Dict[str, Any]] = [
+                dict(g, tokens=list(g.get("tokens") or []))
+                for g in self._token_list
+            ]
+            target_group = next((g for g in merged if int(g.get("exchangeType", 0)) == ex_int), None)
+            if target_group is None:
+                target_group = {"exchangeType": ex_int, "tokens": []}
+                merged.append(target_group)
+            existing_set = {str(t).strip() for t in target_group["tokens"]}
+            added: List[str] = []
+            for tok in clean_tokens:
+                if tok not in existing_set:
+                    target_group["tokens"].append(tok)
+                    existing_set.add(tok)
+                    added.append(tok)
+            if not added:
+                return {"added": 0, "correlation_id": None}
+            total = self._count_tokens(merged)
+            if total > MAX_SUBSCRIPTIONS_PER_SESSION:
+                raise ValueError(
+                    f"Requested {total} subscriptions exceeds SmartAPI limit of {MAX_SUBSCRIPTIONS_PER_SESSION}."
+                )
+            self._token_list = merged
+            self._subscribed_tokens = self._token_key_set(self._token_list)
+            use_mode = mode if mode is not None else self._mode
+            corr_id = self._send_subscribe_unlocked(
+                self._active_conn,
+                [{"exchangeType": ex_int, "tokens": added}],
+                use_mode,
+                self._connection_gen,
+            )
+            return {"added": len(added), "correlation_id": corr_id}
+
+    def unsubscribe_tokens(
+        self,
+        tokens: Sequence[str],
+        *,
+        exchange_type: int = EXCHANGE_NSE_CM,
+        mode: Optional[int] = None,
+        protected_tokens: Optional[Sequence[str]] = None,
+    ) -> int:
+        """Unsubscribe non-baseline tokens on the single active SmartAPI WebSocket."""
+        protected_set = {str(t).strip() for t in (protected_tokens or []) if str(t).strip()}
+        remove_set = {str(t).strip() for t in tokens if str(t).strip()}
+        if not remove_set:
+            return 0
+        with self._lock:
+            ex_int = int(exchange_type)
+            removed: List[str] = []
+            updated: List[Dict[str, Any]] = []
+            for g in self._token_list:
+                if int(g.get("exchangeType", 0)) == ex_int:
+                    kept: List[str] = []
+                    for tok in g.get("tokens") or []:
+                        tok_s = str(tok).strip()
+                        is_baseline = (ex_int, tok_s) in self._baseline_tokens or tok_s in protected_set
+                        if tok_s in remove_set and not is_baseline:
+                            removed.append(tok_s)
+                        else:
+                            kept.append(tok_s)
+                    if kept:
+                        updated.append(dict(g, tokens=kept))
+                else:
+                    updated.append(dict(g, tokens=list(g.get("tokens") or [])))
+            self._token_list = updated
+            self._subscribed_tokens = self._token_key_set(self._token_list)
+            if removed and self._running and self._active_conn is not None:
+                use_mode = mode if mode is not None else self._mode
+                payload = {
+                    "correlationID": secrets.token_hex(5),
+                    "action": ACTION_UNSUBSCRIBE,
+                    "params": {
+                        "mode": use_mode,
+                        "tokenList": [{"exchangeType": ex_int, "tokens": removed}],
+                    },
+                }
+                self._active_conn.send_text(json.dumps(payload))
+            return len(removed)
+
     def _stop_locked(self, reason: str, wait: bool = True) -> None:
         self._running = False
         self._last_disconnect_reason = reason
         self._connection_gen += 1
+        self._pending_corr_id = None
+        self._pending_subscriptions.clear()
         stop_ev = self._stop_event
         conn = self._active_conn
         self._active_conn = None
@@ -649,14 +751,29 @@ class AngelOneSmartWebSocketFeed:
             gen = self._connection_gen
         self._on_transport_state("SOCKET_DISCONNECTED", f"WebSocket feed stopped ({reason}).", gen)
 
+    def _prune_pending_subscriptions_locked(self, now_mono: float, ttl_seconds: float = 30.0) -> None:
+        expired = [
+            cid
+            for cid, entry in self._pending_subscriptions.items()
+            if (now_mono - float(entry.get("created_mono", 0.0))) > ttl_seconds
+        ]
+        for cid in expired:
+            self._pending_subscriptions.pop(cid, None)
+
     def _send_subscribe_unlocked(
         self,
         conn: WebSocketTransport,
         token_list: List[Dict[str, Any]],
         mode: int,
         gen: int,
-    ) -> None:
+    ) -> Optional[str]:
         corr_id = secrets.token_hex(5)
+        batch_tokens = tuple(
+            str(tok).strip()
+            for g in token_list
+            for tok in (g.get("tokens") or [])
+            if str(tok).strip()
+        )
         payload = {
             "correlationID": corr_id,
             "action": ACTION_SUBSCRIBE,
@@ -665,16 +782,24 @@ class AngelOneSmartWebSocketFeed:
                 "tokenList": token_list,
             },
         }
+        now_m = self._mono_clock()
         with self._lock:
             if gen != self._connection_gen:
-                return
+                return None
+            self._prune_pending_subscriptions_locked(now_m)
             self._pending_corr_id = corr_id
+            self._pending_subscriptions[corr_id] = {
+                "tokens": batch_tokens,
+                "gen": gen,
+                "created_mono": now_m,
+            }
             self._subscription_confirmed = False
             self._subscription_requests += 1
             count = self._count_tokens(token_list)
         self._on_subscription_state("SUBSCRIBING", count, f"Subscribing {count} instruments (mode={mode}).", gen)
         self._logger.info("SmartAPI WS subscribing %d instruments (corr=%s, mode=%d).", count, corr_id, mode)
         conn.send_text(json.dumps(payload))
+        return corr_id
 
     def _is_current_gen(self, gen: int) -> bool:
         with self._lock:
@@ -722,27 +847,56 @@ class AngelOneSmartWebSocketFeed:
                 self._on_auth_expired(reason, gen)
             return False
 
+        resp_corr = str(msg.get("correlationID") or "").strip()
+
         # Explicit subscription error response
         if msg.get("status") is False or msg.get("type") == "subscription_error":
             count = self._count_tokens(self._token_list)
             detail = f"Subscription failed: {err_msg or err_code or 'rejected'}"
+            matched_tokens: Tuple[str, ...] = ()
+            with self._lock:
+                self._prune_pending_subscriptions_locked(self._mono_clock())
+                if resp_corr:
+                    entry = self._pending_subscriptions.pop(resp_corr, None)
+                    if entry is None or entry.get("gen") != gen:
+                        return True
+                    matched_tokens = tuple(entry.get("tokens") or ())
+                elif len(self._pending_subscriptions) == 1:
+                    sole_cid, entry = next(iter(self._pending_subscriptions.items()))
+                    if entry.get("gen") == gen:
+                        self._pending_subscriptions.pop(sole_cid, None)
+                        resp_corr = sole_cid
+                        matched_tokens = tuple(entry.get("tokens") or ())
             self._logger.warning("SmartAPI WS subscription failed: %s", detail)
+            if self._on_subscription_ack is not None and resp_corr:
+                self._on_subscription_ack(resp_corr, False, matched_tokens, detail, gen)
             self._on_subscription_state("SUBSCRIPTION_FAILED", count, detail, gen)
             return True
 
         # Explicit subscription acknowledgement JSON (must NOT advance tick freshness!)
-        if (
-            msg.get("status") is True
-            or msg.get("type") == "subscription_ack"
-            or (self._pending_corr_id and msg.get("correlationID") == self._pending_corr_id)
-        ):
+        if msg.get("status") is True or msg.get("type") == "subscription_ack" or bool(resp_corr):
+            matched_tokens = ()
             with self._lock:
                 if gen != self._connection_gen:
                     return True
+                self._prune_pending_subscriptions_locked(self._mono_clock())
+                if resp_corr:
+                    entry = self._pending_subscriptions.pop(resp_corr, None)
+                    if entry is None or entry.get("gen") != gen:
+                        return True
+                    matched_tokens = tuple(entry.get("tokens") or ())
+                elif len(self._pending_subscriptions) == 1:
+                    sole_cid, entry = next(iter(self._pending_subscriptions.items()))
+                    if entry.get("gen") == gen:
+                        self._pending_subscriptions.pop(sole_cid, None)
+                        resp_corr = sole_cid
+                        matched_tokens = tuple(entry.get("tokens") or ())
                 self._subscription_confirmed = True
                 self._subscription_acks += 1
                 count = self._count_tokens(self._token_list)
             self._logger.info("SmartAPI WS subscription acknowledged (%d instruments).", count)
+            if self._on_subscription_ack is not None and resp_corr:
+                self._on_subscription_ack(resp_corr, True, matched_tokens, None, gen)
             self._on_subscription_state("SUBSCRIBED", count, f"Subscribed {count} instruments via WS V2.", gen)
         return True
 

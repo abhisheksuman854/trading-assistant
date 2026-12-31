@@ -324,3 +324,83 @@ class AngelOneBrokerAdapter:
             "holdings": [],
             "reason": "Angel One SmartAPI portfolio holdings capability is UNSUPPORTED in this adapter.",
         }
+
+    def subscribe_quotes(
+        self,
+        symbols: Any,
+        *,
+        exchange: str = "NSE",
+        resolved_tokens: Optional[Mapping[str, str]] = None,
+    ) -> Dict[str, Any]:
+        """Subscribe resolved NSE tokens on the active Angel One WebSocket without auto-login."""
+        status_info = self.inspect_status()
+        if not status_info["authenticated"]:
+            return {
+                "ok": False,
+                "rejected": True,
+                "acknowledged": False,
+                "reason": "SELECTED_BROKER_UNAUTHENTICATED",
+            }
+        if str(exchange or "NSE").strip().upper() != "NSE":
+            return {
+                "ok": False,
+                "rejected": True,
+                "acknowledged": False,
+                "reason": f"UNSUPPORTED_EXCHANGE ({exchange})",
+            }
+        if self._ws_feed is None or not hasattr(self._ws_feed, "subscribe_tokens"):
+            return {
+                "ok": False,
+                "rejected": True,
+                "acknowledged": False,
+                "reason": "WEBSOCKET_TRANSPORT_UNAVAILABLE",
+            }
+        tokens = [
+            str((resolved_tokens or {}).get(sym) or (TOKEN_MAP.get(sym) or {}).get("token") or "").strip()
+            for sym in symbols
+        ]
+        tokens = [t for t in tokens if t]
+        if not tokens:
+            return {
+                "ok": False,
+                "rejected": True,
+                "acknowledged": False,
+                "reason": "TOKEN_UNAVAILABLE",
+            }
+        try:
+            sub_res = self._ws_feed.subscribe_tokens(tokens)
+        except ValueError as exc:
+            return {"ok": False, "rejected": True, "acknowledged": False, "reason": str(exc)}
+        except Exception:
+            return {"ok": False, "rejected": False, "acknowledged": False, "reason": "WEBSOCKET_DISCONNECTED"}
+        corr_id = sub_res.get("correlation_id") if isinstance(sub_res, Mapping) else None
+        return {
+            "ok": True,
+            "rejected": False,
+            "acknowledged": False,
+            "correlation_id": corr_id,
+            "reason": "AWAITING_BROKER_ACK",
+        }
+
+    def unsubscribe_quotes(
+        self,
+        symbols: Any,
+        *,
+        exchange: str = "NSE",
+        resolved_tokens: Optional[Mapping[str, str]] = None,
+    ) -> Dict[str, Any]:
+        """Unsubscribe resolved NSE tokens on the active Angel One WebSocket."""
+        if self._ws_feed is None or not hasattr(self._ws_feed, "unsubscribe_tokens"):
+            return {"ok": False, "unsubscribed": []}
+        tokens = [
+            str((resolved_tokens or {}).get(sym) or (TOKEN_MAP.get(sym) or {}).get("token") or "").strip()
+            for sym in symbols
+        ]
+        tokens = [t for t in tokens if t]
+        if not tokens:
+            return {"ok": True, "unsubscribed": []}
+        try:
+            self._ws_feed.unsubscribe_tokens(tokens)
+        except Exception:
+            return {"ok": False, "unsubscribed": []}
+        return {"ok": True, "unsubscribed": list(symbols)}

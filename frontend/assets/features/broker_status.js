@@ -285,9 +285,13 @@ export function createBrokerStatusController(options = {}) {
 
   const state = {
     requestSeq: 0,
+    coverageRequestSeq: 0,
+    preferenceRequestSeq: 0,
     loading: false,
     actionBusy: false,
     lastSuccessPayload: null,
+    lastCoveragePayload: null,
+    lastCoverageBroker: null,
     lastRefreshedUtc: null,
     lastError: null,
   };
@@ -527,26 +531,141 @@ export function createBrokerStatusController(options = {}) {
     if (bodyEl) {
       const rows = Array.isArray(covPayload.symbols) ? covPayload.symbols : [];
       bodyEl.innerHTML = rows.length
-        ? rows.map((r) => `
+        ? rows.map((r) => {
+            const subLife = String(r.subscription_lifecycle_state || r.subscription_status || 'NOT_REQUESTED');
+            const canUnsub = r.user_requested === true;
+            return `
             <tr class="border-t border-theme">
               <td class="py-1.5 pr-2 font-mono font-semibold text-theme-primary">${escapeHtml(r.symbol)}</td>
               <td class="py-1.5 px-2 font-mono text-[10px]">${escapeHtml(r.coverage_state)}</td>
               <td class="py-1.5 px-2 font-mono text-[10px] text-theme-secondary">${escapeHtml(r.last_observation_timestamp ? formatTs(r.last_observation_timestamp) : '--')}</td>
-              <td class="py-1.5 pl-2 text-[11px] text-theme-secondary">${escapeHtml(r.unavailable_reason || (r.live_ready ? 'Fresh live tick' : '--'))}</td>
+              <td class="py-1.5 px-2 text-[11px] text-theme-secondary">${escapeHtml(r.unavailable_reason || (r.live_ready ? 'Fresh live tick' : '--'))}</td>
+              <td class="py-1.5 pl-2 text-right font-mono text-[10px] space-x-1">
+                <span class="text-theme-secondary">${escapeHtml(subLife)}</span>
+                ${canUnsub ? `<button type="button" data-unsub-symbol="${escapeHtml(r.symbol)}" class="px-1.5 py-0.5 rounded border border-rose-500/40 text-rose-400 hover:bg-rose-500/10">Unsubscribe</button>` : ''}
+              </td>
             </tr>
-          `).join('')
-        : '<tr><td colspan="4" class="py-2 text-theme-secondary">No symbols requested.</td></tr>';
+          `;
+          }).join('')
+        : '<tr><td colspan="5" class="py-2 text-theme-secondary">No symbols requested.</td></tr>';
     }
   }
 
-  async function loadSymbolCoverage() {
+  async function handleSubscribeSymbols() {
+    if (state.actionBusy) return;
+    const inp = document.getElementById('brokersSubSymbolInput');
+    const fb = document.getElementById('brokersSubFeedback');
+    const raw = (inp?.value || '').trim();
+    const symbols = raw.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+    if (!symbols.length) {
+      if (fb) fb.textContent = 'Enter at least one NSE symbol (e.g. TCS, INFY) before clicking Subscribe.';
+      return;
+    }
+    state.actionBusy = true;
+    try {
+      const res = await apiFetch('/api/brokers/subscriptions', {
+        method: 'POST',
+        ownerAuth: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbols, exchange: 'NSE' }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 401 || body.reason_code === 'OWNER_AUTH_REQUIRED') {
+        const msg = 'Unlock TradeLens Owner Auth before requesting live symbol subscriptions.';
+        if (fb) fb.textContent = msg;
+        if (onOwnerAuthRequired) onOwnerAuthRequired(body);
+        return;
+      }
+      if (!res.ok) {
+        if (fb) fb.textContent = body.error || `Subscription request rejected (HTTP ${res.status}).`;
+        return;
+      }
+      const results = Array.isArray(body.results) ? body.results : [];
+      const summaryTxt = results.map((r) => `${r.symbol}: ${r.state}${r.reason ? ` (${r.reason})` : ''}`).join(' · ');
+      if (fb) fb.textContent = summaryTxt || body.reason || 'Subscription request processed.';
+      if (body.ok && inp) inp.value = '';
+      await loadSymbolCoverage();
+    } catch (err) {
+      if (fb) fb.textContent = err?.message || 'Unable to request symbol subscriptions.';
+    } finally {
+      state.actionBusy = false;
+    }
+  }
+
+  async function handleUnsubscribeSymbol(symbol) {
+    if (!symbol || state.actionBusy) return;
+    const fb = document.getElementById('brokersSubFeedback');
+    state.actionBusy = true;
+    try {
+      const res = await apiFetch('/api/brokers/subscriptions/unsubscribe', {
+        method: 'POST',
+        ownerAuth: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbols: [symbol], exchange: 'NSE' }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 401 || body.reason_code === 'OWNER_AUTH_REQUIRED') {
+        if (fb) fb.textContent = 'Unlock TradeLens Owner Auth before unsubscribing symbols.';
+        if (onOwnerAuthRequired) onOwnerAuthRequired(body);
+        return;
+      }
+      if (fb) fb.textContent = res.ok ? `Unsubscribed ${symbol}.` : (body.error || `Unsubscribe failed (HTTP ${res.status}).`);
+      await loadSymbolCoverage();
+    } catch (err) {
+      if (fb) fb.textContent = err?.message || 'Unable to unsubscribe symbol.';
+    } finally {
+      state.actionBusy = false;
+    }
+  }
+
+  document.getElementById('brokersSubscribeBtn')?.addEventListener('click', handleSubscribeSymbols);
+  document.getElementById('brokersSymbolCoverageBody')?.addEventListener('click', (ev) => {
+    const btn = ev.target?.closest?.('[data-unsub-symbol]');
+    if (btn) {
+      handleUnsubscribeSymbol(btn.getAttribute('data-unsub-symbol'));
+    }
+  });
+
+  function renderCoverageError(errorMessage, { expectedBroker = undefined } = {}) {
+    const sumEl = document.getElementById('brokersSymbolCoverageSummary');
+    const bodyEl = document.getElementById('brokersSymbolCoverageBody');
+    const hasMatchingPrior = Boolean(
+      state.lastCoveragePayload
+      && (expectedBroker === undefined || state.lastCoverageBroker === (expectedBroker || null))
+    );
+    if (hasMatchingPrior) {
+      if (sumEl) {
+        const s = state.lastCoveragePayload.summary || {};
+        sumEl.textContent = `STALE (${errorMessage}) · Fresh Live: ${s.live_ready ?? 0} · Stale/Unavailable: ${s.stale_or_unavailable ?? 0}`;
+      }
+      return;
+    }
+    if (sumEl) {
+      sumEl.textContent = `Coverage refresh failed (${errorMessage}).`;
+    }
+    if (bodyEl) {
+      bodyEl.innerHTML = `<tr><td colspan="5" class="py-2 text-rose-400">Unable to refresh symbol coverage (${escapeHtml(errorMessage)}). Confirmed broker selection is preserved; click Refresh Status to retry.</td></tr>`;
+    }
+  }
+
+  async function loadSymbolCoverage(opts = {}) {
+    const expectedBroker = Object.prototype.hasOwnProperty.call(opts, 'expectedBroker') ? opts.expectedBroker : undefined;
+    const covReqId = ++state.coverageRequestSeq;
     try {
       const res = await apiFetch('/api/brokers/symbol-coverage');
-      if (!res.ok) return;
+      if (covReqId !== state.coverageRequestSeq) return;
+      if (!res.ok) {
+        renderCoverageError(`HTTP ${res.status}`, { expectedBroker });
+        return;
+      }
       const cov = await res.json();
+      if (covReqId !== state.coverageRequestSeq) return;
+      state.lastCoveragePayload = cov;
+      state.lastCoverageBroker = cov?.selected_broker ?? null;
       renderSymbolCoverage(cov);
-    } catch (_err) {
-      renderSymbolCoverage(null);
+    } catch (err) {
+      if (covReqId !== state.coverageRequestSeq) return;
+      renderCoverageError(err?.message || 'NETWORK_ERROR', { expectedBroker });
     }
   }
 
@@ -610,9 +729,10 @@ export function createBrokerStatusController(options = {}) {
   }
 
   async function handlePreferenceChange(purpose, providerId) {
-    if (!purpose || state.actionBusy) return;
+    if (!purpose) return;
+    const prefReqId = ++state.preferenceRequestSeq;
     const statusLine = document.getElementById('brokersPreferencesFeedback');
-    state.actionBusy = true;
+    const msgEl = document.getElementById('brokersReadinessMessage');
     try {
       const res = await apiFetch('/api/brokers/preferences', {
         method: 'POST',
@@ -620,26 +740,38 @@ export function createBrokerStatusController(options = {}) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ purpose, provider_id: providerId || null }),
       });
+      if (prefReqId !== state.preferenceRequestSeq) return;
       const body = await res.json().catch(() => ({}));
+      if (prefReqId !== state.preferenceRequestSeq) return;
       if (res.status === 401 || body.reason_code === 'OWNER_AUTH_REQUIRED') {
         const msg = 'TradeLens Owner Authentication is required to change preferred providers. Unlock Owner Auth above (separate from Angel One credentials and Remote Workstation Session Auth).';
         renderBanner(msg, true, false);
         if (statusLine) statusLine.textContent = msg;
         if (onOwnerAuthRequired) onOwnerAuthRequired(body);
         renderOwnerAuthSummary({ status: 'expired', message: msg });
-        if (state.lastSuccessPayload) renderPreferences(state.lastSuccessPayload);
+        if (state.lastSuccessPayload) {
+          renderExplicitSelection(state.lastSuccessPayload);
+          renderPreferences(state.lastSuccessPayload);
+        }
         return;
       }
       if (res.status === 404 || res.status === 501) {
         renderBanner('Running backend does not expose /api/brokers/preferences yet. Approve a controlled backend restart to persist preferred providers.', false, true);
-        if (state.lastSuccessPayload) renderPreferences(state.lastSuccessPayload);
+        if (state.lastSuccessPayload) {
+          renderExplicitSelection(state.lastSuccessPayload);
+          renderPreferences(state.lastSuccessPayload);
+        }
         return;
       }
       if (!res.ok) {
         const msg = body.error || `Preference update rejected (HTTP ${res.status}).`;
         renderBanner(msg, true, false);
         if (statusLine) statusLine.textContent = msg;
-        if (state.lastSuccessPayload) renderPreferences(state.lastSuccessPayload);
+        if (msgEl && purpose === 'market_data') msgEl.textContent = msg;
+        if (state.lastSuccessPayload) {
+          renderExplicitSelection(state.lastSuccessPayload);
+          renderPreferences(state.lastSuccessPayload);
+        }
         return;
       }
       state.lastSuccessPayload = body;
@@ -654,11 +786,17 @@ export function createBrokerStatusController(options = {}) {
           ? `Saved preferred provider '${providerId}' for ${purpose}.`
           : `Cleared preferred provider for ${purpose}.`;
       }
+      if (purpose === 'market_data') {
+        const confirmedBroker = body?.market_data_routing?.status?.selected_broker ?? body?.preferences?.market_data ?? (providerId || null);
+        await loadSymbolCoverage({ expectedBroker: confirmedBroker });
+      }
     } catch (err) {
+      if (prefReqId !== state.preferenceRequestSeq) return;
       renderBanner(err?.message || 'Unable to save broker preference.', true, false);
-      if (state.lastSuccessPayload) renderPreferences(state.lastSuccessPayload);
-    } finally {
-      state.actionBusy = false;
+      if (state.lastSuccessPayload) {
+        renderExplicitSelection(state.lastSuccessPayload);
+        renderPreferences(state.lastSuccessPayload);
+      }
     }
   }
 
@@ -784,13 +922,13 @@ export function createBrokerStatusController(options = {}) {
             </div>
 
             <div class="grid grid-cols-2 gap-2 text-xs">
-              <div class="sub-card-theme border border-theme rounded-lg p-2.5 space-y-1">
+              <div class="sub-card-theme border border-theme rounded-lg p-2.5 space-y-1 min-w-0">
                 <div class="text-[10px] uppercase tracking-wider text-theme-secondary font-semibold">Authentication</div>
-                <span class="tl-badge-sm border ${authBadge.cls}">${escapeHtml(authBadge.label)}</span>
+                <span class="tl-badge-sm inline-block max-w-full break-all leading-tight border ${authBadge.cls}">${escapeHtml(authBadge.label)}</span>
               </div>
-              <div class="sub-card-theme border border-theme rounded-lg p-2.5 space-y-1">
+              <div class="sub-card-theme border border-theme rounded-lg p-2.5 space-y-1 min-w-0">
                 <div class="text-[10px] uppercase tracking-wider text-theme-secondary font-semibold">Data Connection</div>
-                <span class="tl-badge-sm border ${dataBadge.cls}">${escapeHtml(dataBadge.label)}</span>
+                <span class="tl-badge-sm inline-block max-w-full break-all leading-tight border ${dataBadge.cls}">${escapeHtml(dataBadge.label)}</span>
               </div>
             </div>
 

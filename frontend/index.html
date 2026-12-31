@@ -4440,12 +4440,24 @@
           </p>
         </div>
 
-        <!-- Compact Symbol-Level Live Quote Coverage -->
-        <div id="brokersSymbolCoverageCard" class="sub-card-theme border border-theme rounded-xl p-4 space-y-2">
+        <!-- Compact Symbol-Level Live Quote Coverage & Explicit Subscriptions -->
+        <div id="brokersSymbolCoverageCard" class="sub-card-theme border border-theme rounded-xl p-4 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-sm font-bold text-theme-primary">Symbol-Level Live Quote Coverage</h3>
             <span id="brokersSymbolCoverageSummary" class="text-[11px] font-mono text-theme-secondary">Refresh status to inspect symbol coverage.</span>
           </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="brokersSubSymbolInput" type="text" placeholder="Add NSE symbols (e.g. TCS, INFY, MARUTI)"
+              aria-label="NSE Symbols to Subscribe"
+              class="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg border border-theme card-theme text-xs text-theme-primary font-mono uppercase" />
+            <button type="button" id="brokersSubscribeBtn"
+              class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">
+              Subscribe Symbols
+            </button>
+          </div>
+          <p id="brokersSubFeedback" class="text-[11px] text-theme-secondary">
+            Select a market-data broker above, then explicitly subscribe NSE symbols. Never auto-subscribes on load.
+          </p>
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xs">
               <thead class="text-[10px] uppercase text-theme-secondary">
@@ -4453,11 +4465,12 @@
                   <th class="py-1 pr-2">Symbol</th>
                   <th class="py-1 px-2">State</th>
                   <th class="py-1 px-2">Last Observation</th>
-                  <th class="py-1 pl-2">Reason</th>
+                  <th class="py-1 px-2">Reason</th>
+                  <th class="py-1 pl-2 text-right">Subscription</th>
                 </tr>
               </thead>
               <tbody id="brokersSymbolCoverageBody">
-                <tr><td colspan="4" class="py-2 text-theme-secondary">No live quote checks run yet. Historical EOD remains separate.</td></tr>
+                <tr><td colspan="5" class="py-2 text-theme-secondary">No live quote checks run yet. Historical EOD remains separate.</td></tr>
               </tbody>
             </table>
           </div>

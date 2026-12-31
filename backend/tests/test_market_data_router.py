@@ -220,8 +220,9 @@ class TestMarketDataRouter(unittest.TestCase):
                 self.assertEqual(chk.returncode, 0, f"JS syntax error in script {idx}: {chk.stderr}")
 
     def test_06_brokers_status_historical_fallback_validated_and_missing(self) -> None:
-        rt = TradeLensAppRuntime()
-        payload = rt.get_brokers_status_payload()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            rt = TradeLensAppRuntime(state_dir=Path(tmpdir))
+            payload = rt.get_brokers_status_payload()
         st = payload["market_data_routing"]["status"]
         fb = st["historical_fallback"]
         self.assertEqual(fb["source"], "PUBLIC_NSE_EOD")

@@ -273,7 +273,13 @@ class TestExplicitBrokerSelectionAndReadiness(unittest.TestCase):
             self.assertIn(f'id="{elem_id}"', html)
         brokers_match = re.search(r'<section id="panel-brokers"[\s\S]*?</section>', html)
         self.assertIsNotNone(brokers_match)
-        self.assertNotIn("<input", brokers_match.group(0))
+        brokers_html = brokers_match.group(0)
+        input_tags = re.findall(r"<input\b[^>]*>", brokers_html, flags=re.I)
+        self.assertTrue(
+            all('id="brokersSubSymbolInput"' in tag for tag in input_tags),
+            f"Unexpected <input> in #panel-brokers: {input_tags}",
+        )
+        self.assertNotIn('type="password"', brokers_html.lower())
         chk = subprocess.run(["node", "--check", str(BROKER_STATUS_JS)], capture_output=True, text=True, check=False)
         self.assertEqual(chk.returncode, 0, chk.stderr)
 

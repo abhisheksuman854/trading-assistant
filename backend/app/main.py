@@ -299,6 +299,11 @@ class TradeLensAppRuntime:
             extra_secrets_provider=self._collect_all_secrets,
         )
         self._ws_transport_factory = ws_transport_factory
+        from backend.app.core.symbol_subscription import SymbolSubscriptionManager
+
+        self.subscription_manager = SymbolSubscriptionManager(
+            freshness_ttl_seconds=float(getattr(self.health, "freshness_ttl_seconds", 15.0)),
+        )
         self.ws_feed = ws_feed or AngelOneSmartWebSocketFeed(
             on_transport_state=self._on_ws_transport_state,
             on_subscription_state=self._on_ws_subscription_state,
@@ -306,6 +311,7 @@ class TradeLensAppRuntime:
             on_heartbeat_pong=self._on_ws_heartbeat_pong,
             on_auth_expired=self._on_ws_auth_expired,
             on_packet_rejected=self._on_ws_packet_rejected,
+            on_subscription_ack=self._on_ws_subscription_ack,
             transport_factory=ws_transport_factory,
             logger=self.ws_logger,
             clock=ws_clock or (lambda: self.health._now()),
@@ -447,6 +453,32 @@ class TradeLensAppRuntime:
             return
         with self._health_lock:
             self.health.mark_ws_transport(state_str, detail=safe_detail, conn_gen=conn_gen)
+        if state_str in (TransportState.SOCKET_DISCONNECTED, TransportState.SOCKET_RECONNECTING):
+            self.subscription_manager.on_connection_lost(broker_id="angel_one")
+        elif state_str == TransportState.SOCKET_CONNECTED:
+            from backend.app.brokers.adapters.angel_one_adapter import AngelOneBrokerAdapter
+
+            adapter = AngelOneBrokerAdapter(provider=self.provider, ws_feed=self.ws_feed)
+            self.subscription_manager.restore_on_reconnect(broker_id="angel_one", adapter=adapter)
+
+    def _on_ws_subscription_ack(
+        self,
+        corr_id: str,
+        ok: bool,
+        tokens: Tuple[str, ...],
+        reason: Optional[str],
+        conn_gen: int,
+    ) -> None:
+        with self._health_lock:
+            if conn_gen < self.health._active_ws_gen:
+                return
+        self.subscription_manager.handle_correlation_ack(
+            broker_id="angel_one",
+            correlation_id=corr_id,
+            ok=ok,
+            tokens=tokens,
+            reason=reason,
+        )
 
     def _on_ws_subscription_state(self, state_str: str, count: int, detail: str, conn_gen: int) -> None:
         safe_detail = redact_runtime_text(detail, environ=self.environ, extra_secrets=self._collect_all_secrets())
@@ -502,6 +534,23 @@ class TradeLensAppRuntime:
             )
         if tick_ok:
             chart_sym = resolved_sym or TOKEN_TO_SYMBOL.get(str(packet.get("token") or "").strip())
+            if chart_sym:
+                from backend.app.core.market_data_router import classify_nse_market_session
+
+                meta = TOKEN_MAP.get(chart_sym) or {}
+                self.subscription_manager.record_observation(
+                    broker_id="angel_one",
+                    symbol=chart_sym,
+                    exchange="NSE",
+                    token=str(packet.get("token") or "").strip() or None,
+                    price=packet.get("last_traded_price"),
+                    exchange_timestamp=packet.get("exchange_timestamp_utc"),
+                    observation_timestamp=received_at_utc,
+                    sequence_number=packet.get("sequence_number"),
+                    is_heartbeat=False,
+                    is_index_tick=bool(meta.get("is_index", False)),
+                    market_session=classify_nse_market_session(),
+                )
             if chart_sym and packet.get("last_traded_price"):
                 try:
                     self.chart_service.record_ws_packet(
@@ -1072,13 +1121,34 @@ class TradeLensAppRuntime:
                             sub_symbols.add(str(item["symbol"]).strip().upper())
 
         now_utc = datetime.now(timezone.utc)
+        sub_snap = self.subscription_manager.snapshot(selected_broker=selected, market_session=market_session)
+        sub_by_sym = {
+            (str(item.get("exchange") or "NSE").upper(), str(item.get("symbol") or "").upper()): item
+            for item in sub_snap.get("subscriptions", [])
+        }
+        requested_list = list(symbols)
+        for item in sub_snap.get("subscriptions", []):
+            s = str(item.get("symbol") or "").strip().upper()
+            if s and s not in requested_list:
+                requested_list.append(s)
+
         records: List[Dict[str, Any]] = []
         seen: set[str] = set()
-        for raw_sym in symbols:
+        for raw_sym in requested_list:
             sym = str(raw_sym or "").strip().upper()
             if not sym or sym in seen:
                 continue
             seen.add(sym)
+            sub_item = sub_by_sym.get((exchange.upper(), sym))
+            tok_ok = True
+            if selected:
+                tok_res = self.subscription_manager._resolver.resolve(
+                    broker_id=selected,
+                    symbol=sym,
+                    exchange=exchange,
+                )
+                tok_ok = tok_res.ok
+
             q = cached_quotes.get(sym) if isinstance(cached_quotes.get(sym), dict) else None
             obs: Optional[Dict[str, Any]] = None
             if q is not None:
@@ -1096,14 +1166,24 @@ class TradeLensAppRuntime:
                 authenticated=sel_authed,
                 broker_capability=live_cap if selected else "UNVERIFIED",
                 ws_connected=ws_connected,
-                subscribed=(sym in sub_symbols) or (obs is not None),
-                token_mapping_valid=True,
+                subscribed=(sym in sub_symbols) or (obs is not None) or (
+                    sub_item is not None and sub_item.get("state") in {
+                        "SUBSCRIPTION_PENDING",
+                        "SUBSCRIPTION_ACKNOWLEDGED",
+                        "WAITING_FOR_FIRST_TICK",
+                        "LIVE_DATA_READY",
+                        "LIVE_DATA_STALE",
+                    }
+                ),
+                token_mapping_valid=tok_ok,
                 observation=obs,
                 market_session=market_session,
                 freshness_ttl_seconds=float(getattr(self.health, "freshness_ttl_seconds", 15.0)),
                 now_utc=now_utc,
                 eod_latest_session=eod_latest,
             )
+            rec["subscription_lifecycle_state"] = sub_item.get("state") if sub_item else "NOT_REQUESTED"
+            rec["user_requested"] = sub_item is not None
             records.append(rec)
 
         return redact_payload(
@@ -1113,6 +1193,7 @@ class TradeLensAppRuntime:
                 "historical_eod_session": eod_latest,
                 "summary": build_symbol_coverage_summary(records),
                 "symbols": records,
+                "subscription_queue": sub_snap,
                 "cross_broker_fallback_used": False,
                 "auto_broker_auth": False,
                 "read_only": True,
@@ -1121,6 +1202,105 @@ class TradeLensAppRuntime:
             extra_secrets=self._collect_all_secrets(),
             environ=self.environ,
         )
+
+    def _adapter_for_broker(self, broker_id: Optional[str], *, health_snapshot: Optional[Mapping[str, Any]] = None) -> Any:
+        bid = str(broker_id or "").strip().lower()
+        if bid == "angel_one":
+            from backend.app.brokers.adapters.angel_one_adapter import AngelOneBrokerAdapter
+
+            return AngelOneBrokerAdapter(
+                provider=self.provider,
+                ws_feed=self.ws_feed,
+                health_snapshot=health_snapshot,
+            )
+        if bid == "groww":
+            return self.groww_adapter
+        if bid == "zerodha":
+            return self.zerodha_adapter
+        return None
+
+    def get_symbol_subscriptions_payload(self) -> Dict[str, Any]:
+        status_payload = self.get_brokers_status_payload()
+        routing_st = (status_payload.get("market_data_routing") or {}).get("status") or {}
+        selected = routing_st.get("selected_broker")
+        market_session = str(routing_st.get("market_session") or "MARKET_CLOSED")
+        snap = self.subscription_manager.snapshot(selected_broker=selected, market_session=market_session)
+        return redact_payload(
+            snap,
+            extra_secrets=self._collect_all_secrets(),
+            environ=self.environ,
+        )
+
+    def request_symbol_subscriptions(
+        self,
+        *,
+        symbols: Sequence[str],
+        exchange: str = "NSE",
+    ) -> Dict[str, Any]:
+        status_payload = self.get_brokers_status_payload()
+        routing_st = (status_payload.get("market_data_routing") or {}).get("status") or {}
+        cap_matrix = (status_payload.get("market_data_routing") or {}).get("capability_matrix") or {}
+        selected = routing_st.get("selected_broker")
+        sel_info = cap_matrix.get(selected) if selected else {}
+        sel_authed = bool((sel_info or {}).get("authenticated", False))
+        sel_caps = (sel_info or {}).get("capabilities") or {}
+        cap_supported = str(sel_caps.get("websocket_streaming") or "") == "AVAILABLE" and selected == "angel_one"
+        ws_connected = False
+        with self._health_lock:
+            health_snap = self.health.evaluate(power_status=self.check_clock_and_power())
+        if selected == "angel_one":
+            ws_connected = str((health_snap.get("signals") or {}).get("transport_status") or "") == "SOCKET_CONNECTED"
+        adapter = self._adapter_for_broker(selected, health_snapshot=health_snap)
+        baseline_tokens: List[str] = []
+        if selected == "angel_one" and self.ws_feed is not None:
+            for g in getattr(self.ws_feed, "_token_list", []) or []:
+                if isinstance(g, Mapping):
+                    baseline_tokens.extend(str(t).strip() for t in (g.get("tokens") or []) if str(t).strip())
+        res = self.subscription_manager.request_subscriptions(
+            selected_broker=selected,
+            authenticated=sel_authed,
+            capability_supported=cap_supported,
+            ws_connected=ws_connected,
+            symbols=symbols,
+            exchange=exchange,
+            adapter=adapter,
+            baseline_tokens=baseline_tokens,
+        )
+        res["queue"] = self.subscription_manager.snapshot(
+            selected_broker=selected,
+            market_session=str(routing_st.get("market_session") or "MARKET_CLOSED"),
+        )
+        return redact_payload(res, extra_secrets=self._collect_all_secrets(), environ=self.environ)
+
+    def unsubscribe_symbols(
+        self,
+        *,
+        symbols: Sequence[str],
+        exchange: str = "NSE",
+    ) -> Dict[str, Any]:
+        status_payload = self.get_brokers_status_payload()
+        routing_st = (status_payload.get("market_data_routing") or {}).get("status") or {}
+        selected = routing_st.get("selected_broker")
+        with self._health_lock:
+            health_snap = self.health.evaluate(power_status=self.check_clock_and_power())
+        adapter = self._adapter_for_broker(selected, health_snapshot=health_snap)
+        baseline_tokens = [
+            str(meta.get("token") or "").strip()
+            for meta in TOKEN_MAP.values()
+            if isinstance(meta, Mapping) and str(meta.get("token") or "").strip()
+        ] if selected == "angel_one" else []
+        res = self.subscription_manager.unsubscribe_symbols(
+            selected_broker=selected,
+            symbols=symbols,
+            exchange=exchange,
+            adapter=adapter,
+            baseline_tokens=baseline_tokens,
+        )
+        res["queue"] = self.subscription_manager.snapshot(
+            selected_broker=selected,
+            market_session=str(routing_st.get("market_session") or "MARKET_CLOSED"),
+        )
+        return redact_payload(res, extra_secrets=self._collect_all_secrets(), environ=self.environ)
 
     def get_equity_recommendations_payload(
         self,
@@ -2048,6 +2228,11 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                 self._send_json(200, cov_payload, allowed_origin=dec.allowed_origin)
                 return
 
+            if path == "/api/brokers/subscriptions":
+                sub_payload = runtime.get_symbol_subscriptions_payload()
+                self._send_json(200, sub_payload, allowed_origin=dec.allowed_origin)
+                return
+
             if path == "/api/candles/coverage":
                 tf = query.get("timeframe", ["ONE_DAY"])[0]
                 strat = query.get("strategy", [None])[0]
@@ -2953,6 +3138,36 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                         {"error": redact_runtime_text(str(exc), environ=runtime.environ)},
                         allowed_origin=decision.allowed_origin,
                     )
+                return
+
+            if path in {"/api/brokers/subscriptions", "/api/brokers/subscriptions/unsubscribe"}:
+                raw_syms = payload.get("symbols")
+                if isinstance(raw_syms, str):
+                    syms = [s.strip().upper() for s in raw_syms.split(",") if s.strip()]
+                elif isinstance(raw_syms, list):
+                    syms = [str(s or "").strip().upper() for s in raw_syms if str(s or "").strip()]
+                else:
+                    syms = []
+                exchange = str(payload.get("exchange") or "NSE").strip().upper()
+                if not syms or len(syms) > 20:
+                    self._send_json(
+                        400,
+                        {"error": "Provide between 1 and 20 symbols."},
+                        allowed_origin=decision.allowed_origin,
+                    )
+                    return
+                if exchange != "NSE":
+                    self._send_json(
+                        400,
+                        {"error": f"Unsupported exchange '{exchange}'. Only NSE is supported."},
+                        allowed_origin=decision.allowed_origin,
+                    )
+                    return
+                if path == "/api/brokers/subscriptions":
+                    res = runtime.request_symbol_subscriptions(symbols=syms, exchange=exchange)
+                else:
+                    res = runtime.unsubscribe_symbols(symbols=syms, exchange=exchange)
+                self._send_json(200, res, allowed_origin=decision.allowed_origin)
                 return
 
             if path == "/api/brokers/zerodha/login-url":

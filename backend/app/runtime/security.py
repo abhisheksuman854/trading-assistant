@@ -77,6 +77,8 @@ HOME_OWNER_ONLY_ENDPOINTS: Set[str] = {
     "/api/broker/authenticate",
     "/api/broker/logout",
     "/api/brokers/preferences",
+    "/api/brokers/subscriptions",
+    "/api/brokers/subscriptions/unsubscribe",
     "/api/remote/devices",
     "/api/remote/devices/register",
     "/api/remote/devices/approve",

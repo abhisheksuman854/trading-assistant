@@ -302,7 +302,12 @@ class TestMultiBrokerConnectionsAndSessionAuth(unittest.TestCase):
         brokers_match = re.search(r'<section id="panel-brokers"[\s\S]*?</section>', html)
         self.assertIsNotNone(brokers_match)
         brokers_html = brokers_match.group(0)
-        self.assertNotIn("<input", brokers_html)
+        input_tags = re.findall(r"<input\b[^>]*>", brokers_html, flags=re.I)
+        self.assertTrue(
+            all('id="brokersSubSymbolInput"' in tag for tag in input_tags),
+            f"Unexpected <input> in #panel-brokers: {input_tags}",
+        )
+        self.assertNotIn('type="password"', brokers_html.lower())
         self.assertIn('id="brokersPreferencesPanel"', brokers_html)
         self.assertNotIn("/api/brokers/groww/holdings", js)
         self.assertNotIn("/api/brokers/groww/positions", js)
@@ -553,7 +558,13 @@ console.log('API_JS_NO_FALLBACK_OK');
 
         brokers_match = re.search(r'<section id="panel-brokers"[\s\S]*?</section>', html)
         self.assertIsNotNone(brokers_match)
-        self.assertNotIn("<input", brokers_match.group(0))
+        brokers_html_2 = brokers_match.group(0)
+        input_tags_2 = re.findall(r"<input\b[^>]*>", brokers_html_2, flags=re.I)
+        self.assertTrue(
+            all('id="brokersSubSymbolInput"' in tag for tag in input_tags_2),
+            f"Unexpected <input> in #panel-brokers: {input_tags_2}",
+        )
+        self.assertNotIn('type="password"', brokers_html_2.lower())
 
         # 1. Verify inline script blocks parse cleanly in Node
         scripts = re.findall(r"<script[^>]*>([\s\S]*?)</script>", html)
