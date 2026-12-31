@@ -18,6 +18,9 @@ export interface BrokerStoreState {
   coverageStale: boolean;
   preferenceError: string | null;
   subscriptionError: string | null;
+  actionError: string | null;
+  actionBusy: boolean;
+  lastRefreshedUtc: string | null;
   statusSeq: number;
   coverageSeq: number;
   preferenceSeq: number;
@@ -29,6 +32,8 @@ export interface BrokerStoreState {
     signal?: AbortSignal;
   }) => Promise<SymbolCoverageResponse | null>;
   updateBrokerPreference: (purpose: string, providerId: string | null) => Promise<boolean>;
+  connectProvider: (providerId: string) => Promise<boolean>;
+  disconnectProvider: (providerId: string) => Promise<boolean>;
   requestSymbolSubscriptions: (symbols: readonly string[], exchange?: string) => Promise<SubscriptionActionResponse | null>;
   unsubscribeSymbol: (symbol: string, exchange?: string) => Promise<SubscriptionActionResponse | null>;
   reset: () => void;
@@ -45,6 +50,9 @@ export const useBrokerStore = create<BrokerStoreState>((set, get) => ({
   coverageStale: false,
   preferenceError: null,
   subscriptionError: null,
+  actionError: null,
+  actionBusy: false,
+  lastRefreshedUtc: null,
   statusSeq: 0,
   coverageSeq: 0,
   preferenceSeq: 0,
@@ -55,7 +63,12 @@ export const useBrokerStore = create<BrokerStoreState>((set, get) => ({
     try {
       const payload = await brokerApi.getBrokersStatus(signal);
       if (get().statusSeq !== seq) return null;
-      set({ statusPayload: payload, statusState: 'success', statusError: null });
+      set({
+        statusPayload: payload,
+        statusState: 'success',
+        statusError: null,
+        lastRefreshedUtc: payload.evaluated_at_utc ?? new Date().toISOString(),
+      });
       return payload;
     } catch (err) {
       if (get().statusSeq !== seq) return null;
@@ -124,6 +137,36 @@ export const useBrokerStore = create<BrokerStoreState>((set, get) => ({
     }
   },
 
+  connectProvider: async (providerId) => {
+    if (!providerId || get().actionBusy) return false;
+    set({ actionBusy: true, actionError: null });
+    try {
+      await brokerApi.connectProvider(providerId);
+      set({ actionBusy: false });
+      await get().fetchBrokersStatus();
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : `Unable to connect ${providerId}.`;
+      set({ actionBusy: false, actionError: msg });
+      return false;
+    }
+  },
+
+  disconnectProvider: async (providerId) => {
+    if (!providerId || get().actionBusy) return false;
+    set({ actionBusy: true, actionError: null });
+    try {
+      await brokerApi.disconnectProvider(providerId);
+      set({ actionBusy: false });
+      await get().fetchBrokersStatus();
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : `Unable to disconnect ${providerId}.`;
+      set({ actionBusy: false, actionError: msg });
+      return false;
+    }
+  },
+
   requestSymbolSubscriptions: async (symbols, exchange = 'NSE') => {
     set({ subscriptionError: null });
     try {
@@ -162,6 +205,9 @@ export const useBrokerStore = create<BrokerStoreState>((set, get) => ({
       coverageStale: false,
       preferenceError: null,
       subscriptionError: null,
+      actionError: null,
+      actionBusy: false,
+      lastRefreshedUtc: null,
       statusSeq: 0,
       coverageSeq: 0,
       preferenceSeq: 0,

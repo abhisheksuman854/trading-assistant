@@ -72,4 +72,47 @@ export const brokerApi = {
       signal,
     });
   },
+
+  connectProvider(providerId: string): Promise<Record<string, unknown>> {
+    if (providerId === 'angel_one') {
+      return apiRequest<Record<string, unknown>>('/api/broker/authenticate', {
+        method: 'POST',
+        ownerAuth: true,
+        body: {},
+      });
+    }
+    if (providerId === 'groww') {
+      return apiRequest<Record<string, unknown>>('/api/brokers/groww/authenticate', {
+        method: 'POST',
+        ownerAuth: true,
+        body: {},
+      });
+    }
+    return Promise.reject(new Error(`Explicit connect is unavailable for ${providerId}.`));
+  },
+
+  disconnectProvider(providerId: string): Promise<Record<string, unknown>> {
+    if (providerId === 'angel_one') {
+      return apiRequest<Record<string, unknown>>('/api/broker/logout', {
+        method: 'POST',
+        ownerAuth: true,
+        body: {},
+      });
+    }
+    if (providerId === 'groww') {
+      return apiRequest<Record<string, unknown>>('/api/brokers/groww/logout', {
+        method: 'POST',
+        ownerAuth: true,
+        body: {},
+      });
+    }
+    if (providerId === 'zerodha') {
+      return apiRequest<Record<string, unknown>>('/api/brokers/zerodha/logout', {
+        method: 'POST',
+        ownerAuth: true,
+        body: { revoke_broker_session: false },
+      });
+    }
+    return Promise.reject(new Error(`Explicit disconnect is unavailable for ${providerId}.`));
+  },
 };
