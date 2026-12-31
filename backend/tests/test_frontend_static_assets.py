@@ -139,6 +139,54 @@ class TestFrontendStaticAssets(unittest.TestCase):
         st_bad_ip, _, _ = _dispatch_frontend(FrontendStaticHandler, "/assets/core/api.js", client_ip="203.0.113.10")
         self.assertEqual(st_bad_ip, 403)
 
+    def test_06_react_app_and_hashed_assets_coexist_with_legacy(self) -> None:
+        st_root, body_root, hdrs_root = _dispatch_frontend(FrontendStaticHandler, "/")
+        self.assertEqual(st_root, 200)
+        self.assertEqual(hdrs_root.get("cache-control"), "no-store")
+        self.assertIn("TradeLens AI", body_root.decode("utf-8"))
+
+        st_idx, _, _ = _dispatch_frontend(FrontendStaticHandler, "/index.html")
+        self.assertEqual(st_idx, 200)
+
+        for route in ("/app", "/app/"):
+            st_app, body_app, hdrs_app = _dispatch_frontend(FrontendStaticHandler, route)
+            self.assertEqual(st_app, 200)
+            self.assertEqual(hdrs_app.get("cache-control"), "no-store")
+            csp = hdrs_app.get("content-security-policy", "")
+            self.assertIn("default-src 'self'", csp)
+            self.assertNotIn("'unsafe-inline'", csp.split("style-src")[0])
+            self.assertIn("/app/assets/", body_app.decode("utf-8"))
+
+        dist_assets = Path(__file__).resolve().parents[2] / "frontend" / "dist" / "assets"
+        js_files = list(dist_assets.glob("app-*.js"))
+        css_files = list(dist_assets.glob("app-*.css"))
+        self.assertTrue(js_files, "Expected built hashed JS asset in frontend/dist/assets")
+        self.assertTrue(css_files, "Expected built hashed CSS asset in frontend/dist/assets")
+
+        st_js, _, hdrs_js = _dispatch_frontend(FrontendStaticHandler, f"/app/assets/{js_files[0].name}")
+        self.assertEqual(st_js, 200)
+        self.assertEqual(hdrs_js.get("content-type"), "application/javascript; charset=utf-8")
+        self.assertEqual(hdrs_js.get("cache-control"), "public, max-age=31536000, immutable")
+        self.assertEqual(hdrs_js.get("x-content-type-options"), "nosniff")
+
+        st_css, _, hdrs_css = _dispatch_frontend(FrontendStaticHandler, f"/app/assets/{css_files[0].name}")
+        self.assertEqual(st_css, 200)
+        self.assertEqual(hdrs_css.get("content-type"), "text/css; charset=utf-8")
+        self.assertEqual(hdrs_css.get("cache-control"), "public, max-age=31536000, immutable")
+
+    def test_07_react_app_path_traversal_and_api_isolation(self) -> None:
+        bad_paths = [
+            "/app/assets/unhashed.js",
+            "/app/assets/missing-deadbeef.js",
+            "/app/assets/../app.html",
+            "/app/assets/%2e%2e/app.html",
+            "/app/assets/sub/app-deadbeef.js",
+            "/api/health",
+        ]
+        for bad in bad_paths:
+            st, _, _ = _dispatch_frontend(FrontendStaticHandler, bad)
+            self.assertEqual(st, 404, f"Expected 404 for {bad}, got {st}")
+
 
 if __name__ == "__main__":
     unittest.main()

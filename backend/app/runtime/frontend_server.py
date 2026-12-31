@@ -13,6 +13,7 @@ import hmac
 import json
 import os
 from pathlib import Path
+import re
 from typing import Optional, Sequence, Tuple
 from urllib.parse import unquote, urlparse
 
@@ -34,6 +35,8 @@ from .security import (
 
 class FrontendStaticHandler(BaseHTTPRequestHandler):
     index_path: Path = Path(__file__).resolve().parents[3] / "frontend" / "index.html"
+    react_dist_dir: Optional[Path] = None
+    _HASHED_ASSET_RE = re.compile(r"^[A-Za-z0-9._-]+-[A-Za-z0-9_-]{6,}\.(js|css)$")
     allowed_assets: dict[str, Tuple[str, str]] = {
         "/assets/core/api.js": ("core/api.js", "application/javascript; charset=utf-8"),
         "/assets/core/ux_mode.js": ("core/ux_mode.js", "application/javascript; charset=utf-8"),
@@ -155,6 +158,54 @@ class FrontendStaticHandler(BaseHTTPRequestHandler):
             self._send_headers_list(build_security_headers(allowed_origin=allowed_origin, is_html=False))
             self.end_headers()
             self.wfile.write(asset_path.read_bytes())
+            return
+
+        if path.startswith("/app/assets/"):
+            rel_name = path[len("/app/assets/"):]
+            match = self._HASHED_ASSET_RE.match(rel_name)
+            if not match or "/" in rel_name or "%" in self.path:
+                self._reject(404, "NOT_FOUND", "Invalid React asset path.")
+                return
+            dist_root = (self.react_dist_dir or (self.index_path.resolve().parent / "dist")).resolve()
+            assets_root = (dist_root / "assets").resolve()
+            asset_path = (assets_root / rel_name).resolve()
+            if not asset_path.is_relative_to(assets_root) or not asset_path.is_file():
+                self._reject(404, "FRONTEND_ASSET_MISSING", "React asset missing.")
+                return
+            ext = match.group(1)
+            ctype = "application/javascript; charset=utf-8" if ext == "js" else "text/css; charset=utf-8"
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            for key, val in build_security_headers(allowed_origin=allowed_origin, is_html=False):
+                if key.lower() == "cache-control":
+                    self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+                else:
+                    self.send_header(key, val)
+            self.end_headers()
+            self.wfile.write(asset_path.read_bytes())
+            return
+
+        if path in {"/app", "/app/"}:
+            dist_root = (self.react_dist_dir or (self.index_path.resolve().parent / "dist")).resolve()
+            app_html = (dist_root / "app.html").resolve()
+            if not app_html.is_relative_to(dist_root) or not app_html.is_file():
+                self._reject(503, "FRONTEND_ASSET_MISSING", "React production bundle missing.")
+                return
+            _, hostname = _extract_hostname_without_port(norm_headers.get("host", "127.0.0.1"))
+            fmt_host = f"[{hostname}]" if ":" in hostname else (hostname or "127.0.0.1")
+            connect_origins = (
+                f"http://{fmt_host}:{self.backend_port}",
+                f"https://{fmt_host}:{self.backend_port}",
+            )
+            content, html_headers = render_hardened_html(
+                app_html.read_bytes(),
+                connect_origins=connect_origins,
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self._send_headers_list(html_headers)
+            self.end_headers()
+            self.wfile.write(content)
             return
 
         if path not in {"/", "/index.html"}:

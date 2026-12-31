@@ -2,7 +2,8 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  base: command === 'build' ? '/app/' : '/',
   plugins: [
     tailwindcss(),
     react(),
@@ -31,6 +32,7 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    sourcemap: false,
     rollupOptions: {
       input: new URL('./app.html', import.meta.url).pathname,
     },
@@ -41,4 +43,4 @@ export default defineConfig({
     setupFiles: './src/tests/setup.ts',
     include: ['src/**/*.test.{ts,tsx}'],
   },
-});
+}));

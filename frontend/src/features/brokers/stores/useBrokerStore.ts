@@ -18,12 +18,15 @@ export interface BrokerStoreState {
   coverageStale: boolean;
   preferenceError: string | null;
   subscriptionError: string | null;
+  subscriptionFeedback: string | null;
+  subscriptionBusy: boolean;
   actionError: string | null;
   actionBusy: boolean;
   lastRefreshedUtc: string | null;
   statusSeq: number;
   coverageSeq: number;
   preferenceSeq: number;
+  subscriptionSeq: number;
   fetchBrokersStatus: (signal?: AbortSignal) => Promise<BrokersStatusResponse | null>;
   fetchSymbolCoverage: (opts?: {
     symbols?: readonly string[];
@@ -50,12 +53,15 @@ export const useBrokerStore = create<BrokerStoreState>((set, get) => ({
   coverageStale: false,
   preferenceError: null,
   subscriptionError: null,
+  subscriptionFeedback: null,
+  subscriptionBusy: false,
   actionError: null,
   actionBusy: false,
   lastRefreshedUtc: null,
   statusSeq: 0,
   coverageSeq: 0,
   preferenceSeq: 0,
+  subscriptionSeq: 0,
 
   fetchBrokersStatus: async (signal) => {
     const seq = get().statusSeq + 1;
@@ -168,27 +174,75 @@ export const useBrokerStore = create<BrokerStoreState>((set, get) => ({
   },
 
   requestSymbolSubscriptions: async (symbols, exchange = 'NSE') => {
-    set({ subscriptionError: null });
+    const cleanSymbols = Array.from(
+      new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean)),
+    );
+    if (cleanSymbols.length === 0) {
+      set({ subscriptionError: 'Enter at least one NSE symbol (e.g. TCS, INFY) before clicking Subscribe.' });
+      return null;
+    }
+    if (get().subscriptionBusy) return null;
+    const seq = get().subscriptionSeq + 1;
+    set({
+      subscriptionSeq: seq,
+      subscriptionBusy: true,
+      subscriptionError: null,
+      subscriptionFeedback: null,
+    });
     try {
-      const res = await brokerApi.requestSubscriptions(symbols, exchange);
-      await get().fetchSymbolCoverage();
+      const res = await brokerApi.requestSubscriptions(cleanSymbols, exchange);
+      if (get().subscriptionSeq !== seq) return null;
+      const results = Array.isArray(res.results) ? res.results : [];
+      const summaryTxt = results
+        .map((r) => `${r.symbol}: ${r.state}${r.reason ? ` (${r.reason})` : ''}`)
+        .join(' · ');
+      const feedback = summaryTxt || res.reason || 'Subscription request processed.';
+      set({
+        subscriptionBusy: false,
+        subscriptionFeedback: res.ok ? feedback : null,
+        subscriptionError: res.ok ? null : feedback,
+      });
+      await get().fetchSymbolCoverage({ expectedBroker: res.selected_broker ?? null });
       return res;
     } catch (err) {
+      if (get().subscriptionSeq !== seq) return null;
       const msg = err instanceof Error ? err.message : 'Unable to subscribe symbols.';
-      set({ subscriptionError: msg });
+      set({ subscriptionBusy: false, subscriptionError: msg, subscriptionFeedback: null });
       return null;
     }
   },
 
   unsubscribeSymbol: async (symbol, exchange = 'NSE') => {
-    set({ subscriptionError: null });
+    const cleanSymbol = symbol.trim().toUpperCase();
+    if (!cleanSymbol || get().subscriptionBusy) return null;
+    const seq = get().subscriptionSeq + 1;
+    set({
+      subscriptionSeq: seq,
+      subscriptionBusy: true,
+      subscriptionError: null,
+      subscriptionFeedback: null,
+    });
     try {
-      const res = await brokerApi.unsubscribeSymbols([symbol], exchange);
-      await get().fetchSymbolCoverage();
+      const res = await brokerApi.unsubscribeSymbols([cleanSymbol], exchange);
+      if (get().subscriptionSeq !== seq) return null;
+      const preserved =
+        res.preserved_baseline && res.preserved_baseline.length > 0
+          ? ` Baseline preserved: ${res.preserved_baseline.join(', ')}.`
+          : '';
+      const feedback = res.ok
+        ? `Unsubscribed ${cleanSymbol}.${preserved}`
+        : (res.reason || `Unable to unsubscribe ${cleanSymbol}.`);
+      set({
+        subscriptionBusy: false,
+        subscriptionFeedback: res.ok ? feedback : null,
+        subscriptionError: res.ok ? null : feedback,
+      });
+      await get().fetchSymbolCoverage({ expectedBroker: res.selected_broker ?? null });
       return res;
     } catch (err) {
+      if (get().subscriptionSeq !== seq) return null;
       const msg = err instanceof Error ? err.message : 'Unable to unsubscribe symbol.';
-      set({ subscriptionError: msg });
+      set({ subscriptionBusy: false, subscriptionError: msg, subscriptionFeedback: null });
       return null;
     }
   },
@@ -205,11 +259,14 @@ export const useBrokerStore = create<BrokerStoreState>((set, get) => ({
       coverageStale: false,
       preferenceError: null,
       subscriptionError: null,
+      subscriptionFeedback: null,
+      subscriptionBusy: false,
       actionError: null,
       actionBusy: false,
       lastRefreshedUtc: null,
       statusSeq: 0,
       coverageSeq: 0,
       preferenceSeq: 0,
+      subscriptionSeq: 0,
     }),
 }));

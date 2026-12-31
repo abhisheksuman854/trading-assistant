@@ -7,6 +7,8 @@ import { formatTimestamp } from '../utils/brokerPresentation';
 import { BrokerCard } from './BrokerCard';
 import { BrokerPreferencesPanel } from './BrokerPreferencesPanel';
 import { BrokerSelectionCard } from './BrokerSelectionCard';
+import { MarketDataStatusPanel } from './MarketDataStatusPanel';
+import { SymbolCoveragePanel } from './SymbolCoveragePanel';
 
 export function BrokerConnectionsPanel() {
   const statusPayload = useBrokerStore((s) => s.statusPayload);
@@ -17,6 +19,7 @@ export function BrokerConnectionsPanel() {
   const actionBusy = useBrokerStore((s) => s.actionBusy);
   const lastRefreshedUtc = useBrokerStore((s) => s.lastRefreshedUtc);
   const fetchBrokersStatus = useBrokerStore((s) => s.fetchBrokersStatus);
+  const fetchSymbolCoverage = useBrokerStore((s) => s.fetchSymbolCoverage);
   const updateBrokerPreference = useBrokerStore((s) => s.updateBrokerPreference);
   const connectProvider = useBrokerStore((s) => s.connectProvider);
   const disconnectProvider = useBrokerStore((s) => s.disconnectProvider);
@@ -53,7 +56,10 @@ export function BrokerConnectionsPanel() {
               variant="primary"
               size="sm"
               loading={statusState === 'loading'}
-              onClick={() => void fetchBrokersStatus()}
+              onClick={() => {
+                void fetchBrokersStatus();
+                void fetchSymbolCoverage();
+              }}
             >
               Refresh Status
             </Button>
@@ -82,6 +88,10 @@ export function BrokerConnectionsPanel() {
             preferenceError={preferenceError}
             onSelectMarketDataBroker={(pid) => void updateBrokerPreference('market_data', pid)}
           />
+
+          <MarketDataStatusPanel payload={statusPayload} />
+
+          <SymbolCoveragePanel />
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             {statusPayload.providers.map((provider) => (

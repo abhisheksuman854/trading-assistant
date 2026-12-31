@@ -6,6 +6,8 @@ export function useSymbolCoverage() {
   const coverageError = useBrokerStore((s) => s.coverageError);
   const coverageStale = useBrokerStore((s) => s.coverageStale);
   const subscriptionError = useBrokerStore((s) => s.subscriptionError);
+  const subscriptionFeedback = useBrokerStore((s) => s.subscriptionFeedback);
+  const subscriptionBusy = useBrokerStore((s) => s.subscriptionBusy);
   const fetchSymbolCoverage = useBrokerStore((s) => s.fetchSymbolCoverage);
   const requestSymbolSubscriptions = useBrokerStore((s) => s.requestSymbolSubscriptions);
   const unsubscribeSymbol = useBrokerStore((s) => s.unsubscribeSymbol);
@@ -16,6 +18,8 @@ export function useSymbolCoverage() {
     coverageError,
     coverageStale,
     subscriptionError,
+    subscriptionFeedback,
+    subscriptionBusy,
     fetchSymbolCoverage,
     requestSymbolSubscriptions,
     unsubscribeSymbol,

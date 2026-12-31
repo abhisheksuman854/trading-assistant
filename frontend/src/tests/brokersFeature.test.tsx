@@ -121,9 +121,25 @@ describe('Chunk 5 Feature 1: Broker Status & Explicit Broker Selection', () => {
   });
 
   it('loads read-only broker status without auto-authenticating or auto-subscribing', async () => {
-    const fetchMock = vi.fn(async (url: string) => {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => {
       if (url.includes('/api/brokers/status')) {
         return new Response(JSON.stringify(makeBrokerPayload(null)), { status: 200 });
+      }
+      if (url.includes('/api/brokers/symbol-coverage')) {
+        return new Response(
+          JSON.stringify({
+            selected_broker: null,
+            market_session: 'REGULAR_MARKET_HOURS',
+            historical_eod_session: '2026-12-28',
+            summary: { total: 0, live_ready: 0, waiting: 0, unsupported: 0, auth_required: 0, stale_or_unavailable: 0 },
+            symbols: [],
+            cross_broker_fallback_used: false,
+            auto_broker_auth: false,
+            read_only: true,
+            order_execution_enabled: false,
+          }),
+          { status: 200 },
+        );
       }
       throw new Error(`Unexpected call: ${url}`);
     });
@@ -136,14 +152,17 @@ describe('Chunk 5 Feature 1: Broker Status & Explicit Broker Selection', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('NO_BROKER_SELECTED')).toBeInTheDocument();
+      expect(screen.getAllByText('NO_BROKER_SELECTED').length).toBeGreaterThanOrEqual(1);
     });
     expect(screen.getAllByText('Order Execution: DISABLED (Read-Only)').length).toBeGreaterThanOrEqual(1);
     expect(
       screen.getByText('Historical fallback: PUBLIC_NSE_EOD (candidate_34 · 2026-12-28) — never labelled LIVE.'),
     ).toBeInTheDocument();
     expect(screen.getByText('READY_FOR_AUTHENTICATION')).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(
+      fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === 'GET'),
+    ).toBe(true);
 
     // Owner auth required -> Disconnect / Authenticate buttons remain disabled
     expect(screen.getByRole('button', { name: 'Disconnect' })).toBeDisabled();
@@ -197,7 +216,7 @@ describe('Chunk 5 Feature 1: Broker Status & Explicit Broker Selection', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('LIVE_DATA_READY')).toBeInTheDocument();
+      expect(screen.getAllByText('LIVE_DATA_READY').length).toBeGreaterThanOrEqual(1);
     });
     expect(calls.some((c) => c.includes('POST /api/brokers/preferences'))).toBe(true);
     expect(calls.some((c) => c.includes('GET /api/brokers/symbol-coverage'))).toBe(true);

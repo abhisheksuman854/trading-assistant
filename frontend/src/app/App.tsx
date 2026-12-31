@@ -3,6 +3,7 @@ import { AppLayout } from '../components/layout';
 import { EmptyState, PageHeader, StatusIndicator } from '../components/shared';
 import { Card } from '../components/ui';
 import { BrokerConnectionsPanel } from '../features/brokers/components';
+import { MarketIntelligencePage } from '../features/market-intelligence/components';
 import { useUserPreferencesStore } from '../stores/useUserPreferencesStore';
 import { useWorkspaceStore } from '../stores/useWorkspaceStore';
 
@@ -16,6 +17,8 @@ export function App() {
     <AppLayout>
       {activeTab === 'brokers' ? (
         <BrokerConnectionsPanel />
+      ) : activeTab === 'intelligence' ? (
+        <MarketIntelligencePage />
       ) : (
         <Card className="space-y-4">
           <PageHeader

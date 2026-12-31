@@ -35,6 +35,41 @@ export interface ScanResponse {
   readonly server_time: string;
 }
 
+export interface MarketIndexQuote {
+  readonly name?: string;
+  readonly symbol?: string;
+  readonly close?: number | null;
+  readonly open?: number | null;
+  readonly high?: number | null;
+  readonly low?: number | null;
+  readonly ltp?: number | null;
+  readonly change_pct?: number | null;
+  readonly provenance?: string;
+  readonly data_status?: string;
+  readonly timestamp?: string | null;
+}
+
+export interface MarketOverviewData {
+  readonly index_snapshot?: Record<string, MarketIndexQuote>;
+  readonly advances?: number | null;
+  readonly declines?: number | null;
+  readonly unchanged?: number | null;
+  readonly advance_decline_ratio?: number | null;
+  readonly pct_advancing?: number | null;
+  readonly pct_above_5_sma?: number | null;
+  readonly pct_above_20_sma?: number | null;
+  readonly pct_above_50_sma?: number | null;
+  readonly new_20d_closing_highs?: number | null;
+  readonly new_20d_closing_lows?: number | null;
+  readonly window_lookback_sessions?: number | null;
+  readonly new_window_closing_highs?: number | null;
+  readonly new_window_closing_lows?: number | null;
+  readonly eligible_count?: number | null;
+  readonly excluded_count?: number | null;
+  readonly zero_or_missing_volume_count?: number | null;
+  readonly available_history_sessions?: number | null;
+}
+
 export interface MarketIntelligenceResponse {
   readonly status: 'AVAILABLE' | 'UNAVAILABLE' | string;
   readonly archive_source?: string;
@@ -43,7 +78,7 @@ export interface MarketIntelligenceResponse {
   readonly date_range?: { readonly start: string; readonly end: string } | null;
   readonly freshness_notice?: string;
   readonly reason?: string;
-  readonly market_overview?: Record<string, unknown>;
+  readonly market_overview?: MarketOverviewData;
   readonly opportunity_shortlist?: readonly Record<string, unknown>[];
   readonly avoid_watch?: readonly Record<string, unknown>[];
   readonly etf_research_results?: readonly Record<string, unknown>[];
