@@ -1,0 +1,48 @@
+:root,
+html.dark,
+[data-theme='dark'] {
+  --bg-canvas: #090d16;
+  --bg-surface: #111827;
+  --bg-surface-subtle: #0f172a;
+  --bg-surface-hover: #1e293b;
+  --border-subtle: #1f2937;
+  --border-strong: #334155;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent-brand: #10b981;
+  --accent-brand-bg: rgba(16, 185, 129, 0.14);
+  --accent-info: #38bdf8;
+  --accent-info-bg: rgba(56, 189, 248, 0.14);
+  --status-positive: #34d399;
+  --status-positive-bg: rgba(16, 185, 129, 0.14);
+  --status-warning: #fbbf24;
+  --status-warning-bg: rgba(245, 158, 11, 0.14);
+  --status-danger: #fb7185;
+  --status-danger-bg: rgba(244, 63, 94, 0.14);
+  --shadow-card: 0 1px 2px 0 rgba(0, 0, 0, 0.25);
+}
+
+html.light,
+[data-theme='light'] {
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-surface-subtle: #f1f5f9;
+  --bg-surface-hover: #e2e8f0;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent-brand: #059669;
+  --accent-brand-bg: rgba(5, 150, 105, 0.12);
+  --accent-info: #0284c7;
+  --accent-info-bg: rgba(2, 132, 199, 0.12);
+  --status-positive: #059669;
+  --status-positive-bg: rgba(5, 150, 105, 0.12);
+  --status-warning: #d97706;
+  --status-warning-bg: rgba(217, 119, 6, 0.12);
+  --status-danger: #e11d48;
+  --status-danger-bg: rgba(225, 29, 72, 0.12);
+  --shadow-card: 0 1px 3px 0 rgba(15, 23, 42, 0.06), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
+}
