@@ -1,0 +1,28 @@
+import type { EquityRecommendationsResponse, NiftyRecommendationsResponse } from '../../../types';
+import { apiRequest } from '../apiClient';
+
+export const recommendationApi = {
+  getNiftyRecommendations(
+    horizon: 'ALL' | 'INTRADAY' | 'SWING' = 'ALL',
+    signal?: AbortSignal,
+  ): Promise<NiftyRecommendationsResponse> {
+    return apiRequest<NiftyRecommendationsResponse>(
+      `/api/recommendations/nifty?horizon=${encodeURIComponent(horizon)}`,
+      { signal },
+    );
+  },
+
+  getEquityRecommendations(
+    params: { limit?: number; includeWalkforward?: boolean; signal?: AbortSignal } = {},
+  ): Promise<EquityRecommendationsResponse> {
+    const qs = new URLSearchParams();
+    if (params.limit !== undefined) qs.set('limit', String(params.limit));
+    if (params.includeWalkforward !== undefined) {
+      qs.set('include_walkforward', params.includeWalkforward ? '1' : '0');
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<EquityRecommendationsResponse>(`/api/recommendations/equities${suffix}`, {
+      signal: params.signal,
+    });
+  },
+};
