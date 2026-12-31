@@ -1,23 +1,39 @@
+import { ALL_NAV_ITEMS } from './config/navigation';
+import { AppLayout } from '../components/layout';
+import { EmptyState, PageHeader, StatusIndicator } from '../components/shared';
+import { Card } from '../components/ui';
+import { useUserPreferencesStore } from '../stores/useUserPreferencesStore';
+import { useWorkspaceStore } from '../stores/useWorkspaceStore';
+
 export function App() {
+  const activeTab = useWorkspaceStore((s) => s.activeTab);
+  const activeWorkspace = useWorkspaceStore((s) => s.activeWorkspace);
+  const uxMode = useUserPreferencesStore((s) => s.uxMode);
+  const currentItem = ALL_NAV_ITEMS.find((item) => item.id === activeTab) ?? ALL_NAV_ITEMS[0];
+
   return (
-    <main style={{ fontFamily: 'system-ui, sans-serif', padding: '1.5rem', maxWidth: '52rem', margin: '0 auto' }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: '1.25rem' }}>TradeLens AI</h1>
-          <p style={{ margin: '0.25rem 0 0', fontSize: '0.875rem', opacity: 0.8 }}>
-            Modern React + TypeScript + Vite Foundation (Chunk 1)
-          </p>
-        </div>
-        <span style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem', border: '1px solid currentColor', borderRadius: '0.375rem' }}>
-          Order Execution: DISABLED (Read-Only)
-        </span>
-      </header>
-      <section aria-label="Migration Foundation Status" style={{ padding: '1rem', border: '1px solid rgba(148, 163, 184, 0.35)', borderRadius: '0.5rem' }}>
-        <p style={{ margin: 0, fontSize: '0.875rem' }}>
-          Incremental frontend foundation is active alongside the existing legacy dashboard (<code>frontend/index.html</code>).
-          No broker authentication, symbol subscriptions, or market-data polling are initiated by this shell.
-        </p>
-      </section>
-    </main>
+    <AppLayout>
+      <Card className="space-y-4">
+        <PageHeader
+          title={currentItem?.label ?? 'Market Intelligence'}
+          subtitle={`Workspace: ${activeWorkspace} · Mode: ${uxMode}`}
+          badge={<StatusIndicator label="SHELL MIGRATED (CHUNK 4)" variant="info" />}
+        />
+        <EmptyState
+          title={`${currentItem?.label ?? 'Workspace'} feature migration pending (Chunk 5)`}
+          description="Application shell and navigation are active in React. Existing production features remain available in the Legacy UI without modification."
+          action={
+            <a
+              href="http://127.0.0.1:8080/"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center rounded-md border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-text-primary hover:bg-surface-hover"
+            >
+              Open Legacy Dashboard (:8080)
+            </a>
+          }
+        />
+      </Card>
+    </AppLayout>
   );
 }
