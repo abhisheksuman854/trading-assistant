@@ -1,12 +1,16 @@
 import { ErrorState, LoadingState, PageHeader, StatusIndicator } from '../../../components/shared';
 import { Button, Card } from '../../../components/ui';
 import { useMarketIntelligence } from '../hooks/useMarketIntelligence';
+import { AdvanceDeclineRing } from './AdvanceDeclineRing';
 import { IndexDetailsOhlcPanel } from './IndexDetailsOhlcPanel';
 import { MarketBreadthPanel } from './MarketBreadthPanel';
 import { MarketDataProvenance } from './MarketDataProvenance';
+import { MarketHeatmapPanel } from './MarketHeatmapPanel';
 import { MarketPulseSummary } from './MarketPulseSummary';
 import { MarketSessionStatus } from './MarketSessionStatus';
 import { MarketUnavailableState } from './MarketUnavailableState';
+import { SectorIndicesPanel } from './SectorIndicesPanel';
+import { TopMoversPanel } from './TopMoversPanel';
 import { TopWatchCandidates } from './TopWatchCandidates';
 import { WorkspaceModeSwitcher } from './WorkspaceModeSwitcher';
 
@@ -95,11 +99,36 @@ export function MarketIntelligencePage() {
       )}
 
       {loadState !== 'error' && (
-        <MarketPulseSummary
-          data={recommendationsData}
-          error={recommendationsError}
-          loading={loadState === 'loading'}
-        />
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+          <div className="lg:col-span-8">
+            <MarketPulseSummary
+              data={recommendationsData}
+              error={recommendationsError}
+              loading={loadState === 'loading'}
+            />
+          </div>
+          <div className="lg:col-span-4">
+            <AdvanceDeclineRing
+              overview={intelligenceData?.market_overview}
+              sessionDate={intelligenceData?.session_date}
+            />
+          </div>
+        </div>
+      )}
+
+      {resolution.activeSource !== 'UNAVAILABLE' && (
+        <>
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+            <div className="lg:col-span-6">
+              <MarketHeatmapPanel movers={intelligenceData?.market_movers} />
+            </div>
+            <div className="lg:col-span-6">
+              <TopMoversPanel movers={intelligenceData?.market_movers} />
+            </div>
+          </div>
+
+          <SectorIndicesPanel indices={intelligenceData?.sector_indices} />
+        </>
       )}
 
       {resolution.activeSource !== 'UNAVAILABLE' && (

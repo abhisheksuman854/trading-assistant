@@ -14,6 +14,7 @@
   --color-brand: var(--accent-brand);
   --color-info: var(--accent-info);
   --color-positive: var(--status-positive);
+  --color-success: var(--status-positive);
   --color-warning: var(--status-warning);
   --color-danger: var(--status-danger);
 }

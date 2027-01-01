@@ -2844,13 +2844,21 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                     )
                     return
                 mi_service = runtime.get_market_intelligence_service(raw_source)
+                report_payload = mi_service.generate_report(
+                    session_date=raw_date,
+                    limit=lim_val,
+                    **extra_kwargs,
+                )
+                eod_svc = runtime.get_public_nse_eod_service(raw_source)
+                report_payload["market_movers"] = eod_svc.get_market_movers(
+                    session_date=report_payload.get("session_date"),
+                )
+                report_payload["sector_indices"] = eod_svc.get_latest_index_snapshots(
+                    symbols=eod_svc.SECTOR_TERMINAL_INDICES,
+                )
                 self._send_json(
                     200,
-                    mi_service.generate_report(
-                        session_date=raw_date,
-                        limit=lim_val,
-                        **extra_kwargs,
-                    ),
+                    report_payload,
                     allowed_origin=dec.allowed_origin,
                 )
                 return

@@ -37,6 +37,7 @@ export interface ScanResponse {
 
 export interface MarketIndexQuote {
   readonly name?: string;
+  readonly index_name?: string;
   readonly symbol?: string;
   readonly value?: number | null;
   readonly previous_close?: number | null;
@@ -88,6 +89,33 @@ export interface MarketOverviewData {
   readonly available_history_sessions?: number | null;
 }
 
+export interface MarketMoverItem {
+  readonly symbol: string;
+  readonly isin: string;
+  readonly close: number;
+  readonly prev_close: number;
+  readonly change_pts: number;
+  readonly change_pct: number;
+  readonly turnover: number;
+  readonly volume?: number | null;
+  readonly session_date: string;
+  readonly previous_session_date?: string | null;
+  readonly source: string;
+  readonly data_status: string;
+}
+
+export interface MarketMoversPayload {
+  readonly top_gainers: readonly MarketMoverItem[];
+  readonly top_losers: readonly MarketMoverItem[];
+  readonly heatmap_tiles: readonly MarketMoverItem[];
+  readonly liquidity_threshold: number;
+  readonly session_date?: string | null;
+  readonly previous_session_date?: string | null;
+  readonly data_status: string;
+  readonly source: string;
+  readonly is_live?: boolean;
+}
+
 export interface MarketIntelligenceResponse {
   readonly status: 'AVAILABLE' | 'UNAVAILABLE' | string;
   readonly archive_source?: string;
@@ -97,6 +125,8 @@ export interface MarketIntelligenceResponse {
   readonly freshness_notice?: string;
   readonly reason?: string;
   readonly market_overview?: MarketOverviewData;
+  readonly market_movers?: MarketMoversPayload;
+  readonly sector_indices?: readonly MarketIndexQuote[];
   readonly opportunity_shortlist?: readonly Record<string, unknown>[];
   readonly avoid_watch?: readonly Record<string, unknown>[];
   readonly etf_research_results?: readonly Record<string, unknown>[];

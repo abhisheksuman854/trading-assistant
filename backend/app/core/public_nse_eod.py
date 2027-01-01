@@ -166,6 +166,142 @@ class PublicNseEodService:
         ("INDIA VIX", "India VIX"),
     )
 
+    SECTOR_TERMINAL_INDICES: Tuple[Tuple[str, str], ...] = (
+        ("NIFTY IT", "Nifty IT"),
+        ("NIFTY PHARMA", "Nifty Pharma"),
+        ("NIFTY FMCG", "Nifty FMCG"),
+        ("NIFTY AUTO", "Nifty Auto"),
+        ("NIFTY METAL", "Nifty Metal"),
+    )
+
+    def get_market_movers(
+        self,
+        *,
+        session_date: Optional[str] = None,
+        liquidity_threshold: float = 2_500_000.0,
+        top_n: int = 5,
+        heatmap_limit: int = 24,
+    ) -> Dict[str, Any]:
+        """
+        Compute deterministic EQ-series historical EOD top gainers, top losers, and
+        top-N-by-turnover heatmap tiles from cm_eq_isin_prospective.csv.
+        Never labels EOD values as LIVE and never invents sector or market-cap weights.
+        """
+        _, cm_path, _ = self._paths()
+        empty: Dict[str, Any] = {
+            "top_gainers": [],
+            "top_losers": [],
+            "heatmap_tiles": [],
+            "liquidity_threshold": float(liquidity_threshold),
+            "session_date": session_date,
+            "previous_session_date": None,
+            "data_status": "UNAVAILABLE",
+            "source": "PUBLIC_NSE_EOD",
+            "is_live": False,
+        }
+        if not cm_path.exists():
+            return empty
+
+        seen: set[Tuple[str, str, str]] = set()
+        dates_set: set[str] = set()
+        by_isin: Dict[str, Dict[str, Dict[str, Any]]] = {}
+
+        with cm_path.open("r", encoding="utf-8", errors="replace", newline="") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                dt = str(row.get("date") or row.get("session_date") or "").strip()
+                isin = str(row.get("isin") or "").strip().upper()
+                series = str(row.get("series") or "").strip().upper()
+                symbol = str(row.get("symbol") or "").strip().upper()
+                if not dt or not isin or not symbol:
+                    continue
+                if series != "EQ":
+                    continue
+                key = (dt, isin, series)
+                if key in seen:
+                    continue
+                seen.add(key)
+                dates_set.add(dt)
+                by_isin.setdefault(isin, {})[dt] = {
+                    "symbol": symbol,
+                    "isin": isin,
+                    "close": _safe_float(row.get("close")),
+                    "prev_close": _safe_float(row.get("prev_close")),
+                    "turnover": _safe_float(row.get("turnover_inr") if "turnover_inr" in row else row.get("turnover")),
+                    "volume": _safe_float(row.get("volume")),
+                }
+
+        sorted_dates = sorted(dates_set)
+        if not sorted_dates:
+            return empty
+
+        target_dt = session_date if session_date and session_date in dates_set else sorted_dates[-1]
+        target_idx = sorted_dates.index(target_dt)
+        prev_dt = sorted_dates[target_idx - 1] if target_idx > 0 else None
+        if prev_dt is None:
+            empty["session_date"] = target_dt
+            return empty
+
+        eligible: List[Dict[str, Any]] = []
+        for isin, dmap in by_isin.items():
+            cur = dmap.get(target_dt)
+            prev = dmap.get(prev_dt)
+            if cur is None or prev is None:
+                continue
+            cur_close = cur["close"]
+            prev_close = prev["close"]
+            turn = cur["turnover"]
+            if cur_close is None or cur_close <= 0:
+                continue
+            if prev_close is None or prev_close <= 0:
+                continue
+            if turn is None or turn < 0 or turn < float(liquidity_threshold):
+                continue
+            chg_pts = round(cur_close - prev_close, 2)
+            chg_pct = round(((cur_close - prev_close) / prev_close) * 100.0, 2)
+            vol = cur["volume"]
+            eligible.append(
+                {
+                    "symbol": cur["symbol"],
+                    "isin": isin,
+                    "close": round(cur_close, 2),
+                    "prev_close": round(prev_close, 2),
+                    "change_pts": chg_pts,
+                    "change_pct": chg_pct,
+                    "turnover": round(turn, 2),
+                    "volume": int(vol) if vol is not None and vol >= 0 else None,
+                    "session_date": target_dt,
+                    "previous_session_date": prev_dt,
+                    "source": "PUBLIC_NSE_EOD",
+                    "data_status": "HISTORICAL_EOD",
+                }
+            )
+
+        top_gainers = sorted(
+            eligible,
+            key=lambda r: (-r["change_pct"], -r["turnover"], r["symbol"]),
+        )[: max(0, int(top_n))]
+        top_losers = sorted(
+            eligible,
+            key=lambda r: (r["change_pct"], -r["turnover"], r["symbol"]),
+        )[: max(0, int(top_n))]
+        heatmap_tiles = sorted(
+            eligible,
+            key=lambda r: (-r["turnover"], r["symbol"]),
+        )[: max(0, min(24, int(heatmap_limit)))]
+
+        return {
+            "top_gainers": top_gainers,
+            "top_losers": top_losers,
+            "heatmap_tiles": heatmap_tiles,
+            "liquidity_threshold": float(liquidity_threshold),
+            "session_date": target_dt,
+            "previous_session_date": prev_dt,
+            "data_status": "HISTORICAL_EOD" if eligible else "UNAVAILABLE",
+            "source": "PUBLIC_NSE_EOD",
+            "is_live": False,
+        }
+
     def get_latest_index_snapshots(
         self,
         symbols: Sequence[Tuple[str, str]] = DEFAULT_TERMINAL_INDICES,

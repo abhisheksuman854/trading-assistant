@@ -71,9 +71,9 @@ export function MarketPulseSummary({ data, error, loading }: MarketPulseSummaryP
         <MetricCard label="WATCH" value={readCount(counts, 'WATCH')} detail="Needs confirmation" />
         <MetricCard label="NO_TRADE" value={readCount(counts, 'NO_TRADE')} detail="Filtered out" />
         <MetricCard
-          label="INSUFFICIENT_HISTORY"
+          label="INSUFF. HIST."
           value={readCount(counts, 'INSUFFICIENT_HISTORY')}
-          detail="Too few sessions"
+          detail="Insufficient history"
         />
         <MetricCard label="UNAVAILABLE" value={readCount(counts, 'UNAVAILABLE')} detail="Missing data" />
       </div>
