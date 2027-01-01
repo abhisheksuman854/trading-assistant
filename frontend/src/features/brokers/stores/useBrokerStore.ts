@@ -1,5 +1,8 @@
 import { create } from 'zustand';
+import { useAppStore } from '../../../stores/useAppStore';
+import { TradeLensApiError } from '../../../services/api/apiTypes';
 import { brokerApi } from '../../../services/api/endpoints/brokerApi';
+import { resetAuthProviders } from '../../../services/api/interceptors/requestInterceptor';
 import type {
   AsyncStatus,
   BrokersStatusResponse,
@@ -137,6 +140,14 @@ export const useBrokerStore = create<BrokerStoreState>((set, get) => ({
       return true;
     } catch (err) {
       if (get().preferenceSeq !== seq) return false;
+      if (
+        err instanceof TradeLensApiError &&
+        (err.status === 401 || err.reasonCode === 'OWNER_AUTH_REQUIRED')
+      ) {
+        resetAuthProviders();
+        const prev = useAppStore.getState().ownerAuthStatus;
+        useAppStore.getState().setOwnerAuthStatus(prev === 'authorized' ? 'expired' : 'required');
+      }
       const msg = err instanceof Error ? err.message : 'Unable to save broker preference.';
       set({ preferenceError: msg });
       return false;

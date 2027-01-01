@@ -6,12 +6,14 @@ import { formatTimestamp, readinessBadgeVariant } from '../utils/brokerPresentat
 export interface BrokerSelectionCardProps {
   readonly payload: BrokersStatusResponse;
   readonly preferenceError: string | null;
+  readonly ownerAuthorized?: boolean;
   readonly onSelectMarketDataBroker: (providerId: string | null) => void;
 }
 
 export function BrokerSelectionCard({
   payload,
   preferenceError,
+  ownerAuthorized = false,
   onSelectMarketDataBroker,
 }: BrokerSelectionCardProps) {
   const routing = payload.market_data_routing;
@@ -43,7 +45,12 @@ export function BrokerSelectionCard({
           id="brokersMarketDataSelect"
           aria-label="Select Market-Data Broker"
           value={selectedId}
-          onChange={(ev) => onSelectMarketDataBroker(ev.target.value || null)}
+          disabled={!ownerAuthorized}
+          title={ownerAuthorized ? undefined : 'Unlock Home Mac Owner Access first.'}
+          onChange={(ev) => {
+            if (!ownerAuthorized) return;
+            onSelectMarketDataBroker(ev.target.value || null);
+          }}
           className="min-w-[220px] font-mono"
         >
           <option value="">No broker selected</option>

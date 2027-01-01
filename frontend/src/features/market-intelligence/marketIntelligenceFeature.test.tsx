@@ -273,7 +273,11 @@ describe('Chunk 5 Feature 3: Market Intelligence & Historical/Live Workspace Sel
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Historical EOD' }));
-    expect(screen.getByText('Index Overview (Historical EOD)')).toBeInTheDocument();
+    expect(screen.queryByText('Index Overview (Historical EOD)')).not.toBeInTheDocument();
+    const ohlcToggle = screen.getByRole('button', { name: /Index Details \/ OHLC/ });
+    expect(ohlcToggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(ohlcToggle);
+    expect(ohlcToggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('1022 Adv / 1752 Dec / 44 Unch')).toBeInTheDocument();
   });
 
@@ -450,7 +454,7 @@ describe('Chunk 5 Feature 3: Market Intelligence & Historical/Live Workspace Sel
     });
 
     await waitFor(() => {
-      expect(screen.getByText('24,111.11')).toBeInTheDocument();
+      expect(screen.getAllByText(/PUBLIC_NSE_EOD \(original_10\)/).length).toBeGreaterThanOrEqual(1);
     });
 
     // Resolve older candidate_30 response — must be ignored
@@ -461,9 +465,9 @@ describe('Chunk 5 Feature 3: Market Intelligence & Historical/Live Workspace Sel
     );
 
     await waitFor(() => {
-      expect(screen.getByText('24,111.11')).toBeInTheDocument();
+      expect(screen.getAllByText(/PUBLIC_NSE_EOD \(original_10\)/).length).toBeGreaterThanOrEqual(1);
     });
-    expect(screen.queryByText('22,999.99')).not.toBeInTheDocument();
+    expect(screen.queryByText(/PUBLIC_NSE_EOD \(candidate_30\)/)).not.toBeInTheDocument();
   });
 
   it('renders live /api/scan index prices from value field and keeps missing prices Unavailable', () => {

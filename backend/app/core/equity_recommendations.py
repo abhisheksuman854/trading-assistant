@@ -16,6 +16,9 @@ from backend.app.core.market_scanner import (
 
 EQUITY_DECISIONS = ("BUY", "WATCH", "NO_TRADE", "INSUFFICIENT_HISTORY", "UNAVAILABLE")
 EQUITY_STRATEGY_VERSION = "eq_swing_breakout_v1"
+REASON_VOLUME_EVIDENCE_UNAVAILABLE = "VOLUME_EVIDENCE_UNAVAILABLE"
+REASON_VOLUME_CONFIRMATION_BELOW_THRESHOLD = "VOLUME_CONFIRMATION_BELOW_THRESHOLD"
+REASON_DOWNTREND_REGIME_HOLD = "DOWNTREND_REGIME_HOLD"
 _WF_CACHE_LOCK = threading.Lock()
 _WF_CACHE: Dict[Tuple[str, str, float, str], Dict[str, Any]] = {}
 
@@ -120,6 +123,7 @@ def classify_equity_candidate(
     vol_info = cand.get("volume_confirmation") or {}
     deliv_info = cand.get("delivery_participation") or {}
     turnover = _safe_float(cand.get("turnover_cr"))
+    decision_reason_code: Optional[str] = None
 
     # Data sufficiency & availability gates first
     if last_price is None or last_price <= 0 or freshness_status == "UNAVAILABLE":
@@ -151,14 +155,29 @@ def classify_equity_candidate(
         vol_ratio = _safe_float(vol_info.get("volume_ratio_20d"))
         deliv_pct = _safe_float(deliv_info.get("delivery_pct"))
 
-        if market_regime == "UPTREND" and rs_20d > 0 and (vol_ratio is None or vol_ratio >= 1.2):
+        if market_regime == "UPTREND" and rs_20d > 0 and vol_ratio is not None and vol_ratio >= 1.2:
             decision = "BUY"
             explanation = (
                 f"BUY (Research Signal, Historical EOD): {symbol} confirmed a 20D high breakout in an UPTREND "
                 f"market regime with +{rs_20d:.2f}% 20D relative strength vs NIFTY 50."
             )
+        elif market_regime == "UPTREND" and rs_20d > 0 and vol_ratio is None:
+            decision = "WATCH"
+            decision_reason_code = REASON_VOLUME_EVIDENCE_UNAVAILABLE
+            if "MISSING_VOLUME_CONFIRMATION" not in missing_flags:
+                missing_flags.append("MISSING_VOLUME_CONFIRMATION")
+            explanation = (
+                "Volume data is unavailable. The breakout is not eligible for BUY confirmation until volume evidence is available."
+            )
+        elif market_regime == "UPTREND" and rs_20d > 0 and vol_ratio < 1.2:
+            decision = "WATCH"
+            decision_reason_code = REASON_VOLUME_CONFIRMATION_BELOW_THRESHOLD
+            explanation = (
+                "Volume confirmation is below the required 1.2x level."
+            )
         elif market_regime == "DOWNTREND":
             decision = "WATCH"
+            decision_reason_code = REASON_DOWNTREND_REGIME_HOLD
             explanation = (
                 f"WATCH (Counter-Trend): {symbol} shows a confirmed 20D breakout (+{rs_20d:.2f}% vs NIFTY), "
                 "but broader NIFTY 50 regime is DOWNTREND — wait for market-regime confirmation or pullback support."
@@ -215,7 +234,11 @@ def classify_equity_candidate(
             elif market_regime == "UPTREND":
                 if rs_20d_val is None or rs_20d_val <= 0:
                     upgrade_reqs.append("20D relative strength vs NIFTY 50 turns positive (> 0.00%)")
-                if vol_ratio_val is not None and vol_ratio_val < 1.2:
+                if vol_ratio_val is None:
+                    upgrade_reqs.append(
+                        "Verified volume evidence (>= 1.20x 20D average) required before BUY confirmation"
+                    )
+                elif vol_ratio_val < 1.2:
                     upgrade_reqs.append(f"Volume expansion >= 1.20x 20D average (currently {vol_ratio_val:.2f}x)")
             else:
                 upgrade_reqs.append(f"Verified NIFTY 50 market regime required (currently {market_regime})")
@@ -293,6 +316,7 @@ def classify_equity_candidate(
         "data_source": cand.get("data_source") or "PUBLIC_NSE_EOD",
         "price_provenance": price_prov,
         "decision": decision,
+        "decision_reason_code": decision_reason_code,
         "strategy_version": EQUITY_STRATEGY_VERSION,
         "breakout_status": breakout_status,
         "market_regime": market_regime,

@@ -62,6 +62,24 @@ export function EquityRecommendationsPanel({
 
   const dc = payload.decision_counts ?? {};
   const hv = payload.historical_validation;
+  const wfProv = hv?.archive_provenance;
+  const archCov = payload.universe_summary?.coverage;
+  const wfText =
+    wfProv && typeof wfProv.session_count === 'number' && wfProv.latest_session
+      ? `Walk-forward evaluated ${wfProv.session_count} sessions through ${wfProv.latest_session}`
+      : null;
+  const archText =
+    archCov && typeof archCov.session_count === 'number' && archCov.latest_session
+      ? `Archive available: ${archCov.session_count} sessions through ${archCov.latest_session}`
+      : null;
+  const validationMetaText =
+    wfText && archText
+      ? `${wfText} (${archText}).`
+      : wfText
+        ? `${wfText}.`
+        : archText
+          ? `${archText} (walk-forward evaluation not yet run for this view).`
+          : 'Validation metadata unavailable.';
 
   return (
     <div className="space-y-3" aria-label="NSE Equity Recommendations">
@@ -91,7 +109,7 @@ export function EquityRecommendationsPanel({
       <Card subtle className="space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[11px] text-text-secondary">
-            <b>Historical Validation Limitation:</b> Archive covers 36 sessions through 2026-12-28 with weak/negative walk-forward expectancy; not proof of profitability.
+            <b>Historical Validation Limitation:</b> {validationMetaText} Past walk-forward expectancy is descriptive only and not proof of profitability.
           </p>
           {!includeWalkforward && (
             <Button variant="secondary" size="sm" onClick={onRunWalkforward}>

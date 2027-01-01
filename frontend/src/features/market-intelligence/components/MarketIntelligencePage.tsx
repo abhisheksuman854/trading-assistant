@@ -1,10 +1,13 @@
 import { ErrorState, LoadingState, PageHeader, StatusIndicator } from '../../../components/shared';
 import { Button, Card } from '../../../components/ui';
 import { useMarketIntelligence } from '../hooks/useMarketIntelligence';
+import { IndexDetailsOhlcPanel } from './IndexDetailsOhlcPanel';
+import { MarketBreadthPanel } from './MarketBreadthPanel';
 import { MarketDataProvenance } from './MarketDataProvenance';
-import { MarketOverviewPanel } from './MarketOverviewPanel';
+import { MarketPulseSummary } from './MarketPulseSummary';
 import { MarketSessionStatus } from './MarketSessionStatus';
 import { MarketUnavailableState } from './MarketUnavailableState';
+import { TopWatchCandidates } from './TopWatchCandidates';
 import { WorkspaceModeSwitcher } from './WorkspaceModeSwitcher';
 
 export function MarketIntelligencePage() {
@@ -12,6 +15,8 @@ export function MarketIntelligencePage() {
     routingStatus,
     scanData,
     intelligenceData,
+    recommendationsData,
+    recommendationsError,
     loadState,
     error,
     archiveSource,
@@ -30,10 +35,10 @@ export function MarketIntelligencePage() {
       : (intelligenceData?.session_date ?? routingStatus?.exchange_session_date);
 
   return (
-    <Card className="space-y-4">
+    <Card className="space-y-3">
       <PageHeader
         title="Market Intelligence"
-        subtitle="Clear view of market session status, live vs historical EOD workspace mode, data provenance, and NSE market breadth."
+        subtitle="Major Indian indices, market regime, breadth, and verified EOD vs snapshot provenance."
         badge={
           <StatusIndicator
             label={
@@ -69,22 +74,6 @@ export function MarketIntelligencePage() {
         exchangeSessionDate={exchangeDate}
       />
 
-      <WorkspaceModeSwitcher
-        workspaceMode={workspaceMode}
-        resolution={resolution}
-        onSelectMode={setWorkspaceMode}
-      />
-
-      <MarketDataProvenance
-        resolution={resolution}
-        routingStatus={routingStatus}
-        intelligenceData={intelligenceData}
-        archiveSource={archiveSource}
-        selectedDate={selectedDate}
-        onArchiveSourceChange={setArchiveSource}
-        onDateChange={setSelectedDate}
-      />
-
       {loadState === 'loading' && !intelligenceData && !scanData && (
         <LoadingState label="Loading market intelligence..." rows={4} />
       )}
@@ -105,12 +94,43 @@ export function MarketIntelligencePage() {
         />
       )}
 
+      {loadState !== 'error' && (
+        <MarketPulseSummary
+          data={recommendationsData}
+          error={recommendationsError}
+          loading={loadState === 'loading'}
+        />
+      )}
+
       {resolution.activeSource !== 'UNAVAILABLE' && (
-        <MarketOverviewPanel
+        <MarketBreadthPanel
           resolution={resolution}
-          routingStatus={routingStatus}
-          scanData={scanData}
           intelligenceData={intelligenceData}
+        />
+      )}
+
+      <IndexDetailsOhlcPanel />
+
+      <WorkspaceModeSwitcher
+        workspaceMode={workspaceMode}
+        resolution={resolution}
+        onSelectMode={setWorkspaceMode}
+      />
+
+      <MarketDataProvenance
+        resolution={resolution}
+        routingStatus={routingStatus}
+        intelligenceData={intelligenceData}
+        archiveSource={archiveSource}
+        selectedDate={selectedDate}
+        onArchiveSourceChange={setArchiveSource}
+        onDateChange={setSelectedDate}
+      />
+
+      {loadState !== 'error' && (
+        <TopWatchCandidates
+          data={recommendationsData}
+          error={recommendationsError}
         />
       )}
     </Card>

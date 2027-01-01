@@ -45,13 +45,24 @@ export interface MarketIndexQuote {
   readonly high?: number | null;
   readonly low?: number | null;
   readonly ltp?: number | null;
+  readonly volume?: number | null;
+  readonly turnover_cr?: number | null;
+  readonly session_date?: string | null;
+  readonly previous_session_date?: string | null;
   readonly change_pts?: number | null;
   readonly change_pct?: number | null;
   readonly provenance?: string;
   readonly data_status?: string;
   readonly data_source?: string;
+  readonly source?: string;
+  readonly price_classification?: string;
+  readonly market_session_status?: string;
   readonly freshness_status?: string;
   readonly is_live?: boolean;
+  readonly source_timestamp?: string | null;
+  readonly receipt_timestamp?: string | null;
+  readonly exchange_timestamp_utc?: string | null;
+  readonly received_at_utc?: string | null;
   readonly last_updated_at?: string | null;
   readonly timestamp?: string | null;
 }

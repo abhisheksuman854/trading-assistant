@@ -96,6 +96,13 @@ export interface HistoricalValidationMetrics {
   readonly avg_net_return_pct?: number;
   readonly profit_factor?: number | null;
   readonly max_drawdown_pct?: number;
+  readonly archive_provenance?: {
+    readonly session_count?: number | null;
+    readonly earliest_session?: string | null;
+    readonly latest_session?: string | null;
+    readonly benchmark?: string | null;
+    readonly archive_source?: string | null;
+  } | null;
   readonly out_of_sample_second_half?: {
     readonly resolved_trades?: number;
     readonly win_rate_pct?: number;

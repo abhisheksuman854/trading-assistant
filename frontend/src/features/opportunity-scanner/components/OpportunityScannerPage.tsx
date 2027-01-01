@@ -14,6 +14,7 @@ export function OpportunityScannerPage() {
     workspaceMode,
     datasetProvenance,
     lifecycleData,
+    equityRecsData,
     rows,
     selectedRow,
     selectedSymbol,
@@ -100,7 +101,28 @@ export function OpportunityScannerPage() {
                   Historical Validation Context (Descriptive Research Only)
                 </h3>
                 <p className="text-[11px] text-text-secondary">
-                  Current archive spans 36 sessions through 2026-12-28. Past walk-forward results have shown weak or negative overall returns and are not predictions of future profitability.
+                  {(() => {
+                    const wfProv = historicalValidation?.archive_provenance;
+                    const eqRec = equityRecsData as unknown as {
+                      universe_summary?: {
+                        coverage?: { session_count?: number | null; latest_session?: string | null } | null;
+                      } | null;
+                    } | null;
+                    const archCov = eqRec?.universe_summary?.coverage;
+                    const wfText =
+                      wfProv && typeof wfProv.session_count === 'number' && wfProv.latest_session
+                        ? `Walk-forward evaluated ${wfProv.session_count} sessions through ${wfProv.latest_session}`
+                        : null;
+                    const archText =
+                      archCov && typeof archCov.session_count === 'number' && archCov.latest_session
+                        ? `Archive available: ${archCov.session_count} sessions through ${archCov.latest_session}`
+                        : null;
+                    if (wfText && archText) return `${wfText} (${archText}). `;
+                    if (wfText) return `${wfText}. `;
+                    if (archText) return `${archText} (walk-forward evaluation not yet run for this view). `;
+                    return 'Validation metadata unavailable. ';
+                  })()}
+                  Past walk-forward results are descriptive only and not predictions of future profitability.
                 </p>
               </div>
               {!includeWalkforward && (

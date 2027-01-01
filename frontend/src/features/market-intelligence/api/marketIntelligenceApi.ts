@@ -1,7 +1,9 @@
 import { brokerApi } from '../../../services/api/endpoints/brokerApi';
 import { marketDataApi } from '../../../services/api/endpoints/marketDataApi';
+import { recommendationApi } from '../../../services/api/endpoints/recommendationApi';
 import type {
   BrokersStatusResponse,
+  EquityRecommendationsResponse,
   MarketIntelligenceResponse,
   ScanResponse,
 } from '../../../types';
@@ -22,5 +24,15 @@ export const marketIntelligenceApi = {
     signal?: AbortSignal;
   }): Promise<MarketIntelligenceResponse> {
     return marketDataApi.getMarketIntelligence(params);
+  },
+
+  getEquityRecommendations(params: {
+    source?: string;
+    signal?: AbortSignal;
+  }): Promise<EquityRecommendationsResponse> {
+    return recommendationApi.getEquityRecommendations({
+      source: params.source,
+      signal: params.signal,
+    });
   },
 };

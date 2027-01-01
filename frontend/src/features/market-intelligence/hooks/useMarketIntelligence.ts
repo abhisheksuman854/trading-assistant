@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAppStore } from '../../../stores/useAppStore';
 import { useBrokerStore } from '../../brokers/stores/useBrokerStore';
-import type { AsyncStatus, MarketIntelligenceResponse, ScanResponse } from '../../../types';
+import type {
+  AsyncStatus,
+  EquityRecommendationsResponse,
+  MarketIntelligenceResponse,
+  ScanResponse,
+} from '../../../types';
 import { marketIntelligenceApi } from '../api/marketIntelligenceApi';
 import type { ArchiveSourceId } from '../types/marketIntelligence';
 import { useWorkspaceMode } from './useWorkspaceMode';
@@ -13,6 +19,8 @@ export function useMarketIntelligence() {
   const [selectedDate, setSelectedDateState] = useState<string>('');
   const [scanData, setScanData] = useState<ScanResponse | null>(null);
   const [intelligenceData, setIntelligenceData] = useState<MarketIntelligenceResponse | null>(null);
+  const [recommendationsData, setRecommendationsData] = useState<EquityRecommendationsResponse | null>(null);
+  const [recommendationsError, setRecommendationsError] = useState<string | null>(null);
   const [loadState, setLoadState] = useState<AsyncStatus>('idle');
   const [error, setError] = useState<string | null>(null);
 
@@ -40,7 +48,7 @@ export function useMarketIntelligence() {
       setError(null);
 
       try {
-        const [, scanRes, intelRes] = await Promise.all([
+        const [, scanRes, intelRes, recSettled] = await Promise.all([
           fetchBrokersStatus(controller.signal),
           marketIntelligenceApi.getScan(controller.signal),
           marketIntelligenceApi.getPublicEodIntelligence({
@@ -49,6 +57,18 @@ export function useMarketIntelligence() {
             limit: 20,
             signal: controller.signal,
           }),
+          marketIntelligenceApi
+            .getEquityRecommendations({
+              source: src,
+              signal: controller.signal,
+            })
+            .then(
+              (data) => ({ ok: true as const, data }),
+              (recErr: unknown) => ({
+                ok: false as const,
+                error: recErr instanceof Error ? recErr.message : 'Unable to load equity recommendations.',
+              }),
+            ),
         ]);
 
         if (reqSeqRef.current !== seq || controller.signal.aborted) {
@@ -56,7 +76,15 @@ export function useMarketIntelligence() {
         }
 
         setScanData(scanRes);
+        useAppStore.setState({ scan: scanRes, scanStatus: 'success', scanError: null });
         setIntelligenceData(intelRes);
+        if (recSettled.ok) {
+          setRecommendationsData(recSettled.data);
+          setRecommendationsError(null);
+        } else {
+          setRecommendationsData(null);
+          setRecommendationsError(recSettled.error);
+        }
         if (!dt && intelRes.session_date) {
           setSelectedDateState(intelRes.session_date);
         }
@@ -94,6 +122,8 @@ export function useMarketIntelligence() {
     routingStatus,
     scanData,
     intelligenceData,
+    recommendationsData,
+    recommendationsError,
     loadState,
     error,
     archiveSource,

@@ -8,6 +8,7 @@ import { BrokerCard } from './BrokerCard';
 import { BrokerPreferencesPanel } from './BrokerPreferencesPanel';
 import { BrokerSelectionCard } from './BrokerSelectionCard';
 import { MarketDataStatusPanel } from './MarketDataStatusPanel';
+import { OwnerAuthCard } from './OwnerAuthCard';
 import { SymbolCoveragePanel } from './SymbolCoveragePanel';
 
 export function BrokerConnectionsPanel() {
@@ -83,10 +84,16 @@ export function BrokerConnectionsPanel() {
 
       {statusPayload && (
         <>
+          <OwnerAuthCard />
+
           <BrokerSelectionCard
             payload={statusPayload}
             preferenceError={preferenceError}
-            onSelectMarketDataBroker={(pid) => void updateBrokerPreference('market_data', pid)}
+            ownerAuthorized={ownerAuthorized}
+            onSelectMarketDataBroker={(pid) => {
+              if (!ownerAuthorized) return;
+              void updateBrokerPreference('market_data', pid);
+            }}
           />
 
           <MarketDataStatusPanel payload={statusPayload} />

@@ -13,9 +13,10 @@ export const recommendationApi = {
   },
 
   getEquityRecommendations(
-    params: { limit?: number; includeWalkforward?: boolean; signal?: AbortSignal } = {},
+    params: { source?: string; limit?: number; includeWalkforward?: boolean; signal?: AbortSignal } = {},
   ): Promise<EquityRecommendationsResponse> {
     const qs = new URLSearchParams();
+    if (params.source) qs.set('source', params.source);
     if (params.limit !== undefined) qs.set('limit', String(params.limit));
     if (params.includeWalkforward !== undefined) {
       qs.set('include_walkforward', params.includeWalkforward ? '1' : '0');

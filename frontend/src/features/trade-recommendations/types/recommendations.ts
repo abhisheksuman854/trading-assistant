@@ -156,6 +156,13 @@ export interface EquityRecommendationsPayload {
   readonly watch_candidates?: readonly EquityRecommendationDetail[];
   readonly rejected_samples?: readonly EquityRecommendationDetail[];
   readonly no_actionable_reason?: string | null;
+  readonly universe_summary?: {
+    readonly coverage?: {
+      readonly earliest_session?: string | null;
+      readonly latest_session?: string | null;
+      readonly session_count?: number | null;
+    } | null;
+  } | null;
   readonly historical_validation?: {
     readonly status?: string;
     readonly detail?: string;
@@ -164,6 +171,13 @@ export interface EquityRecommendationsPayload {
     readonly avg_net_return_pct?: number;
     readonly profit_factor?: number | null;
     readonly max_drawdown_pct?: number;
+    readonly archive_provenance?: {
+      readonly session_count?: number | null;
+      readonly earliest_session?: string | null;
+      readonly latest_session?: string | null;
+      readonly benchmark?: string | null;
+      readonly archive_source?: string | null;
+    } | null;
   } | null;
   readonly order_execution_enabled: boolean;
 }

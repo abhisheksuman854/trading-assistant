@@ -34,6 +34,14 @@ export const brokerApi = {
     });
   },
 
+  verifyOwnerSecret(secret: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
+    return apiRequest<Record<string, unknown>>('/api/admin/research/status', {
+      method: 'GET',
+      headers: { 'X-TradeLens-Owner-Secret': secret },
+      signal,
+    });
+  },
+
   setBrokerPreference(
     purpose: string,
     providerId: string | null,

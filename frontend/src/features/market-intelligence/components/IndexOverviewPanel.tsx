@@ -41,6 +41,40 @@ function formatOhlc(quote: MarketIndexQuote | undefined): string {
   return parts.length > 0 ? parts.join(' · ') : 'Observation recorded.';
 }
 
+const EXTRA_SNAPSHOT_INDICES = ['FINNIFTY', 'MIDCPNIFTY', 'INDIA VIX'] as const;
+
+function findScanIndex(
+  indices: readonly Record<string, unknown>[] | undefined,
+  symbol: string,
+): MarketIndexQuote | undefined {
+  if (!indices) return undefined;
+  const target = symbol.toUpperCase();
+  return indices.find((raw) => {
+    const sym = String((raw as MarketIndexQuote).symbol ?? (raw as MarketIndexQuote).name ?? '').toUpperCase();
+    return sym === target;
+  }) as MarketIndexQuote | undefined;
+}
+
+function getSnapshotTimestamp(quote: MarketIndexQuote | undefined): string {
+  if (!quote) return 'Unavailable';
+  const raw =
+    quote.exchange_timestamp_utc ??
+    quote.source_timestamp ??
+    quote.received_at_utc ??
+    quote.receipt_timestamp ??
+    quote.last_updated_at ??
+    quote.timestamp;
+  return raw ? formatTimestamp(raw) : 'Unavailable';
+}
+
+function getSnapshotLabel(quote: MarketIndexQuote | undefined, allowLive = false): string {
+  if (!quote) return 'UNAVAILABLE';
+  const val = quote.value ?? quote.ltp ?? quote.close;
+  if (typeof val !== 'number' || !Number.isFinite(val)) return 'UNAVAILABLE';
+  if (allowLive && quote.is_live === true) return 'LIVE';
+  return 'LAST SNAPSHOT — MARKET CLOSED';
+}
+
 export function IndexOverviewPanel({
   resolution,
   routingStatus,
@@ -76,11 +110,7 @@ export function IndexOverviewPanel({
               const quote = idx as MarketIndexQuote;
               const name = quote.name ?? quote.symbol ?? `Index ${i + 1}`;
               const idxSource = quote.data_source ?? sourceLabel;
-              const idxUpdated = quote.last_updated_at
-                ? formatTimestamp(quote.last_updated_at)
-                : quote.timestamp
-                  ? formatTimestamp(quote.timestamp)
-                  : sessionLabel;
+              const idxUpdated = getSnapshotTimestamp(quote);
               return (
                 <MetricCard
                   key={name}
@@ -100,24 +130,60 @@ export function IndexOverviewPanel({
   const nifty50 = snap['Nifty 50'];
   const niftyBank = snap['Nifty Bank'];
 
+  const eodCards: Array<{ key: string; label: string; quote: MarketIndexQuote | undefined; detail: string }> = [
+    {
+      key: 'NIFTY 50',
+      label: 'NIFTY 50 · HISTORICAL EOD',
+      quote: nifty50,
+      detail: `${formatOhlc(nifty50)}${typeof nifty50?.change_pct === 'number' ? '' : ' · Change: UNAVAILABLE'} · Source: ${sourceLabel} · Session: ${sessionLabel}`,
+    },
+    {
+      key: 'NIFTY BANK',
+      label: 'NIFTY BANK · HISTORICAL EOD',
+      quote: niftyBank,
+      detail: `${formatOhlc(niftyBank)}${typeof niftyBank?.change_pct === 'number' ? '' : ' · Change: UNAVAILABLE'} · Source: ${sourceLabel} · Session: ${sessionLabel}`,
+    },
+  ];
+
   return (
-    <Card subtle className="space-y-3" aria-label="Index Overview">
+    <Card subtle className="space-y-2 p-3" aria-label="Index Overview">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-text-primary">Index Overview (Historical EOD)</h3>
         <DataFreshnessIndicator freshness="HISTORICAL_EOD" />
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <MetricCard
-          label="NIFTY 50"
-          value={formatIndexPrice(nifty50)}
-          detail={`${formatOhlc(nifty50)} · Source: ${sourceLabel} · Session: ${sessionLabel}`}
-        />
-        <MetricCard
-          label="NIFTY BANK"
-          value={formatIndexPrice(niftyBank)}
-          detail={`${formatOhlc(niftyBank)} · Source: ${sourceLabel} · Session: ${sessionLabel}`}
-        />
+      <div
+        className="flex gap-2 overflow-x-auto pb-1 lg:grid lg:grid-cols-5 lg:overflow-visible lg:pb-0"
+        aria-label="Last Received Index Snapshots"
+      >
+        {eodCards.map((c) => (
+          <div key={c.key} className="min-w-[210px] shrink-0 lg:min-w-0">
+            <MetricCard
+              label={c.label}
+              value={formatIndexPrice(c.quote)}
+              detail={c.detail}
+            />
+          </div>
+        ))}
+        {EXTRA_SNAPSHOT_INDICES.map((symbol) => {
+          const quote = findScanIndex(scanData?.indices, symbol);
+          const statusLabel = getSnapshotLabel(quote);
+          const src = quote?.data_source ?? quote?.source ?? 'NONE';
+          const ts = getSnapshotTimestamp(quote);
+          return (
+            <div key={symbol} className="min-w-[210px] shrink-0 lg:min-w-0">
+              <MetricCard
+                label={`${symbol} · ${statusLabel}`}
+                value={formatIndexPrice(quote)}
+                detail={
+                  quote && statusLabel !== 'UNAVAILABLE'
+                    ? `${formatOhlc(quote)} · Source: ${src} · Timestamp: ${ts}`
+                    : 'No verified snapshot available for this index.'
+                }
+              />
+            </div>
+          );
+        })}
       </div>
     </Card>
   );

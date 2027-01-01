@@ -158,32 +158,54 @@ class PublicNseEodService:
             "supported_provenance_categories": list(SUPPORTED_PROVENANCE_CATEGORIES),
         }
 
+    DEFAULT_TERMINAL_INDICES: Tuple[Tuple[str, str], ...] = (
+        ("NIFTY 50", "Nifty 50"),
+        ("BANKNIFTY", "Nifty Bank"),
+        ("FINNIFTY", "Nifty Financial Services"),
+        ("MIDCPNIFTY", "Nifty Midcap Select"),
+        ("INDIA VIX", "India VIX"),
+    )
+
     def get_latest_index_snapshots(
         self,
-        symbols: Sequence[Tuple[str, str]] = (("NIFTY 50", "Nifty 50"), ("BANKNIFTY", "Nifty Bank")),
+        symbols: Sequence[Tuple[str, str]] = DEFAULT_TERMINAL_INDICES,
         *,
         now_ist: Optional[datetime] = None,
     ) -> List[Dict[str, Any]]:
         """
-        Return verified HISTORICAL_EOD index snapshots from indices_daily.csv.
+        Return verified canonical HISTORICAL_EOD index snapshots from indices_daily.csv.
         Never labels EOD values as LIVE or DELAYED and never substitutes missing values with 0.
+        Deduplicates by (index_name, session_date) and requires positive finite close values.
         """
         idx_rows = self._load_indices_rows()
-        by_name: Dict[str, List[Tuple[str, Dict[str, Any]]]] = {}
+        by_name: Dict[str, Dict[str, Dict[str, Any]]] = {}
         for row in idx_rows:
             name = str(row.get("index_name") or "").strip()
             dt_str = str(row.get("date") or "").strip()
             if not name or not dt_str:
                 continue
-            by_name.setdefault(name.lower(), []).append((dt_str, row))
+            bucket = by_name.setdefault(name.lower(), {})
+            if dt_str not in bucket:
+                bucket[dt_str] = row
 
         ref_now = IndianMarketSessionClock.to_ist(now_ist) if now_ist else IndianMarketSessionClock.now_ist()
         expected_latest = self.latest_expected_completed_session(now_ist=ref_now)
         out: List[Dict[str, Any]] = []
 
         for display_sym, csv_name in symbols:
-            entries = sorted(by_name.get(csv_name.lower(), []), key=lambda item: item[0])
-            if not entries:
+            entries_map = by_name.get(csv_name.lower(), {})
+            entries = sorted(entries_map.items(), key=lambda item: item[0])
+            valid_entries = [
+                (dt_str, row, c_val)
+                for dt_str, row in entries
+                if (c_val := _safe_float(row.get("close"))) is not None and c_val > 0
+            ]
+            if not valid_entries:
+                reason = (
+                    f"Verified EOD index data for {csv_name} is not available."
+                    if not entries
+                    else f"No valid positive closing value available for {csv_name}."
+                )
                 out.append(
                     {
                         "symbol": display_sym,
@@ -193,44 +215,39 @@ class PublicNseEodService:
                         "previous_close": None,
                         "change_pts": None,
                         "change_pct": None,
-                        "session_date": None,
+                        "open": None,
+                        "high": None,
+                        "low": None,
+                        "close": None,
+                        "volume": None,
+                        "turnover_cr": None,
+                        "session_date": entries[-1][0] if entries else None,
                         "data_status": "UNAVAILABLE",
                         "presentation_status": "UNAVAILABLE",
+                        "freshness_status": "UNAVAILABLE",
                         "source": "PUBLIC_NSE_EOD",
-                        "reason": f"Verified EOD index data for {csv_name} is not available.",
+                        "data_source": "PUBLIC_NSE_EOD",
+                        "is_live": False,
+                        "reason": reason,
                     }
                 )
                 continue
 
-            latest_dt, latest_row = entries[-1]
-            close_val = _safe_float(latest_row.get("close"))
-            if close_val is None:
-                out.append(
-                    {
-                        "symbol": display_sym,
-                        "index_name": csv_name,
-                        "exchange": "NSE",
-                        "value": None,
-                        "previous_close": None,
-                        "change_pts": None,
-                        "change_pct": None,
-                        "session_date": latest_dt,
-                        "data_status": "UNAVAILABLE",
-                        "presentation_status": "UNAVAILABLE",
-                        "source": "PUBLIC_NSE_EOD",
-                        "reason": f"Closing value missing for {csv_name} on {latest_dt}.",
-                    }
-                )
-                continue
-
-            prev_close = _safe_float(entries[-2][1].get("close")) if len(entries) >= 2 else None
-            prev_session_date = entries[-2][0] if len(entries) >= 2 else None
+            latest_dt, latest_row, close_val = valid_entries[-1]
+            prev_close = valid_entries[-2][2] if len(valid_entries) >= 2 else None
+            prev_session_date = valid_entries[-2][0] if len(valid_entries) >= 2 else None
             if prev_close is not None and prev_close > 0:
                 chg_pts = round(close_val - prev_close, 2)
                 chg_pct = round((chg_pts / prev_close) * 100.0, 2)
             else:
                 chg_pts = None
                 chg_pct = None
+
+            open_val = _safe_float(latest_row.get("open"))
+            high_val = _safe_float(latest_row.get("high"))
+            low_val = _safe_float(latest_row.get("low"))
+            vol_val = _safe_float(latest_row.get("volume"))
+            turn_val = _safe_float(latest_row.get("turnover_cr"))
 
             missing_after = self.missing_sessions_between(latest_dt, expected_latest)
             is_stale = len(missing_after) > 5
@@ -245,11 +262,20 @@ class PublicNseEodService:
                     "previous_session_date": prev_session_date,
                     "change_pts": chg_pts,
                     "change_pct": chg_pct,
+                    "open": round(open_val, 2) if open_val is not None and open_val > 0 else None,
+                    "high": round(high_val, 2) if high_val is not None and high_val > 0 else None,
+                    "low": round(low_val, 2) if low_val is not None and low_val > 0 else None,
+                    "close": round(close_val, 2),
+                    "volume": int(vol_val) if vol_val is not None and vol_val >= 0 else None,
+                    "turnover_cr": round(turn_val, 2) if turn_val is not None and turn_val >= 0 else None,
                     "session_date": latest_dt,
                     "source_timestamp": f"{latest_dt}T15:30:00+05:30",
                     "data_status": "HISTORICAL_EOD",
                     "presentation_status": pres_status,
+                    "freshness_status": pres_status,
                     "source": "PUBLIC_NSE_EOD",
+                    "data_source": "PUBLIC_NSE_EOD",
+                    "is_live": False,
                     "is_stale": is_stale,
                     "missing_sessions_count": len(missing_after),
                 }
