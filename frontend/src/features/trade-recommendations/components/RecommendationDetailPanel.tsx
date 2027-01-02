@@ -1,15 +1,17 @@
 import { Button, Card } from '../../../components/ui';
 import { DataFreshnessIndicator } from '../../brokers/components';
-import type { EquityRecommendationDetail } from '../types/recommendations';
+import type { EquityRecommendationDetail, MarketContextInfo } from '../types/recommendations';
 import { RecommendationDecisionBadge } from './RecommendationDecisionBadge';
 
 export interface RecommendationDetailPanelProps {
   readonly item: EquityRecommendationDetail;
+  readonly marketContext?: MarketContextInfo | null;
   readonly onClose: () => void;
 }
 
 export function RecommendationDetailPanel({
   item,
+  marketContext,
   onClose,
 }: RecommendationDetailPanelProps) {
   const swing = item.decision_timing?.swing;
@@ -37,6 +39,18 @@ export function RecommendationDetailPanel({
   const decUpper = String(item.decision ?? '').toUpperCase();
   const isWatch = decUpper === 'WATCH';
   const isBuy = decUpper === 'BUY';
+  const delivInfo = item.opportunity_ranking?.delivery_quality;
+  const delivStatus =
+    delivInfo?.status ??
+    (typeof item.opportunity_ranking?.factor_breakdown?.delivery_status === 'string'
+      ? item.opportunity_ranking.factor_breakdown.delivery_status
+      : 'UNAVAILABLE');
+  const delivPct =
+    typeof delivInfo?.delivery_pct === 'number'
+      ? delivInfo.delivery_pct
+      : typeof item.opportunity_ranking?.factor_breakdown?.delivery_pct === 'number'
+        ? item.opportunity_ranking.factor_breakdown.delivery_pct
+        : null;
 
   return (
     <Card className="space-y-4 border-brand/40" aria-label={`Recommendation details for ${item.symbol}`}>
@@ -125,6 +139,18 @@ export function RecommendationDetailPanel({
 
       <Card subtle className="space-y-1.5">
         <h4 className="text-xs font-bold text-text-primary">5. Why TradeLens May Advise Not Trading</h4>
+        <p className="font-mono text-[11px] text-text-secondary">
+          Delivery participation:{' '}
+          {delivStatus === 'AVAILABLE' && delivPct !== null
+            ? `${delivPct.toFixed(1)}% (AVAILABLE)`
+            : delivStatus}
+        </p>
+        {marketContext && (
+          <p className="text-xs text-text-secondary">
+            <b>Broad-Market Context ({marketContext.breadth_regime ?? 'UNAVAILABLE'}):</b>{' '}
+            {marketContext.summary ?? 'Unavailable.'} Context alone does not confirm an individual trade.
+          </p>
+        )}
         {blocking.length === 0 && rejectReasons.length === 0 && riskFlags.length === 0 && missing.length === 0 ? (
           <p className="text-xs text-text-secondary">No additional blocking reasons reported.</p>
         ) : (

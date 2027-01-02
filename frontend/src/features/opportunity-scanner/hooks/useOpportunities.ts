@@ -48,11 +48,22 @@ export function extractRanking(row: OpportunityAssessmentRow): ExtractedRanking 
   const r = row.opportunity_ranking;
   const rawScore = r?.ranking_score ?? row.priority_score;
   const rawRank = r?.rank ?? row.rank;
+  let components: Record<string, number | null> | undefined;
+  if (r?.factor_breakdown) {
+    components = {};
+    for (const [k, v] of Object.entries(r.factor_breakdown)) {
+      if (v === null || typeof v === 'number') {
+        components[k] = v;
+      }
+    }
+  } else {
+    components = row.score_components;
+  }
   return {
     score: typeof rawScore === 'number' && Number.isFinite(rawScore) ? rawScore : null,
     rank: typeof rawRank === 'number' && Number.isFinite(rawRank) ? rawRank : null,
     priorityGroup: r?.priority_group ?? row.priority_group ?? null,
-    components: r?.factor_breakdown ?? row.score_components,
+    components,
     explanation: r?.ranking_explanation ?? null,
   };
 }

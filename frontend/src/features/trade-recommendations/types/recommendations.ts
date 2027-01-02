@@ -143,6 +143,17 @@ export interface EquityRecommendationDetail {
   };
 }
 
+export interface MarketContextInfo {
+  readonly market_regime?: string;
+  readonly breadth_regime?: string;
+  readonly pct_above_20_sma?: number | null;
+  readonly advance_decline_ratio?: number | null;
+  readonly provenance?: string;
+  readonly session_date?: string | null;
+  readonly data_status?: string;
+  readonly summary?: string;
+}
+
 export interface EquityRecommendationsPayload {
   readonly generated_at?: string;
   readonly status?: string;
@@ -151,6 +162,7 @@ export interface EquityRecommendationsPayload {
   readonly data_freshness?: DataFreshness | string;
   readonly session_date?: string | null;
   readonly market_regime?: string;
+  readonly market_context?: MarketContextInfo;
   readonly decision_counts?: Record<string, number>;
   readonly buy_candidates?: readonly EquityRecommendationDetail[];
   readonly watch_candidates?: readonly EquityRecommendationDetail[];

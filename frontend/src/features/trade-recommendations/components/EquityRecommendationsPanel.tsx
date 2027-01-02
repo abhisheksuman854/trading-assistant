@@ -100,6 +100,41 @@ export function EquityRecommendationsPanel({
         <MetricCard label="NO_TRADE (Rejected)" value={dc.NO_TRADE ?? 0} detail="Did not meet rules" />
       </div>
 
+      {payload.market_context && (
+        <Card subtle className="space-y-1.5" aria-label="Broad-Market Context">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold text-text-primary">Broad-Market Context</p>
+            <Badge variant={payload.market_context.breadth_regime === 'WEAK_RISK_OFF_BREADTH' ? 'warning' : 'neutral'}>
+              {payload.market_context.breadth_regime ?? 'UNAVAILABLE'}
+            </Badge>
+          </div>
+          {payload.market_context.summary && (
+            <p className="text-xs text-text-secondary">{payload.market_context.summary}</p>
+          )}
+          <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-text-secondary">
+            <span>Regime: {payload.market_context.market_regime ?? 'UNAVAILABLE'}</span>
+            <span>
+              Above 20-DMA:{' '}
+              {typeof payload.market_context.pct_above_20_sma === 'number'
+                ? `${payload.market_context.pct_above_20_sma.toFixed(2)}%`
+                : 'UNAVAILABLE'}
+            </span>
+            <span>
+              A/D Ratio:{' '}
+              {typeof payload.market_context.advance_decline_ratio === 'number'
+                ? payload.market_context.advance_decline_ratio.toFixed(2)
+                : 'UNAVAILABLE'}
+            </span>
+            <span>Status: {payload.market_context.data_status ?? 'UNAVAILABLE'}</span>
+            <span>Provenance: {payload.market_context.provenance ?? 'UNAVAILABLE'}</span>
+            <span>Session: {payload.market_context.session_date ?? 'UNAVAILABLE'}</span>
+          </div>
+          <p className="text-[11px] text-text-muted">
+            Market context provides background participation only and does not independently confirm a trade.
+          </p>
+        </Card>
+      )}
+
       {payload.no_actionable_reason && (
         <div className="rounded-lg border border-info/30 bg-info/5 px-3 py-2 text-xs text-text-primary" role="status">
           <b>Why 0 BUY recommendations:</b> {payload.no_actionable_reason}

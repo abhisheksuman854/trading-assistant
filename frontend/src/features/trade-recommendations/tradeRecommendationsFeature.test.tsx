@@ -341,4 +341,53 @@ describe('Chunk 5 Feature 5: Trade Recommendations & Vetoed Gatekeeper', () => {
       expect(screen.getByRole('heading', { name: 'Vetoed Gatekeeper' })).toBeInTheDocument();
     });
   });
+
+  it('renders Broad-Market Context and delivery quality status without claiming confirmation', async () => {
+    const eqPayload = {
+      ...makeEquityPayload(),
+      market_context: {
+        market_regime: 'DOWNTREND',
+        breadth_regime: 'WEAK_RISK_OFF_BREADTH',
+        pct_above_20_sma: 22.81,
+        advance_decline_ratio: 1.82,
+        provenance: 'CALCULATED',
+        session_date: '2027-01-01',
+        data_status: 'HISTORICAL_EOD',
+        summary:
+          'Market participation is weak despite positive daily advances. This setup faces an unfavourable broad-market environment.',
+      },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.includes('/api/brokers/status')) {
+          return new Response(JSON.stringify(makeBrokerStatus()), { status: 200 });
+        }
+        if (url.includes('/api/recommendations/nifty')) {
+          return new Response(JSON.stringify(makeNiftyPayload()), { status: 200 });
+        }
+        if (url.includes('/api/recommendations/equities')) {
+          return new Response(JSON.stringify(eqPayload), { status: 200 });
+        }
+        throw new Error(`Unexpected call: ${url}`);
+      }),
+    );
+
+    render(<TopShortlistedTradesPage />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Broad-Market Context')).toBeInTheDocument();
+    });
+    expect(screen.getByText('WEAK_RISK_OFF_BREADTH')).toBeInTheDocument();
+    expect(screen.getByText(/Market participation is weak despite positive daily advances/)).toBeInTheDocument();
+    expect(screen.getByText(/does not independently confirm a trade/i)).toBeInTheDocument();
+    expect(screen.getByText('Above 20-DMA: 22.81%')).toBeInTheDocument();
+
+    const inspectButtons = screen.getAllByRole('button', { name: 'Inspect Details' });
+    expect(inspectButtons.length).toBeGreaterThan(0);
+    fireEvent.click(inspectButtons[0]!);
+    await waitFor(() => {
+      expect(screen.getByText(/Delivery participation: UNAVAILABLE/)).toBeInTheDocument();
+    });
+  });
 });

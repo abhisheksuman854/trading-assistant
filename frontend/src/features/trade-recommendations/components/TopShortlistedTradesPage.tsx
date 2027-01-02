@@ -84,6 +84,7 @@ export function TopShortlistedTradesPage() {
           {selectedItem && (
             <RecommendationDetailPanel
               item={selectedItem}
+              marketContext={equityData?.market_context}
               onClose={() => setSelectedSymbol(null)}
             />
           )}

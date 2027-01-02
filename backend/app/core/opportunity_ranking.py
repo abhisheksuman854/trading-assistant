@@ -87,6 +87,13 @@ def score_opportunity(
     vol_ratio = _safe_float(ind.get("volume_ratio_vs_20d"))
     rsi_14 = _safe_float(ind.get("rsi_14"))
     turnover_cr = _safe_float(ind.get("turnover_cr"))
+    delivery_pct = _safe_float(ind.get("delivery_pct"))
+    if delivery_pct is not None:
+        delivery_status = "AVAILABLE"
+    elif lifecycle_state == "INSUFFICIENT_DATA" or "INSUFFICIENT_HISTORY" in str(assessment.get("decision") or ""):
+        delivery_status = "INSUFFICIENT_HISTORY"
+    else:
+        delivery_status = "UNAVAILABLE"
 
     priority_group = _classify_priority_group(
         lifecycle_state=lifecycle_state,
@@ -214,6 +221,13 @@ def score_opportunity(
             f"Insufficient Data (Score 0/100): {symbol} lacks reliable or fresh evidence ({freshness})."
         )
 
+    if delivery_status == "AVAILABLE" and delivery_pct is not None:
+        rank_expl = f"{rank_expl} Delivery participation: {delivery_pct:.1f}% (AVAILABLE)."
+    elif delivery_status == "INSUFFICIENT_HISTORY":
+        rank_expl = f"{rank_expl} Delivery participation: INSUFFICIENT_HISTORY."
+    else:
+        rank_expl = f"{rank_expl} Delivery participation: UNAVAILABLE."
+
     return {
         "priority_group": priority_group,
         "ranking_score": ranking_score,
@@ -226,6 +240,10 @@ def score_opportunity(
         "missing_evidence": missing,
         "data_provenance": str(assessment.get("data_source") or "PUBLIC_NSE_EOD"),
         "data_freshness": freshness,
+        "delivery_quality": {
+            "delivery_pct": delivery_pct,
+            "status": delivery_status,
+        },
         "factor_breakdown": {
             "lifecycle_and_timing": f_lifecycle,
             "setup_progression": f_prog,
@@ -236,6 +254,8 @@ def score_opportunity(
             "market_regime": f_regime,
             "liquidity": f_liq,
             "risk_penalty": risk_penalty,
+            "delivery_pct": delivery_pct,
+            "delivery_status": delivery_status,
         },
         "calibrated_probability": None,
         "stop_loss_reference": None,

@@ -371,6 +371,87 @@ def classify_equity_candidate(
     }
 
 
+def _build_market_context(
+    scan: Optional[Mapping[str, Any]],
+    *,
+    market_regime: str = "UNAVAILABLE",
+) -> Dict[str, Any]:
+    """Build additive broad-market context from an existing evaluate_market_scan() result.
+
+    Reuses already-computed breadth fields without duplicating calculations,
+    never infers stock-sector membership, and fails closed to UNAVAILABLE.
+    """
+    if not scan or scan.get("status") != "AVAILABLE":
+        return {
+            "market_regime": "UNAVAILABLE",
+            "breadth_regime": "UNAVAILABLE",
+            "pct_above_20_sma": None,
+            "advance_decline_ratio": None,
+            "provenance": "UNAVAILABLE",
+            "session_date": None,
+            "data_status": "UNAVAILABLE",
+            "summary": "Broad-market context is unavailable for this session.",
+        }
+
+    breadth = scan.get("breadth") or {}
+    breadth_regime = str(breadth.get("breadth_regime") or "UNAVAILABLE")
+    pct_above_20 = _safe_float(breadth.get("pct_above_20_sma"))
+    ad_ratio = _safe_float(breadth.get("advance_decline_ratio"))
+    provenance = str(breadth.get("provenance") or scan.get("data_source") or "UNAVAILABLE")
+    session_date = scan.get("session_date")
+    data_status = (
+        str(scan.get("freshness_status") or "HISTORICAL_EOD")
+        if breadth_regime != "UNAVAILABLE"
+        else "UNAVAILABLE"
+    )
+
+    if breadth_regime == "UNAVAILABLE":
+        summary = "Broad-market participation data is unavailable for this session."
+    elif breadth_regime == "WEAK_RISK_OFF_BREADTH":
+        if ad_ratio is not None and ad_ratio >= 1.0:
+            summary = (
+                "Market participation is weak despite positive daily advances. "
+                "This setup faces an unfavourable broad-market environment."
+            )
+        else:
+            summary = (
+                "Broad-market participation is weak and risk-off. "
+                "Breakout setups face an unfavourable market environment."
+            )
+    elif breadth_regime == "STRONG_CONSTRUCTIVE_BREADTH":
+        if market_regime == "DOWNTREND":
+            summary = (
+                "Daily market participation is constructive, though the broader NIFTY 50 "
+                "regime remains DOWNTREND."
+            )
+        else:
+            summary = (
+                "Broad-market participation is constructive. Market context does not "
+                "independently confirm an individual stock setup."
+            )
+    elif breadth_regime == "NEUTRAL_TO_CONSTRUCTIVE_BREADTH":
+        summary = (
+            "Broad-market participation is neutral to constructive. Market context alone "
+            "does not confirm a trade."
+        )
+    else:
+        summary = (
+            "Broad-market participation is mixed. Evaluate individual stock evidence "
+            "alongside broader regime conditions."
+        )
+
+    return {
+        "market_regime": str(market_regime or "UNAVAILABLE"),
+        "breadth_regime": breadth_regime,
+        "pct_above_20_sma": pct_above_20,
+        "advance_decline_ratio": ad_ratio,
+        "provenance": provenance,
+        "session_date": session_date,
+        "data_status": data_status,
+        "summary": summary,
+    }
+
+
 def evaluate_nse_equity_recommendations(
     data_root: Path,
     *,
@@ -398,6 +479,7 @@ def evaluate_nse_equity_recommendations(
             "data_freshness": "UNAVAILABLE",
             "session_date": None,
             "market_regime": "UNAVAILABLE",
+            "market_context": _build_market_context(None, market_regime="UNAVAILABLE"),
             "universe_summary": {"total_instruments": 0, "eligible_evaluated": 0},
             "decision_counts": {d: 0 for d in EQUITY_DECISIONS},
             "buy_candidates": [],
@@ -412,6 +494,7 @@ def evaluate_nse_equity_recommendations(
     m_ov = scan.get("market_overview") or {}
     regime_info = m_ov.get("regime") or {}
     market_regime = str(regime_info.get("regime") or "UNAVAILABLE")
+    market_context = _build_market_context(scan, market_regime=market_regime)
     freshness = str(scan.get("freshness_status") or "HISTORICAL_EOD")
     summary_counts = scan.get("summary_counts") or {}
 
@@ -538,6 +621,7 @@ def evaluate_nse_equity_recommendations(
         "data_freshness": freshness,
         "session_date": scan.get("session_date"),
         "market_regime": market_regime,
+        "market_context": market_context,
         "market_overview": m_ov,
         "universe_summary": {
             "total_instruments": summary_counts.get("total_instruments", 0),

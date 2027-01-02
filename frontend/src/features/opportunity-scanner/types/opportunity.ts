@@ -26,12 +26,18 @@ export interface SetupProgressionInfo {
   readonly evidence?: readonly string[];
 }
 
+export interface DeliveryQualityInfo {
+  readonly delivery_pct?: number | null;
+  readonly status?: 'AVAILABLE' | 'UNAVAILABLE' | 'INSUFFICIENT_HISTORY' | string;
+}
+
 export interface OpportunityRankingPayload {
   readonly ranking_score?: number | null;
   readonly rank?: number | null;
   readonly priority_group?: string | null;
   readonly lifecycle_state?: string | null;
-  readonly factor_breakdown?: Record<string, number | null>;
+  readonly delivery_quality?: DeliveryQualityInfo;
+  readonly factor_breakdown?: Record<string, number | string | null>;
   readonly ranking_explanation?: string | null;
 }
 

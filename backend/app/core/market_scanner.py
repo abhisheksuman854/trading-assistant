@@ -1912,6 +1912,15 @@ def run_scanner_walkforward_evaluation(
             min_turnover_cr=min_turnover_cr,
             limit=25,
         )
+        scan_regime = str(
+            ((scan.get("market_overview") or {}).get("regime") or {}).get("regime")
+            or OBS_UNAVAILABLE
+        )
+        scan_breadth = scan.get("breadth") or {}
+        scan_breadth_regime = str(scan_breadth.get("breadth_regime") or OBS_UNAVAILABLE)
+        scan_pct_above_20 = _safe_float(scan_breadth.get("pct_above_20_sma"))
+        scan_ad_ratio = _safe_float(scan_breadth.get("advance_decline_ratio"))
+
         for cand in scan.get("candidates", []):
             if cand["category"] != "CONFIRMED_BREAKOUT":
                 continue
@@ -1954,6 +1963,10 @@ def run_scanner_walkforward_evaluation(
                 "research_score": cand["overall_research_score"],
                 "gross_return_pct": round(gross_ret_pct, 4),
                 "net_return_pct": round(net_ret_pct, 4),
+                "market_regime": scan_regime,
+                "breadth_regime": scan_breadth_regime,
+                "pct_above_20_sma": scan_pct_above_20,
+                "advance_decline_ratio": scan_ad_ratio,
             })
 
     n = len(trades)
@@ -1981,6 +1994,14 @@ def run_scanner_walkforward_evaluation(
         else None
     )
 
+    by_market_regime: Dict[str, List[Dict[str, Any]]] = {}
+    by_breadth_regime: Dict[str, List[Dict[str, Any]]] = {}
+    for tr in trades:
+        mr = str(tr.get("market_regime") or OBS_UNAVAILABLE)
+        br = str(tr.get("breadth_regime") or OBS_UNAVAILABLE)
+        by_market_regime.setdefault(mr, []).append(tr)
+        by_breadth_regime.setdefault(br, []).append(tr)
+
     return {
         "status": "AVAILABLE",
         "validation_state": "SMALL_SAMPLE_DESCRIPTIVE" if small_sample else "DESCRIPTIVE_AVAILABLE",
@@ -2007,6 +2028,28 @@ def run_scanner_walkforward_evaluation(
         "overall_descriptive": compute_trade_performance_metrics(trades),
         "chronological_first_half": compute_trade_performance_metrics(in_sample),
         "chronological_second_half_oos": compute_trade_performance_metrics(out_of_sample),
+        "context_diagnostics": {
+            "methodology": "ENTRY_TIME_CAUSAL_MARKET_SCAN_ONLY",
+            "by_market_regime": {
+                k: compute_trade_performance_metrics(v) for k, v in sorted(by_market_regime.items())
+            },
+            "by_breadth_regime": {
+                k: compute_trade_performance_metrics(v) for k, v in sorted(by_breadth_regime.items())
+            },
+            "trade_context_records": [
+                {
+                    "signal_date": t["signal_date"],
+                    "entry_date": t["entry_date"],
+                    "symbol": t["symbol"],
+                    "market_regime": t["market_regime"],
+                    "breadth_regime": t["breadth_regime"],
+                    "pct_above_20_sma": t["pct_above_20_sma"],
+                    "advance_decline_ratio": t["advance_decline_ratio"],
+                    "net_return_pct": t["net_return_pct"],
+                }
+                for t in trades
+            ],
+        },
         "limitations": [
             "Fixed-input universe without historical index-constituent survivorship verification.",
             "Descriptive historical simulation only; past chronological performance does not establish future returns.",
