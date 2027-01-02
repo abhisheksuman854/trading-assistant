@@ -390,4 +390,126 @@ describe('Chunk 5 Feature 5: Trade Recommendations & Vetoed Gatekeeper', () => {
       expect(screen.getByText(/Delivery participation: UNAVAILABLE/)).toBeInTheDocument();
     });
   });
+
+  it('renders ShadowValidationSummaryCard with INSUFFICIENT_BUY_HISTORY and simulated portfolio disclosures', async () => {
+    const eqPayload = {
+      ...makeEquityPayload(),
+      historical_validation: {
+        status: 'AVAILABLE',
+        total_signals: 304,
+        resolved_trades: 297,
+        unresolved_or_excluded: 7,
+        overall_descriptive: {
+          win_rate_pct: 37.37,
+          avg_net_return_pct: -1.6042,
+          profit_factor: 0.4895,
+          max_drawdown_pct: 99.5727,
+        },
+        archive_provenance: {
+          session_count: 38,
+          latest_session: '2027-01-01',
+          archive_source: 'candidate_34',
+        },
+        decision_cohorts: {
+          buy_history_status: 'INSUFFICIENT_BUY_HISTORY',
+          substitutes_watch_for_buy: false,
+          cohorts: {
+            BUY: { cohort: 'BUY', status: 'INSUFFICIENT_BUY_HISTORY', total_signals: 0, resolved_signals: 0, unresolved_signals: 0, avg_net_return_pct: null },
+            WATCH: { cohort: 'WATCH', status: 'AVAILABLE', total_signals: 223, resolved_signals: 218, unresolved_signals: 5, avg_net_return_pct: -1.6834, unique_signal_dates: 13 },
+            NO_TRADE: { cohort: 'NO_TRADE', status: 'AVAILABLE', total_signals: 81, resolved_signals: 79, unresolved_signals: 2, avg_net_return_pct: -1.3857, unique_signal_dates: 12 },
+          },
+        },
+        portfolio_simulation: {
+          status: 'AVAILABLE',
+          methodology: 'DAILY_EQUAL_WEIGHT_MARK_TO_MARKET_DESCRIPTIVE_SHADOW',
+          capital_assumption: 'NORMALIZED_UNIT_EQUITY_1.0_NO_CURRENCY_AMOUNT_INVENTED',
+          position_slot_limit: null,
+          max_simultaneous_positions: 116,
+          missing_price_marks: 0,
+          max_drawdown_pct: 5.7452,
+          ending_equity_multiple: 0.957201,
+          baseline_comparison: { sequential_trade_max_drawdown_pct: 99.5727 },
+        },
+        context_diagnostics: {
+          by_market_regime: { DOWNTREND: {}, SIDEWAYS: {}, TRANSITION: {} },
+        },
+      },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.includes('/api/brokers/status')) {
+          return new Response(JSON.stringify(makeBrokerStatus()), { status: 200 });
+        }
+        if (url.includes('/api/recommendations/nifty')) {
+          return new Response(JSON.stringify(makeNiftyPayload()), { status: 200 });
+        }
+        if (url.includes('/api/recommendations/equities')) {
+          return new Response(JSON.stringify(eqPayload), { status: 200 });
+        }
+        throw new Error(`Unexpected call: ${url}`);
+      }),
+    );
+
+    render(<TopShortlistedTradesPage />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Shadow Validation Summary')).toBeInTheDocument();
+    });
+    expect(screen.getByText('INSUFFICIENT_BUY_HISTORY')).toBeInTheDocument();
+    expect(
+      screen.getByText(/BUY performance cannot yet be evaluated because no resolved historical BUY trades are available/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Historical WATCH trades had negative average returns/i)).toBeInTheDocument();
+    expect(screen.getByText(/0\.9572/)).toBeInTheDocument();
+    expect(screen.getByText(/5\.75%/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Portfolio results are simulated historical diagnostics, not actual account performance/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/DOWNTREND, SIDEWAYS, TRANSITION/)).toBeInTheDocument();
+    expect(screen.getByText('Win Rate: 37.37%')).toBeInTheDocument();
+    expect(screen.getByText('Avg Net: -1.6042%')).toBeInTheDocument();
+    expect(screen.getByText('Profit Factor: 0.4895')).toBeInTheDocument();
+    expect(screen.getByText('Max Drawdown: 99.5727%')).toBeInTheDocument();
+  });
+
+  it('shows explicit Unavailable when portfolio simulation is missing and never turns null into zero', async () => {
+    const eqPayload = {
+      ...makeEquityPayload(),
+      historical_validation: {
+        status: 'AVAILABLE',
+        decision_cohorts: {
+          buy_history_status: 'INSUFFICIENT_BUY_HISTORY',
+          cohorts: {
+            BUY: { cohort: 'BUY', status: 'INSUFFICIENT_BUY_HISTORY', total_signals: 0, resolved_signals: 0, avg_net_return_pct: null },
+            WATCH: { cohort: 'WATCH', status: 'NO_SIGNALS', total_signals: 0, resolved_signals: 0, avg_net_return_pct: null },
+            NO_TRADE: { cohort: 'NO_TRADE', status: 'NO_SIGNALS', total_signals: 0, resolved_signals: 0, avg_net_return_pct: null },
+          },
+        },
+      },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.includes('/api/brokers/status')) {
+          return new Response(JSON.stringify(makeBrokerStatus()), { status: 200 });
+        }
+        if (url.includes('/api/recommendations/nifty')) {
+          return new Response(JSON.stringify(makeNiftyPayload()), { status: 200 });
+        }
+        if (url.includes('/api/recommendations/equities')) {
+          return new Response(JSON.stringify(eqPayload), { status: 200 });
+        }
+        throw new Error(`Unexpected call: ${url}`);
+      }),
+    );
+
+    render(<TopShortlistedTradesPage />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Shadow Validation Summary')).toBeInTheDocument();
+    });
+    expect(screen.getByText(/Portfolio shadow simulation unavailable/i)).toBeInTheDocument();
+    expect(screen.queryByText(/0\.00%/)).not.toBeInTheDocument();
+  });
 });

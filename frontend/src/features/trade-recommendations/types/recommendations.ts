@@ -154,6 +154,79 @@ export interface MarketContextInfo {
   readonly summary?: string;
 }
 
+export interface DecisionCohortMetrics {
+  readonly cohort?: string;
+  readonly status?: string;
+  readonly total_signals?: number;
+  readonly resolved_signals?: number;
+  readonly unresolved_signals?: number;
+  readonly win_rate_pct?: number | null;
+  readonly avg_gross_return_pct?: number | null;
+  readonly median_gross_return_pct?: number | null;
+  readonly avg_net_return_pct?: number | null;
+  readonly median_net_return_pct?: number | null;
+  readonly profit_factor?: number | null;
+  readonly profit_factor_status?: string;
+  readonly unique_symbols?: number;
+  readonly unique_signal_dates?: number;
+  readonly note?: string | null;
+}
+
+export interface DecisionCohortsPayload {
+  readonly methodology?: string;
+  readonly buy_history_status?: string;
+  readonly substitutes_watch_for_buy?: boolean;
+  readonly unresolved_reasons?: Record<string, number>;
+  readonly cohorts?: Record<string, DecisionCohortMetrics>;
+}
+
+export interface SameSymbolOverlapPayload {
+  readonly total_trade_windows?: number;
+  readonly unique_symbols?: number;
+  readonly symbols_with_repeated_entries_count?: number;
+  readonly overlapping_same_symbol_pairs_count?: number;
+  readonly max_concurrent_same_symbol_windows?: number;
+  readonly independence_warning?: string;
+  readonly deduplicated_shadow_view?: {
+    readonly methodology?: string;
+    readonly trade_count?: number;
+    readonly dropped_overlapping_count?: number;
+    readonly win_rate_pct?: number | null;
+    readonly avg_net_return_pct?: number | null;
+    readonly median_net_return_pct?: number | null;
+    readonly profit_factor?: number | null;
+  };
+}
+
+export interface PortfolioSimulationPayload {
+  readonly status?: string;
+  readonly reason?: string;
+  readonly methodology?: string;
+  readonly capital_assumption?: string;
+  readonly position_slot_limit?: number | null;
+  readonly cost_bps_per_completed_trade?: number;
+  readonly cost_application?: string;
+  readonly max_simultaneous_positions?: number;
+  readonly days_with_open_positions?: number;
+  readonly total_calendar_sessions_covered?: number;
+  readonly avg_exposure_utilization_pct?: number;
+  readonly missing_price_marks?: number;
+  readonly excluded_or_unresolved_trades?: number;
+  readonly max_drawdown_pct?: number | null;
+  readonly ending_equity_multiple?: number | null;
+  readonly baseline_comparison?: {
+    readonly sequential_trade_max_drawdown_pct?: number | null;
+    readonly label?: string;
+  };
+  readonly disclosure?: string;
+}
+
+export interface WalkforwardContextDiagnostics {
+  readonly methodology?: string;
+  readonly by_market_regime?: Record<string, unknown>;
+  readonly by_breadth_regime?: Record<string, unknown>;
+}
+
 export interface EquityRecommendationsPayload {
   readonly generated_at?: string;
   readonly status?: string;
@@ -178,11 +251,20 @@ export interface EquityRecommendationsPayload {
   readonly historical_validation?: {
     readonly status?: string;
     readonly detail?: string;
+    readonly total_signals?: number;
     readonly resolved_trades?: number;
+    readonly unresolved_or_excluded?: number;
     readonly win_rate_pct?: number;
     readonly avg_net_return_pct?: number;
     readonly profit_factor?: number | null;
     readonly max_drawdown_pct?: number;
+    readonly overall_descriptive?: {
+      readonly count?: number;
+      readonly win_rate_pct?: number | null;
+      readonly avg_net_return_pct?: number | null;
+      readonly profit_factor?: number | null;
+      readonly max_drawdown_pct?: number | null;
+    } | null;
     readonly archive_provenance?: {
       readonly session_count?: number | null;
       readonly earliest_session?: string | null;
@@ -190,6 +272,10 @@ export interface EquityRecommendationsPayload {
       readonly benchmark?: string | null;
       readonly archive_source?: string | null;
     } | null;
+    readonly decision_cohorts?: DecisionCohortsPayload;
+    readonly same_symbol_overlap?: SameSymbolOverlapPayload;
+    readonly portfolio_simulation?: PortfolioSimulationPayload;
+    readonly context_diagnostics?: WalkforwardContextDiagnostics;
   } | null;
   readonly order_execution_enabled: boolean;
 }

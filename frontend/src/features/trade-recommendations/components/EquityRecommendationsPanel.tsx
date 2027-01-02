@@ -8,6 +8,7 @@ import type {
   EquityRecommendationsPayload,
 } from '../types/recommendations';
 import { RecommendationDecisionBadge } from './RecommendationDecisionBadge';
+import { ShadowValidationSummaryCard } from './ShadowValidationSummaryCard';
 
 export interface EquityRecommendationsPanelProps {
   readonly payload: EquityRecommendationsPayload | null;
@@ -155,13 +156,17 @@ export function EquityRecommendationsPanel({
         {hv && typeof hv.resolved_trades === 'number' && (
           <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-text-secondary">
             <span>Trades: {hv.resolved_trades}</span>
-            <span>Win Rate: {hv.win_rate_pct ?? '--'}%</span>
-            <span>Avg Net: {hv.avg_net_return_pct ?? '--'}%</span>
-            <span>Profit Factor: {hv.profit_factor ?? '--'}</span>
-            <span>Max Drawdown: {hv.max_drawdown_pct ?? '--'}%</span>
+            <span>Win Rate: {hv.overall_descriptive?.win_rate_pct ?? '--'}%</span>
+            <span>Avg Net: {hv.overall_descriptive?.avg_net_return_pct ?? '--'}%</span>
+            <span>Profit Factor: {hv.overall_descriptive?.profit_factor ?? '--'}</span>
+            <span>Max Drawdown: {hv.overall_descriptive?.max_drawdown_pct ?? '--'}%</span>
           </div>
         )}
       </Card>
+
+      {hv && (hv.decision_cohorts || hv.portfolio_simulation) && (
+        <ShadowValidationSummaryCard validation={hv} archiveSource={payload.archive_source} />
+      )}
 
       <FilterBar>
         <SearchInput

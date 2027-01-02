@@ -1895,7 +1895,15 @@ def run_scanner_walkforward_evaluation(
         }
 
     bench_name, bench_by_date = _find_benchmark_bars(indices_by_name_date)
+    from backend.app.core.equity_recommendations import classify_equity_candidate
+    from backend.app.core.shadow_validation import (
+        compute_decision_cohort_diagnostics,
+        compute_same_symbol_overlap_diagnostics,
+        simulate_daily_equal_weight_portfolio,
+    )
+
     trades: List[Dict[str, Any]] = []
+    unresolved_records: List[Dict[str, Any]] = []
     unresolved = 0
 
     for t_idx in range(DEFAULT_BREAKOUT_LOOKBACK, len(ordered) - holding_sessions):
@@ -1924,33 +1932,73 @@ def run_scanner_walkforward_evaluation(
         for cand in scan.get("candidates", []):
             if cand["category"] != "CONFIRMED_BREAKOUT":
                 continue
+            eq_cls = classify_equity_candidate(
+                cand,
+                market_regime=scan_regime,
+                freshness_status="HISTORICAL_EOD",
+            )
+            sig_decision = str(eq_cls.get("decision") or OBS_UNAVAILABLE)
+            sig_reason_code = eq_cls.get("decision_reason_code")
             isin = cand["isin"]
             bmap = bars_by_isin_date.get(isin, {})
             entry_bar = bmap.get(entry_date)
             exit_bar = bmap.get(exit_date)
             if not entry_bar or not exit_bar or not is_valid_ohlcv_bar(entry_bar) or not is_valid_ohlcv_bar(exit_bar):
                 unresolved += 1
+                unresolved_records.append({
+                    "signal_date": sig_date,
+                    "symbol": cand["symbol"],
+                    "isin": isin,
+                    "decision": sig_decision,
+                    "decision_reason_code": sig_reason_code,
+                    "market_regime": scan_regime,
+                    "breadth_regime": scan_breadth_regime,
+                    "reason": "MISSING_OR_INVALID_ENTRY_EXIT_BAR",
+                })
                 continue
             # Check for CA discontinuity inside [entry_date..exit_date]
             window_bars = [bmap.get(ordered[k]) for k in range(t_idx, t_idx + holding_sessions + 1)]
             ca_broken = False
+            ca_reason = "CA_DISCONTINUITY_GE_35PCT"
             for k in range(1, len(window_bars)):
                 b0, b1 = window_bars[k - 1], window_bars[k]
                 if not b0 or not b1:
                     ca_broken = True
+                    ca_reason = "MISSING_INTERMEDIATE_BAR"
                     break
                 c0, c1 = float(b0["close"]), float(b1["close"])
                 if c0 > 0 and abs(c1 / c0 - 1.0) * 100.0 >= DEFAULT_DISCONTINUITY_PCT:
                     ca_broken = True
+                    ca_reason = "CA_DISCONTINUITY_GE_35PCT"
                     break
             if ca_broken:
                 unresolved += 1
+                unresolved_records.append({
+                    "signal_date": sig_date,
+                    "symbol": cand["symbol"],
+                    "isin": isin,
+                    "decision": sig_decision,
+                    "decision_reason_code": sig_reason_code,
+                    "market_regime": scan_regime,
+                    "breadth_regime": scan_breadth_regime,
+                    "reason": ca_reason,
+                })
                 continue
 
             entry_px = float(entry_bar["open"])
             exit_px = float(exit_bar["close"])
             if entry_px <= 0:
                 unresolved += 1
+                unresolved_records.append({
+                    "signal_date": sig_date,
+                    "symbol": cand["symbol"],
+                    "isin": isin,
+                    "decision": sig_decision,
+                    "decision_reason_code": sig_reason_code,
+                    "market_regime": scan_regime,
+                    "breadth_regime": scan_breadth_regime,
+                    "reason": "NON_POSITIVE_ENTRY_OPEN",
+                })
                 continue
             gross_ret_pct = ((exit_px - entry_px) / entry_px) * 100.0
             net_ret_pct = gross_ret_pct - (round_trip_cost_bps / 100.0)
@@ -1960,6 +2008,8 @@ def run_scanner_walkforward_evaluation(
                 "exit_date": exit_date,
                 "isin": isin,
                 "symbol": cand["symbol"],
+                "decision": sig_decision,
+                "decision_reason_code": sig_reason_code,
                 "research_score": cand["overall_research_score"],
                 "gross_return_pct": round(gross_ret_pct, 4),
                 "net_return_pct": round(net_ret_pct, 4),
@@ -1979,6 +2029,7 @@ def run_scanner_walkforward_evaluation(
             "resolved_trades": 0,
             "unresolved_or_excluded": unresolved,
             "benchmark": bench_name or "Nifty 50",
+            "decision_cohorts": compute_decision_cohort_diagnostics([], unresolved_records),
             "disclosures": list(SCANNER_DISCLOSURES),
         }
 
@@ -2001,6 +2052,18 @@ def run_scanner_walkforward_evaluation(
         br = str(tr.get("breadth_regime") or OBS_UNAVAILABLE)
         by_market_regime.setdefault(mr, []).append(tr)
         by_breadth_regime.setdefault(br, []).append(tr)
+
+    overall_desc = compute_trade_performance_metrics(trades)
+    decision_cohorts = compute_decision_cohort_diagnostics(trades, unresolved_records)
+    same_symbol_overlap = compute_same_symbol_overlap_diagnostics(trades)
+    portfolio_simulation = simulate_daily_equal_weight_portfolio(
+        trades,
+        ordered,
+        bars_by_isin_date,
+        round_trip_cost_bps=round_trip_cost_bps,
+        unresolved_records=unresolved_records,
+        sequential_trade_max_drawdown_pct=overall_desc.get("max_drawdown_pct"),
+    )
 
     return {
         "status": "AVAILABLE",
@@ -2025,9 +2088,12 @@ def run_scanner_walkforward_evaluation(
         "total_signals": n + unresolved,
         "resolved_trades": n,
         "unresolved_or_excluded": unresolved,
-        "overall_descriptive": compute_trade_performance_metrics(trades),
+        "overall_descriptive": overall_desc,
         "chronological_first_half": compute_trade_performance_metrics(in_sample),
         "chronological_second_half_oos": compute_trade_performance_metrics(out_of_sample),
+        "decision_cohorts": decision_cohorts,
+        "same_symbol_overlap": same_symbol_overlap,
+        "portfolio_simulation": portfolio_simulation,
         "context_diagnostics": {
             "methodology": "ENTRY_TIME_CAUSAL_MARKET_SCAN_ONLY",
             "by_market_regime": {
