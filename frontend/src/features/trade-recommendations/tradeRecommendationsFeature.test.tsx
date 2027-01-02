@@ -760,6 +760,9 @@ describe('Chunk 5 Feature 5: Trade Recommendations & Vetoed Gatekeeper', () => {
       expect(screen.getByLabelText('Multi-Horizon Breakdown')).toBeInTheDocument();
     });
     expect(screen.getByText(`Viewing details: ${firstWatch?.symbol ?? ''}`)).toBeInTheDocument();
+    expect(screen.getByLabelText(`Trade setup for ${firstWatch?.symbol ?? ''}`)).toBeInTheDocument();
+    expect(screen.getByText('SHORT RESEARCH')).toBeInTheDocument();
+    expect(screen.getByText('BLOCKED')).toBeInTheDocument();
     expect(screen.getByText('SWING SHORT (Research Only)')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: `Hide details for ${firstWatch?.symbol ?? ''}` }));
     await waitFor(() => {

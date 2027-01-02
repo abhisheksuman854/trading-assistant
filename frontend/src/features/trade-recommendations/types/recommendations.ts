@@ -188,6 +188,7 @@ export interface EquityRecommendationDetail {
   readonly data_source?: string;
   readonly price_provenance?: EquityPriceProvenance;
   readonly decision: RecommendationDecision | string;
+  readonly decision_reason_code?: string | null;
   readonly strategy_version?: string | null;
   readonly breakout_status?: string;
   readonly market_regime?: string;
@@ -196,6 +197,14 @@ export interface EquityRecommendationDetail {
   readonly last_eod_close?: number | null;
   readonly daily_change_pct?: number | null;
   readonly turnover_cr?: number | null;
+  readonly indicator_evidence?: {
+    readonly above_20_sma?: boolean | null;
+    readonly rs_vs_nifty_20d_pct?: number | null;
+    readonly rs_vs_nifty_5d_pct?: number | null;
+    readonly volume_ratio_vs_20d?: number | null;
+    readonly delivery_pct?: number | null;
+    readonly evidence_completeness_pct?: number | null;
+  };
   readonly qualification_reasons?: readonly string[];
   readonly rejection_reasons?: readonly string[];
   readonly risk_flags?: readonly string[];
