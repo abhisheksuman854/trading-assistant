@@ -384,8 +384,8 @@ describe('Chunk 5 Feature 5: Trade Recommendations & Vetoed Gatekeeper', () => {
     expect(screen.getByText('Above 20-DMA: 22.81%')).toBeInTheDocument();
 
     const inspectButtons = screen.getAllByRole('button', { name: 'Inspect Details' });
-    expect(inspectButtons.length).toBeGreaterThan(0);
-    fireEvent.click(inspectButtons[0]!);
+    expect(inspectButtons.length).toBeGreaterThan(1);
+    fireEvent.click(inspectButtons[1]!);
     await waitFor(() => {
       expect(screen.getByText(/Delivery participation: UNAVAILABLE/)).toBeInTheDocument();
     });
@@ -655,5 +655,115 @@ describe('Chunk 5 Feature 5: Trade Recommendations & Vetoed Gatekeeper', () => {
     expect(screen.getByText('175 / 175')).toBeInTheDocument();
     expect(screen.getByText('0 / 12')).toBeInTheDocument();
     expect(screen.getByText(/RECONCILED/)).toBeInTheDocument();
+  });
+
+  it('renders MarketScenarioCard and Multi-Horizon Breakdown separating research-only SHORT', async () => {
+    const baseEq = makeEquityPayload();
+    const firstWatch = baseEq.watch_candidates?.[0];
+    const eqPayload = {
+      ...baseEq,
+      market_scenario: {
+        scenario_regime: 'DOWNTREND',
+        session_date: '2027-01-01',
+        data_source: 'PUBLIC_NSE_EOD',
+        data_freshness: 'HISTORICAL_EOD',
+        is_live: false,
+        summary: 'Market is in a DOWNTREND. Bullish BUY is paused and derivatives data is unavailable.',
+        supporting_evidence: ['Causal NIFTY 50 pivot regime: DOWNTREND.'],
+        strategies: {
+          bullish_cash: { production_enabled: true, status: 'WAIT_REGIME_BLOCKED' },
+          bearish_cash: { production_enabled: false, status: 'SHORT_RESEARCH_ONLY' },
+          sideways_cash: { production_enabled: false, status: 'SIDEWAYS_RESEARCH_ONLY' },
+          futures: { production_enabled: false, status: 'DERIVATIVES_DATA_UNAVAILABLE' },
+          options: { production_enabled: false, status: 'DERIVATIVES_DATA_UNAVAILABLE' },
+        },
+      },
+      horizon_capabilities: {
+        INTRADAY: { status: 'UNAVAILABLE' },
+        SWING: { status: 'PARTIALLY_AVAILABLE' },
+        POSITIONAL: { status: 'INSUFFICIENT_HISTORY' },
+      },
+      watch_candidates: firstWatch
+        ? [
+            {
+              ...firstWatch,
+              multi_horizon: {
+                symbol: firstWatch.symbol,
+                horizons: {
+                  SWING_LONG: {
+                    strategy_id: 'eq_swing_breakout_v1',
+                    production_enabled: true,
+                    direction: 'NO_TRADE',
+                    expected_holding_window: { intended_horizon_sessions: 5, status: 'EXPECTED_HOLDING_PERIOD_UNAVAILABLE' },
+                    validation_status: 'INSUFFICIENT_BUY_HISTORY',
+                    data_freshness: 'HISTORICAL_EOD',
+                  },
+                  SWING_SHORT: {
+                    strategy_id: 'eq_swing_breakdown_research_v0',
+                    production_enabled: false,
+                    direction: 'SHORT',
+                    expected_holding_window: { intended_horizon_sessions: 5, status: 'EXPECTED_HOLDING_PERIOD_UNAVAILABLE' },
+                    validation_status: 'INCOMPLETE_NOT_VALIDATED',
+                    data_freshness: 'HISTORICAL_EOD',
+                  },
+                  INTRADAY: {
+                    strategy_id: 'eq_intraday_long_v0',
+                    production_enabled: false,
+                    direction: 'NO_TRADE',
+                    expected_holding_window: { intended_horizon_sessions: 1, status: 'EXPECTED_HOLDING_PERIOD_UNAVAILABLE' },
+                    validation_status: 'UNAVAILABLE_INSUFFICIENT_MULTI_DAY_INTRADAY_HISTORY',
+                    data_freshness: 'UNAVAILABLE',
+                  },
+                  POSITIONAL: {
+                    strategy_id: 'eq_positional_trend_v0',
+                    production_enabled: false,
+                    direction: 'NO_TRADE',
+                    expected_holding_window: { intended_horizon_sessions: 20, status: 'EXPECTED_HOLDING_PERIOD_UNAVAILABLE' },
+                    validation_status: 'INSUFFICIENT_HISTORY',
+                    data_freshness: 'INSUFFICIENT_HISTORY',
+                  },
+                },
+              },
+            },
+          ]
+        : [],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.includes('/api/brokers/status')) {
+          return new Response(JSON.stringify(makeBrokerStatus()), { status: 200 });
+        }
+        if (url.includes('/api/recommendations/nifty')) {
+          return new Response(JSON.stringify(makeNiftyPayload()), { status: 200 });
+        }
+        if (url.includes('/api/recommendations/equities')) {
+          return new Response(JSON.stringify(eqPayload), { status: 200 });
+        }
+        throw new Error(`Unexpected call: ${url}`);
+      }),
+    );
+
+    render(<TopShortlistedTradesPage />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Market Scenario Intelligence')).toBeInTheDocument();
+    });
+    expect(screen.getByText('SHORT_RESEARCH_ONLY')).toBeInTheDocument();
+    expect(screen.getAllByText('DERIVATIVES_DATA_UNAVAILABLE').length).toBe(2);
+    expect(screen.getByText('INTRADAY: UNAVAILABLE')).toBeInTheDocument();
+
+    const inspectButtons = screen.getAllByRole('button', { name: 'Inspect Details' });
+    expect(inspectButtons.length).toBeGreaterThan(1);
+    fireEvent.click(inspectButtons[1]!);
+    await waitFor(() => {
+      expect(screen.getByLabelText('Multi-Horizon Breakdown')).toBeInTheDocument();
+    });
+    expect(screen.getByText(`Viewing details: ${firstWatch?.symbol ?? ''}`)).toBeInTheDocument();
+    expect(screen.getByText('SWING SHORT (Research Only)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: `Hide details for ${firstWatch?.symbol ?? ''}` }));
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Multi-Horizon Breakdown')).not.toBeInTheDocument();
+    });
   });
 });

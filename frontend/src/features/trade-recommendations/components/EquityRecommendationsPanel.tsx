@@ -8,6 +8,7 @@ import type {
   EquityRecommendationsPayload,
 } from '../types/recommendations';
 import { BuyReadinessFunnelCard } from './BuyReadinessFunnelCard';
+import { MarketScenarioCard } from './MarketScenarioCard';
 import { RecommendationDecisionBadge } from './RecommendationDecisionBadge';
 import { ShadowValidationSummaryCard } from './ShadowValidationSummaryCard';
 
@@ -101,6 +102,13 @@ export function EquityRecommendationsPanel({
         <MetricCard label="WATCH Candidates" value={dc.WATCH ?? 0} detail="Monitoring; conditions pending" />
         <MetricCard label="NO_TRADE (Rejected)" value={dc.NO_TRADE ?? 0} detail="Did not meet rules" />
       </div>
+
+      {payload.market_scenario && (
+        <MarketScenarioCard
+          scenario={payload.market_scenario}
+          horizonCapabilities={payload.horizon_capabilities}
+        />
+      )}
 
       {payload.market_context && (
         <Card subtle className="space-y-1.5" aria-label="Broad-Market Context">
@@ -249,9 +257,10 @@ export function EquityRecommendationsPanel({
                 <Button
                   variant={isSelected ? 'primary' : 'secondary'}
                   size="sm"
+                  aria-expanded={isSelected}
                   onClick={() => onSelectSymbol(isSelected ? null : item.symbol)}
                 >
-                  {isSelected ? 'Selected' : 'Inspect Details'}
+                  {isSelected ? 'Viewing Details ↓ (Click to Hide)' : 'Inspect Details'}
                 </Button>
               </Card>
             );

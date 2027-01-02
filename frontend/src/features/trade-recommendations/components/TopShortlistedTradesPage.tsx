@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorState, LoadingState, PageHeader, StatusIndicator } from '../../../components/shared';
 import { Button, Card } from '../../../components/ui';
 import { useTradeRecommendations } from '../hooks/useTradeRecommendations';
@@ -19,6 +19,7 @@ export function TopShortlistedTradesPage() {
   } = useTradeRecommendations();
 
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
+  const detailPanelRef = useRef<HTMLDivElement | null>(null);
 
   const selectedItem = useMemo(() => {
     if (!selectedSymbol || !equityData) return null;
@@ -29,6 +30,12 @@ export function TopShortlistedTradesPage() {
     ];
     return pool.find((item) => item.symbol === selectedSymbol) ?? null;
   }, [selectedSymbol, equityData]);
+
+  useEffect(() => {
+    if (selectedSymbol && detailPanelRef.current?.scrollIntoView) {
+      detailPanelRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [selectedSymbol]);
 
   return (
     <Card className="space-y-5">
@@ -82,11 +89,13 @@ export function TopShortlistedTradesPage() {
           />
 
           {selectedItem && (
-            <RecommendationDetailPanel
-              item={selectedItem}
-              marketContext={equityData?.market_context}
-              onClose={() => setSelectedSymbol(null)}
-            />
+            <div ref={detailPanelRef} className="scroll-mt-32">
+              <RecommendationDetailPanel
+                item={selectedItem}
+                marketContext={equityData?.market_context}
+                onClose={() => setSelectedSymbol(null)}
+              />
+            </div>
           )}
         </div>
       )}

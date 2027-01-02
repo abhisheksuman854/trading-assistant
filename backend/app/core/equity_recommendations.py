@@ -465,6 +465,8 @@ def evaluate_nse_equity_recommendations(
     )
     if scan.get("status") != "AVAILABLE":
         from backend.app.core.buy_readiness_funnel import build_buy_readiness_funnel
+        from backend.app.core.market_scenario_engine import evaluate_market_scenario
+        from backend.app.core.multi_horizon_engine import build_multi_horizon_capability_matrix
 
         return {
             "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -482,6 +484,18 @@ def evaluate_nse_equity_recommendations(
                 session_date=None,
                 data_source="PUBLIC_NSE_EOD",
                 data_freshness="UNAVAILABLE",
+            ),
+            "market_scenario": evaluate_market_scenario(
+                raw_regime="UNAVAILABLE",
+                session_date=None,
+                data_source="PUBLIC_NSE_EOD",
+                data_freshness="UNAVAILABLE",
+                has_equity_ohlcv=False,
+                has_delivery=False,
+                has_indices=False,
+            ),
+            "horizon_capabilities": build_multi_horizon_capability_matrix(
+                eod_session_count=0,
             ),
             "universe_summary": {"total_instruments": 0, "eligible_evaluated": 0},
             "decision_counts": {d: 0 for d in EQUITY_DECISIONS},
@@ -616,6 +630,11 @@ def evaluate_nse_equity_recommendations(
         }
 
     from backend.app.core.buy_readiness_funnel import build_buy_readiness_funnel
+    from backend.app.core.market_scenario_engine import evaluate_market_scenario
+    from backend.app.core.multi_horizon_engine import (
+        build_multi_horizon_capability_matrix,
+        build_multi_horizon_equity_view,
+    )
 
     buy_readiness_funnel = build_buy_readiness_funnel(
         evaluated,
@@ -624,6 +643,39 @@ def evaluate_nse_equity_recommendations(
         data_source="PUBLIC_NSE_EOD",
         data_freshness=freshness,
     )
+    arch_cov = m_ov.get("coverage") or {}
+    session_count = int(arch_cov.get("session_count") or 0)
+    resolved_buy_cnt = int(
+        (((walkforward.get("decision_cohorts") or {}).get("cohorts") or {}).get("BUY") or {}).get("resolved_signals")
+        or 0
+    )
+    sideways_shadow_status = (walkforward.get("sideways_counterfactual_shadow") or {}).get("status")
+
+    market_scenario = evaluate_market_scenario(
+        raw_regime=market_regime,
+        session_date=scan.get("session_date"),
+        data_source="PUBLIC_NSE_EOD",
+        data_freshness=freshness,
+        breadth_regime=market_context.get("breadth_regime"),
+        pct_above_20_sma=market_context.get("pct_above_20_sma"),
+        advance_decline_ratio=market_context.get("advance_decline_ratio"),
+        session_count=session_count,
+        final_buy_count=buy_readiness_funnel.get("final_buy_count", 0),
+        stock_buy_ready_count=buy_readiness_funnel.get("stock_buy_ready_count", 0),
+        sideways_shadow_status=sideways_shadow_status,
+        has_equity_ohlcv=True,
+        has_delivery=True,
+        has_indices=True,
+    )
+    horizon_capabilities = build_multi_horizon_capability_matrix(
+        eod_session_count=session_count,
+        resolved_swing_buy_count=resolved_buy_cnt,
+    )
+    for c in evaluated:
+        c["multi_horizon"] = build_multi_horizon_equity_view(
+            c,
+            eod_session_count=session_count,
+        )
 
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -636,6 +688,8 @@ def evaluate_nse_equity_recommendations(
         "market_regime": market_regime,
         "market_context": market_context,
         "buy_readiness_funnel": buy_readiness_funnel,
+        "market_scenario": market_scenario,
+        "horizon_capabilities": horizon_capabilities,
         "market_overview": m_ov,
         "universe_summary": {
             "total_instruments": summary_counts.get("total_instruments", 0),

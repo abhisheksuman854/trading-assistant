@@ -52,6 +52,19 @@ export interface EquityRecommendationsResponse {
   readonly data_freshness?: string;
   readonly session_date?: string | null;
   readonly market_regime?: string | null;
+  readonly market_scenario?: {
+    readonly scenario_regime?: string;
+    readonly session_date?: string | null;
+    readonly data_source?: string;
+    readonly data_freshness?: string;
+    readonly is_live?: boolean;
+    readonly summary?: string;
+  } | null;
+  readonly horizon_capabilities?: {
+    readonly INTRADAY?: { readonly status?: string; readonly reason?: string };
+    readonly SWING?: { readonly status?: string; readonly reason?: string };
+    readonly POSITIONAL?: { readonly status?: string; readonly reason?: string };
+  } | null;
   readonly no_actionable_reason?: string | null;
   readonly counts?: Record<string, number>;
   readonly decision_counts?: Record<string, number>;

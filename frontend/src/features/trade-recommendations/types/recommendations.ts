@@ -107,6 +107,77 @@ export interface EquityDecisionTimingSwing {
   readonly explanation?: string;
 }
 
+export interface MultiHorizonSlot {
+  readonly strategy_id?: string;
+  readonly production_enabled?: boolean;
+  readonly horizon?: string;
+  readonly direction?: string;
+  readonly production_decision?: string;
+  readonly research_status?: string;
+  readonly expected_holding_window?: {
+    readonly intended_horizon_sessions?: number;
+    readonly historical_median_holding_sessions?: number | null;
+    readonly sample_size?: number;
+    readonly status?: string;
+    readonly note?: string;
+  };
+  readonly entry_condition?: string | null;
+  readonly invalidation_condition?: string | null;
+  readonly exit_condition?: string | null;
+  readonly risk_reward_ratio?: number | null;
+  readonly evidence_quality?: string;
+  readonly validation_status?: string;
+  readonly data_source?: string;
+  readonly data_freshness?: string;
+  readonly beginner_explanation?: string;
+}
+
+export interface MultiHorizonEquityView {
+  readonly symbol?: string;
+  readonly horizons?: {
+    readonly INTRADAY?: MultiHorizonSlot;
+    readonly SWING_LONG?: MultiHorizonSlot;
+    readonly SWING_SHORT?: MultiHorizonSlot;
+    readonly POSITIONAL?: MultiHorizonSlot;
+  };
+  readonly order_execution_enabled?: boolean;
+}
+
+export interface MarketScenarioStrategyStatus {
+  readonly strategy_id?: string;
+  readonly production_enabled?: boolean;
+  readonly status?: string;
+  readonly action_guidance?: string;
+  readonly data_readiness?: string;
+  readonly explanation?: string;
+}
+
+export interface MarketScenarioPayload {
+  readonly scenario_regime?: string;
+  readonly raw_regime?: string;
+  readonly session_date?: string | null;
+  readonly data_source?: string;
+  readonly data_freshness?: string;
+  readonly is_live?: boolean;
+  readonly summary?: string;
+  readonly supporting_evidence?: readonly string[];
+  readonly data_availability_matrix?: Record<string, string>;
+  readonly strategies?: {
+    readonly bullish_cash?: MarketScenarioStrategyStatus;
+    readonly bearish_cash?: MarketScenarioStrategyStatus;
+    readonly sideways_cash?: MarketScenarioStrategyStatus;
+    readonly futures?: MarketScenarioStrategyStatus;
+    readonly options?: MarketScenarioStrategyStatus;
+  };
+  readonly order_execution_enabled?: boolean;
+}
+
+export interface HorizonCapabilitiesPayload {
+  readonly INTRADAY?: { readonly status?: string; readonly reason?: string };
+  readonly SWING?: { readonly status?: string; readonly reason?: string };
+  readonly POSITIONAL?: { readonly status?: string; readonly reason?: string };
+}
+
 export interface EquityRecommendationDetail {
   readonly symbol: string;
   readonly company_name?: string | null;
@@ -137,6 +208,7 @@ export interface EquityRecommendationDetail {
   };
   readonly setup_progression?: SetupProgressionInfo;
   readonly opportunity_ranking?: OpportunityRankingPayload;
+  readonly multi_horizon?: MultiHorizonEquityView;
   readonly ranking?: {
     readonly composite_rank_score?: number | null;
     readonly calibrated_probability?: number | null;
@@ -304,6 +376,8 @@ export interface EquityRecommendationsPayload {
   readonly market_regime?: string;
   readonly market_context?: MarketContextInfo;
   readonly buy_readiness_funnel?: BuyReadinessFunnelPayload;
+  readonly market_scenario?: MarketScenarioPayload;
+  readonly horizon_capabilities?: HorizonCapabilitiesPayload;
   readonly decision_counts?: Record<string, number>;
   readonly buy_candidates?: readonly EquityRecommendationDetail[];
   readonly watch_candidates?: readonly EquityRecommendationDetail[];

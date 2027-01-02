@@ -57,7 +57,9 @@ export function RecommendationDetailPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-mono text-base font-bold text-text-primary">{item.symbol}</h3>
+            <h3 className="font-mono text-base font-bold text-text-primary">
+              Viewing details: {item.symbol}
+            </h3>
             <RecommendationDecisionBadge decision={item.decision} />
             <DataFreshnessIndicator freshness={item.data_freshness ?? 'HISTORICAL_EOD'} />
           </div>
@@ -71,7 +73,12 @@ export function RecommendationDetailPanel({
             <p className="text-[11px] text-warning">{item.price_provenance.staleness_warning}</p>
           )}
         </div>
-        <Button variant="ghost" size="sm" onClick={onClose}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={`Hide details for ${item.symbol}`}
+          onClick={onClose}
+        >
           Close Details
         </Button>
       </div>
@@ -173,6 +180,68 @@ export function RecommendationDetailPanel({
           Stop-loss / target references: Unavailable (TradeLens does not fabricate order prices or win probabilities).
         </p>
       </Card>
+
+      {item.multi_horizon?.horizons && (
+        <Card subtle className="space-y-2" aria-label="Multi-Horizon Breakdown">
+          <h4 className="text-xs font-bold text-text-primary">
+            6. Multi-Horizon Strategy View (Separate Directions & Horizons)
+          </h4>
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+            {(
+              [
+                ['SWING LONG', item.multi_horizon.horizons.SWING_LONG],
+                ['SWING SHORT (Research Only)', item.multi_horizon.horizons.SWING_SHORT],
+                ['INTRADAY', item.multi_horizon.horizons.INTRADAY],
+                ['POSITIONAL', item.multi_horizon.horizons.POSITIONAL],
+              ] as const
+            ).map(([label, slot]) => {
+              if (!slot) return null;
+              const hw = slot.expected_holding_window;
+              return (
+                <div
+                  key={label}
+                  className="space-y-1 rounded-lg border border-border bg-surface/50 p-2.5 text-[11px]"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="font-bold text-text-primary">{label}</span>
+                    <span className="font-mono text-[10px] text-text-secondary">
+                      {slot.direction ?? 'NO_TRADE'} ·{' '}
+                      {slot.production_enabled ? 'Production' : 'Research-Only'}
+                    </span>
+                  </div>
+                  <p className="font-mono text-[10px] text-text-muted">
+                    Strategy: {slot.strategy_id ?? 'Unavailable'} · Horizon:{' '}
+                    {hw?.intended_horizon_sessions ?? '--'} session(s) · Holding:{' '}
+                    {typeof hw?.historical_median_holding_sessions === 'number'
+                      ? `${hw.historical_median_holding_sessions}d median`
+                      : hw?.status ?? 'EXPECTED_HOLDING_PERIOD_UNAVAILABLE'}
+                  </p>
+                  {slot.entry_condition && (
+                    <p className="text-text-secondary">
+                      <b>Entry:</b> {slot.entry_condition}
+                    </p>
+                  )}
+                  {slot.invalidation_condition && (
+                    <p className="text-text-secondary">
+                      <b>Invalidation:</b> {slot.invalidation_condition}
+                    </p>
+                  )}
+                  {slot.exit_condition && (
+                    <p className="text-text-secondary">
+                      <b>Exit:</b> {slot.exit_condition}
+                    </p>
+                  )}
+                  <p className="font-mono text-[10px] text-text-muted">
+                    R:R: {typeof slot.risk_reward_ratio === 'number' ? slot.risk_reward_ratio : 'Unavailable'} ·{' '}
+                    Validation: {slot.validation_status ?? 'Unavailable'} · Freshness:{' '}
+                    {slot.data_freshness ?? 'Unavailable'}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
     </Card>
   );
 }

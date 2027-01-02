@@ -7,6 +7,7 @@ export * from './MarketHeatmapPanel';
 export * from './MarketIntelligencePage';
 export * from './MarketOverviewPanel';
 export * from './MarketPulseSummary';
+export * from './MarketScenarioSummaryStrip';
 export * from './MarketSessionStatus';
 export * from './MarketUnavailableState';
 export * from './SectorIndicesPanel';

@@ -7,6 +7,7 @@ import { MarketBreadthPanel } from './MarketBreadthPanel';
 import { MarketDataProvenance } from './MarketDataProvenance';
 import { MarketHeatmapPanel } from './MarketHeatmapPanel';
 import { MarketPulseSummary } from './MarketPulseSummary';
+import { MarketScenarioSummaryStrip } from './MarketScenarioSummaryStrip';
 import { MarketSessionStatus } from './MarketSessionStatus';
 import { MarketUnavailableState } from './MarketUnavailableState';
 import { SectorIndicesPanel } from './SectorIndicesPanel';
@@ -77,6 +78,14 @@ export function MarketIntelligencePage() {
         marketSession={routingStatus?.market_session}
         exchangeSessionDate={exchangeDate}
       />
+
+      {loadState !== 'error' && (
+        <MarketScenarioSummaryStrip
+          data={recommendationsData}
+          error={recommendationsError}
+          loading={loadState === 'loading'}
+        />
+      )}
 
       {loadState === 'loading' && !intelligenceData && !scanData && (
         <LoadingState label="Loading market intelligence..." rows={4} />
