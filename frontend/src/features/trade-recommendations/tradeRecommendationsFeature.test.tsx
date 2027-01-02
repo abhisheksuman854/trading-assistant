@@ -570,4 +570,90 @@ describe('Chunk 5 Feature 5: Trade Recommendations & Vetoed Gatekeeper', () => {
     expect(screen.getByText(/Portfolio shadow simulation unavailable/i)).toBeInTheDocument();
     expect(screen.queryByText(/0\.00%/)).not.toBeInTheDocument();
   });
+
+  it('renders BUY Opportunity Readiness Funnel with market-gate blocker and reconciliation', async () => {
+    const eqPayload = {
+      ...makeEquityPayload(),
+      buy_readiness_funnel: {
+        status: 'NO_BUY_OPPORTUNITIES',
+        session_date: '2027-01-01',
+        data_source: 'PUBLIC_NSE_EOD',
+        data_freshness: 'HISTORICAL_EOD',
+        market_regime: 'DOWNTREND',
+        market_gate_open: false,
+        primary_reason_code: 'MARKET_REGIME_DOWNTREND',
+        primary_explanation:
+          'The market is not in an eligible upward trend (DOWNTREND). 12 stock(s) passed stock-level breakout, relative-strength, and volume checks, but stock-level eligibility does not override the market-wide UPTREND gate.',
+        universe_count: 175,
+        stock_buy_ready_count: 12,
+        final_buy_count: 0,
+        reconciliation_check: {
+          mutually_exclusive_sum: 175,
+          universe_count: 175,
+          is_reconciled: true,
+        },
+        stages: [
+          {
+            stage_id: 'eligible_universe',
+            label: 'Eligible Evaluated Universe',
+            scope: 'UNIVERSE',
+            entering_count: 175,
+            passed_count: 175,
+            blocked_count: 0,
+            missing_or_insufficient_count: 0,
+            denominator: 175,
+            reason_code: 'EVALUATED_UNIVERSE',
+            explanation: 'Unique NSE equities evaluated from the active research archive.',
+          },
+          {
+            stage_id: 'market_regime_gate',
+            label: 'Market Regime Gate (UPTREND Only)',
+            scope: 'MARKET_WIDE',
+            entering_count: 12,
+            passed_count: 0,
+            blocked_count: 12,
+            missing_or_insufficient_count: 0,
+            denominator: 12,
+            reason_code: 'MARKET_REGIME_DOWNTREND',
+            explanation: 'The market is not in an eligible upward trend.',
+          },
+        ],
+        overlapping_secondary_diagnostics: {
+          label: 'OVERLAPPING_DIAGNOSTICS_DO_NOT_SUM',
+          missing_volume_evidence: 3,
+          missing_delivery_evidence: 1,
+          non_positive_rs_20d: 4,
+          volume_below_1_2x: 8,
+          counter_trend_confirmed_breakouts: 25,
+        },
+      },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.includes('/api/brokers/status')) {
+          return new Response(JSON.stringify(makeBrokerStatus()), { status: 200 });
+        }
+        if (url.includes('/api/recommendations/nifty')) {
+          return new Response(JSON.stringify(makeNiftyPayload()), { status: 200 });
+        }
+        if (url.includes('/api/recommendations/equities')) {
+          return new Response(JSON.stringify(eqPayload), { status: 200 });
+        }
+        throw new Error(`Unexpected call: ${url}`);
+      }),
+    );
+
+    render(<TopShortlistedTradesPage />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('BUY Opportunity Readiness Funnel')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Market Gate: BLOCKED (DOWNTREND)')).toBeInTheDocument();
+    expect(screen.getByText('Why are there no BUY opportunities?')).toBeInTheDocument();
+    expect(screen.getByText(/does not override the market-wide UPTREND gate/i)).toBeInTheDocument();
+    expect(screen.getByText('175 / 175')).toBeInTheDocument();
+    expect(screen.getByText('0 / 12')).toBeInTheDocument();
+    expect(screen.getByText(/RECONCILED/)).toBeInTheDocument();
+  });
 });

@@ -242,6 +242,52 @@ export interface SidewaysCounterfactualShadowPayload {
   readonly regime_coverage?: readonly string[];
 }
 
+export interface BuyReadinessFunnelStage {
+  readonly stage_id: string;
+  readonly label: string;
+  readonly scope: 'UNIVERSE' | 'DATA_QUALITY' | 'STOCK_LEVEL' | 'MARKET_WIDE' | string;
+  readonly entering_count: number;
+  readonly passed_count: number;
+  readonly blocked_count: number;
+  readonly missing_or_insufficient_count: number;
+  readonly missing_data_count?: number;
+  readonly insufficient_history_count?: number;
+  readonly denominator: number;
+  readonly reason_code: string;
+  readonly explanation: string;
+}
+
+export interface BuyReadinessFunnelPayload {
+  readonly status: 'BUY_AVAILABLE' | 'NO_BUY_OPPORTUNITIES' | 'UNAVAILABLE' | string;
+  readonly session_date?: string | null;
+  readonly data_source?: string;
+  readonly data_freshness?: DataFreshness | string;
+  readonly market_regime?: string;
+  readonly market_gate_open?: boolean;
+  readonly market_gate_explanation?: string;
+  readonly primary_reason_code?: string;
+  readonly primary_explanation?: string;
+  readonly universe_count?: number;
+  readonly stock_buy_ready_count?: number;
+  readonly final_buy_count?: number;
+  readonly reconciliation_check?: {
+    readonly mutually_exclusive_sum?: number;
+    readonly universe_count?: number;
+    readonly is_reconciled?: boolean;
+  };
+  readonly stages?: readonly BuyReadinessFunnelStage[];
+  readonly overlapping_secondary_diagnostics?: {
+    readonly label?: string;
+    readonly note?: string;
+    readonly missing_volume_evidence?: number;
+    readonly missing_delivery_evidence?: number;
+    readonly non_positive_rs_20d?: number;
+    readonly volume_below_1_2x?: number;
+    readonly counter_trend_confirmed_breakouts?: number;
+  };
+  readonly order_execution_enabled?: boolean;
+}
+
 export interface WalkforwardContextDiagnostics {
   readonly methodology?: string;
   readonly by_market_regime?: Record<string, unknown>;
@@ -257,6 +303,7 @@ export interface EquityRecommendationsPayload {
   readonly session_date?: string | null;
   readonly market_regime?: string;
   readonly market_context?: MarketContextInfo;
+  readonly buy_readiness_funnel?: BuyReadinessFunnelPayload;
   readonly decision_counts?: Record<string, number>;
   readonly buy_candidates?: readonly EquityRecommendationDetail[];
   readonly watch_candidates?: readonly EquityRecommendationDetail[];

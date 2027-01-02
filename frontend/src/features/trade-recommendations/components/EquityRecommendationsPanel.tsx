@@ -7,6 +7,7 @@ import type {
   EquityRecommendationDetail,
   EquityRecommendationsPayload,
 } from '../types/recommendations';
+import { BuyReadinessFunnelCard } from './BuyReadinessFunnelCard';
 import { RecommendationDecisionBadge } from './RecommendationDecisionBadge';
 import { ShadowValidationSummaryCard } from './ShadowValidationSummaryCard';
 
@@ -140,6 +141,10 @@ export function EquityRecommendationsPanel({
         <div className="rounded-lg border border-info/30 bg-info/5 px-3 py-2 text-xs text-text-primary" role="status">
           <b>Why 0 BUY recommendations:</b> {payload.no_actionable_reason}
         </div>
+      )}
+
+      {payload.buy_readiness_funnel && (
+        <BuyReadinessFunnelCard funnel={payload.buy_readiness_funnel} />
       )}
 
       <Card subtle className="space-y-1.5">

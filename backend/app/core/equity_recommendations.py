@@ -464,6 +464,8 @@ def evaluate_nse_equity_recommendations(
         min_turnover_cr=min_turnover_cr,
     )
     if scan.get("status") != "AVAILABLE":
+        from backend.app.core.buy_readiness_funnel import build_buy_readiness_funnel
+
         return {
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "status": "UNAVAILABLE",
@@ -474,6 +476,13 @@ def evaluate_nse_equity_recommendations(
             "session_date": None,
             "market_regime": "UNAVAILABLE",
             "market_context": _build_market_context(None, market_regime="UNAVAILABLE"),
+            "buy_readiness_funnel": build_buy_readiness_funnel(
+                [],
+                market_regime="UNAVAILABLE",
+                session_date=None,
+                data_source="PUBLIC_NSE_EOD",
+                data_freshness="UNAVAILABLE",
+            ),
             "universe_summary": {"total_instruments": 0, "eligible_evaluated": 0},
             "decision_counts": {d: 0 for d in EQUITY_DECISIONS},
             "buy_candidates": [],
@@ -606,6 +615,16 @@ def evaluate_nse_equity_recommendations(
             "detail": "Pass include_walkforward=1 to execute causal EOD walk-forward validation across the archive.",
         }
 
+    from backend.app.core.buy_readiness_funnel import build_buy_readiness_funnel
+
+    buy_readiness_funnel = build_buy_readiness_funnel(
+        evaluated,
+        market_regime=market_regime,
+        session_date=scan.get("session_date"),
+        data_source="PUBLIC_NSE_EOD",
+        data_freshness=freshness,
+    )
+
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "status": "AVAILABLE",
@@ -616,6 +635,7 @@ def evaluate_nse_equity_recommendations(
         "session_date": scan.get("session_date"),
         "market_regime": market_regime,
         "market_context": market_context,
+        "buy_readiness_funnel": buy_readiness_funnel,
         "market_overview": m_ov,
         "universe_summary": {
             "total_instruments": summary_counts.get("total_instruments", 0),
