@@ -105,6 +105,366 @@ def _build_equity_ranking(
     }
 
 
+_MISSING_EVIDENCE_LABELS: Dict[str, tuple[str, str]] = {
+    "MISSING_VOLUME_CONFIRMATION": (
+        "Volume confirmation data is missing",
+        "BUY confirmation cannot be verified until 20-day average volume ratio is available.",
+    ),
+    "MISSING_20D_HIGH_ENTRY_REFERENCE": (
+        "Prior 20-day high reference price is unavailable",
+        "A concrete breakout entry level cannot be shown without the prior 20-day closing high.",
+    ),
+    "MISSING_20D_SMA_INVALIDATION_LEVEL": (
+        "20-day moving average invalidation level is unavailable",
+        "A structural invalidation price cannot be shown without a valid 20-day SMA.",
+    ),
+    "FO_OI_UNAVAILABLE": (
+        "Futures & options open-interest data is unavailable",
+        "Derivatives positioning is not included in this public NSE EOD analysis.",
+    ),
+    "INSUFFICIENT_50D_HISTORY": (
+        "Fewer than 50 trading sessions are available",
+        "50-day and 200-day trend checks are unavailable until more historical sessions accumulate.",
+    ),
+    "INSUFFICIENT_20D_HISTORY": (
+        "Fewer than 20 trading sessions are available",
+        "The stock cannot be reliably evaluated for a 20-day breakout setup.",
+    ),
+}
+
+
+def compute_causal_risk_reward(
+    entry: Optional[float],
+    stop: Optional[float],
+    target: Optional[float],
+) -> Dict[str, Any]:
+    """Compute long risk/reward ratio fail-closed; never fabricate missing levels."""
+    e = _safe_float(entry)
+    s = _safe_float(stop)
+    t = _safe_float(target)
+    if e is None or s is None or t is None or e <= 0 or s <= 0 or t <= 0:
+        return {
+            "status": "UNAVAILABLE",
+            "ratio": None,
+            "display": None,
+            "reason": "Risk/reward cannot be calculated without valid entry, stop-loss, and target prices.",
+        }
+    risk = e - s
+    reward = t - e
+    if risk <= 0:
+        return {
+            "status": "INVALID_DENOMINATOR",
+            "ratio": None,
+            "display": None,
+            "reason": "Stop-loss must be below entry price for a valid long risk/reward ratio.",
+        }
+    if reward <= 0:
+        return {
+            "status": "INVALID_TARGET",
+            "ratio": None,
+            "display": None,
+            "reason": "Target price must be above entry price for a valid long risk/reward ratio.",
+        }
+    ratio = round(reward / risk, 2)
+    return {
+        "status": "CALCULATED",
+        "ratio": ratio,
+        "display": f"1 : {ratio:.2f}",
+        "reason": "Calculated from verified entry, stop-loss, and target levels.",
+    }
+
+
+def _humanize_missing_evidence(flags: List[str]) -> List[Dict[str, str]]:
+    out: List[Dict[str, str]] = []
+    seen = set()
+    for raw in flags:
+        code = str(raw or "").strip().upper()
+        if not code or code in seen:
+            continue
+        seen.add(code)
+        label, impact = _MISSING_EVIDENCE_LABELS.get(
+            code,
+            (
+                code.replace("_", " ").capitalize(),
+                "Additional historical or live data is required to confirm this signal.",
+            ),
+        )
+        out.append({"code": code, "label": label, "impact": impact})
+    return out
+
+
+def build_swing_long_trade_plan(
+    *,
+    symbol: str,
+    decision: str,
+    decision_reason_code: Optional[str],
+    market_regime: str,
+    breakout_status: str,
+    last_price: Optional[float],
+    prior_20d_high: Optional[float],
+    sma_20: Optional[float],
+    rs_20d: Optional[float],
+    vol_ratio: Optional[float],
+    deliv_pct: Optional[float],
+    entry_reqs: List[str],
+    invalidation_reqs: List[str],
+    qual_reasons: List[str],
+    rej_reasons: List[str],
+    risk_flags: List[str],
+    missing_flags: List[str],
+    ranking_score: Optional[float],
+    freshness_status: str,
+    data_source: str,
+    session_date: Optional[str],
+    base_explanation: str,
+    stop_loss_level: Optional[float] = None,
+    target_level: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Build an evidence-backed, zero-fabrication Swing Long trade plan from existing fields."""
+    dec = str(decision or "UNAVAILABLE").upper()
+    regime = str(market_regime or "UNAVAILABLE").upper()
+    brk = str(breakout_status or "UNAVAILABLE").upper()
+    is_live = str(freshness_status or "").upper() == "LIVE"
+
+    if dec == "BUY":
+        setup_status = "READY"
+        quality_reason = "All configured Swing Long entry rules are satisfied (Historical EOD research signal)."
+    elif dec in ("INSUFFICIENT_HISTORY", "UNAVAILABLE"):
+        setup_status = "INSUFFICIENT_DATA"
+        quality_reason = "Insufficient verified historical data to evaluate setup quality."
+    elif dec == "WATCH" and (
+        brk.startswith("APPROACHING")
+        or brk in ("EARLY_STRENGTH", "CONFIRMED_20D_HIGH_BREAKOUT")
+    ):
+        setup_status = "APPROACHING"
+        quality_reason = "Stock shows constructive setup traits, but one or more entry confirmations are still pending."
+    else:
+        setup_status = "BLOCKED"
+        quality_reason = "Stock does not meet breakout, momentum, or risk-quality requirements for Swing Long."
+
+    quality_label = (
+        "Unavailable"
+        if ranking_score is None or dec in ("INSUFFICIENT_HISTORY", "UNAVAILABLE")
+        else ("High" if ranking_score >= 70 else ("Moderate" if ranking_score >= 45 else "Low"))
+    )
+
+    # Entry block (uses real prior_20d_high & existing entry_reqs only)
+    if dec == "BUY" and prior_20d_high is not None and entry_reqs:
+        entry_block = {
+            "status": "CONFIRMED",
+            "reference_price": round(prior_20d_high, 2),
+            "trigger": entry_reqs[0],
+            "confirmations": list(entry_reqs),
+        }
+    elif entry_reqs:
+        entry_block = {
+            "status": "PENDING" if dec == "WATCH" else "UNAVAILABLE",
+            "reference_price": round(prior_20d_high, 2) if prior_20d_high is not None else None,
+            "trigger": entry_reqs[0],
+            "confirmations": list(entry_reqs),
+        }
+    else:
+        entry_block = {
+            "status": "UNAVAILABLE",
+            "reference_price": round(prior_20d_high, 2) if prior_20d_high is not None else None,
+            "trigger": (
+                "Insufficient data to define an entry trigger."
+                if dec in ("INSUFFICIENT_HISTORY", "UNAVAILABLE")
+                else "No valid Swing Long entry trigger under current rules."
+            ),
+            "confirmations": [],
+        }
+
+    # Invalidation block (20-day SMA structural reference only when BUY/WATCH and sma_20 > 0)
+    if dec in ("BUY", "WATCH") and sma_20 is not None and sma_20 > 0:
+        invalidation_block = {
+            "status": "AVAILABLE",
+            "reference_level": round(sma_20, 2),
+            "condition": (
+                invalidation_reqs[0]
+                if invalidation_reqs
+                else f"Daily EOD close below 20-day SMA ₹{sma_20:.2f}"
+            ),
+        }
+    else:
+        invalidation_block = {
+            "status": "UNAVAILABLE",
+            "reference_level": None,
+            "condition": (
+                "No active invalidation level because there is no valid Swing Long setup."
+                if dec == "NO_TRADE"
+                else "Structural invalidation level unavailable (20-day SMA missing)."
+            ),
+        }
+
+    # Stop loss & Target: never fabricate prices for eq_swing_breakout_v1 (5-session time exit)
+    stop_block = (
+        {
+            "status": "AVAILABLE",
+            "level": round(float(stop_loss_level), 2),
+            "reason": "Strategy-defined stop-loss level.",
+        }
+        if stop_loss_level is not None and stop_loss_level > 0
+        else {
+            "status": "UNAVAILABLE_NO_STRATEGY_STOP_RULE",
+            "level": None,
+            "reason": (
+                "The Swing Long strategy checks structural invalidation at the 20-day SMA "
+                "and does not define a separate stop-loss order price."
+            ),
+        }
+    )
+
+    target_block = (
+        {
+            "status": "AVAILABLE",
+            "level": round(float(target_level), 2),
+            "exit_rule": f"Target ₹{float(target_level):.2f} or 5-session time exit.",
+            "reason": "Strategy-defined price target.",
+        }
+        if target_level is not None and target_level > 0
+        else {
+            "status": "UNAVAILABLE_TIME_EXIT_STRATEGY",
+            "level": None,
+            "exit_rule": "Time exit after 5 trading sessions (close[t+5]) unless invalidated earlier.",
+            "reason": (
+                "The Swing Long strategy uses a 5-session time exit instead of a fixed price target."
+            ),
+        }
+    )
+
+    rr_entry = last_price if last_price is not None and last_price > 0 else prior_20d_high
+    if stop_loss_level is not None and target_level is not None:
+        rr_block = compute_causal_risk_reward(rr_entry, stop_loss_level, target_level)
+    elif stop_loss_level is None and target_level is None:
+        rr_block = {
+            "status": "UNAVAILABLE_MISSING_TARGET_AND_STOP",
+            "ratio": None,
+            "display": None,
+            "reason": (
+                "Risk/reward cannot be calculated because the strategy has no fixed price target "
+                "or separate stop-loss price."
+            ),
+        }
+    elif target_level is None:
+        rr_block = {
+            "status": "UNAVAILABLE_MISSING_TARGET",
+            "ratio": None,
+            "display": None,
+            "reason": "Risk/reward cannot be calculated without a strategy-defined target price.",
+        }
+    else:
+        rr_block = {
+            "status": "UNAVAILABLE_MISSING_STOP",
+            "ratio": None,
+            "display": None,
+            "reason": "Risk/reward cannot be calculated without a strategy-defined stop-loss price.",
+        }
+
+    # Plain-English supporting evidence (zero raw internal codes)
+    supporting: List[str] = []
+    if regime == "UPTREND":
+        supporting.append("Broader NIFTY 50 market trend supports bullish swing setups.")
+    if brk == "CONFIRMED_20D_HIGH_BREAKOUT":
+        if prior_20d_high is not None:
+            supporting.append(
+                f"Closed above the prior 20-day closing high (₹{prior_20d_high:.2f})."
+            )
+        else:
+            supporting.append("Confirmed a breakout above its prior 20-day high.")
+    elif brk in ("APPROACHING_BREAKOUT", "APPROACHING_20D_HIGH"):
+        supporting.append("Price is approaching its prior 20-day closing high.")
+    if rs_20d is not None and rs_20d > 0:
+        supporting.append(f"Outperforming NIFTY 50 over 20 sessions (+{rs_20d:.2f}%).")
+    if vol_ratio is not None and vol_ratio >= 1.2:
+        supporting.append(f"Trading volume supports the move ({vol_ratio:.2f}x 20-day average).")
+    if deliv_pct is not None and deliv_pct >= 40.0:
+        supporting.append(f"Delivery participation is solid ({deliv_pct:.1f}%).")
+    if not supporting and qual_reasons:
+        supporting.extend(qual_reasons[:3])
+
+    # Plain-English blocking evidence
+    blocking: List[str] = []
+    if decision_reason_code == REASON_DOWNTREND_REGIME_HOLD:
+        blocking.append(
+            "Broader NIFTY 50 market is in a downtrend, so counter-trend breakouts are held as WATCH."
+        )
+    elif decision_reason_code == REASON_VOLUME_EVIDENCE_UNAVAILABLE:
+        blocking.append("Volume confirmation data is unavailable — cannot confirm BUY eligibility.")
+    elif decision_reason_code == REASON_VOLUME_CONFIRMATION_BELOW_THRESHOLD:
+        blocking.append(
+            f"Trading volume is below the required 1.2x average ({vol_ratio:.2f}x)."
+            if vol_ratio is not None
+            else "Trading volume is below the required 1.2x average."
+        )
+    elif dec == "WATCH" and regime != "UPTREND":
+        blocking.append(f"Broader NIFTY 50 market trend is {regime.title()}, not Uptrend.")
+    if rs_20d is not None and rs_20d <= 0 and dec != "BUY":
+        blocking.append(f"20-day relative strength vs NIFTY 50 is negative ({rs_20d:.2f}%).")
+    for r in rej_reasons[:2]:
+        if r not in blocking:
+            blocking.append(r)
+
+    if dec == "BUY":
+        beginner_summary = (
+            f"{symbol} passes all current Swing Long checks using completed historical EOD data. "
+            "No target or stop-loss order price is fabricated — the strategy evaluates a 5-session time exit."
+        )
+    elif dec == "WATCH":
+        if decision_reason_code == REASON_DOWNTREND_REGIME_HOLD:
+            beginner_summary = (
+                f"{symbol} looks strong on its own, but the overall NIFTY 50 market is in a downtrend. "
+                "Wait for market trend confirmation before considering a Swing Long entry."
+            )
+        else:
+            beginner_summary = (
+                f"{symbol} is on the watchlist because one or more entry confirmations are still pending. "
+                "Wait until every required condition is satisfied."
+            )
+    elif dec in ("INSUFFICIENT_HISTORY", "UNAVAILABLE"):
+        beginner_summary = (
+            f"There is not enough verified historical data to build a reliable trade plan for {symbol}."
+        )
+    else:
+        beginner_summary = (
+            f"{symbol} does not currently qualify for a Swing Long setup. Staying out avoids forcing a weak trade."
+        )
+
+    return {
+        "strategy_id": EQUITY_STRATEGY_VERSION,
+        "strategy_label": "Swing Long (Production)",
+        "production_enabled": True,
+        "decision": dec,
+        "setup_status": setup_status,
+        "setup_quality": {
+            "score": round(ranking_score, 1) if ranking_score is not None else None,
+            "label": quality_label,
+            "reason": quality_reason,
+            "is_probability": False,
+        },
+        "entry": entry_block,
+        "invalidation": invalidation_block,
+        "stop_loss": stop_block,
+        "target": target_block,
+        "risk_reward": rr_block,
+        "holding_horizon": {
+            "sessions": 5,
+            "label": "5 trading sessions (evaluation window)",
+            "note": "Research evaluation horizon only — not a guaranteed holding period or outcome.",
+        },
+        "supporting_evidence": supporting,
+        "blocking_evidence": blocking,
+        "missing_evidence": _humanize_missing_evidence(missing_flags),
+        "data_freshness": freshness_status,
+        "data_source": data_source,
+        "session_date": session_date,
+        "is_live": is_live,
+        "beginner_summary": beginner_summary,
+        "explanation": base_explanation,
+        "order_execution_enabled": False,
+    }
+
+
 def classify_equity_candidate(
     cand: Mapping[str, Any],
     *,
@@ -300,6 +660,30 @@ def classify_equity_candidate(
         declared_freshness=freshness_status,
         insufficient_history=(decision == "INSUFFICIENT_HISTORY"),
     )
+    trade_plan = build_swing_long_trade_plan(
+        symbol=symbol,
+        decision=decision,
+        decision_reason_code=decision_reason_code,
+        market_regime=market_regime,
+        breakout_status=breakout_status,
+        last_price=last_price,
+        prior_20d_high=prior_20d_high,
+        sma_20=sma_20,
+        rs_20d=rs_20d_val,
+        vol_ratio=vol_ratio_val,
+        deliv_pct=deliv_pct_val,
+        entry_reqs=upgrade_reqs,
+        invalidation_reqs=inv_reqs,
+        qual_reasons=qual_reasons,
+        rej_reasons=rej_reasons,
+        risk_flags=risk_flags,
+        missing_flags=missing_flags,
+        ranking_score=_safe_float((ranking or {}).get("composite_rank_score")),
+        freshness_status=freshness_status,
+        data_source=str(cand.get("data_source") or "PUBLIC_NSE_EOD"),
+        session_date=cand.get("observation_date"),
+        base_explanation=explanation,
+    )
     return {
         "symbol": symbol,
         "isin": isin,
@@ -323,6 +707,7 @@ def classify_equity_candidate(
         "stop_loss_reference": None,
         "target_reference": None,
         "risk_reward_ratio": None,
+        "trade_plan": trade_plan,
         "indicator_evidence": {
             "above_20_sma": cand.get("above_20_sma"),
             "rs_vs_nifty_20d_pct": _safe_float(rs_info.get("vs_nifty_20d_pct")),

@@ -178,6 +178,69 @@ export interface HorizonCapabilitiesPayload {
   readonly POSITIONAL?: { readonly status?: string; readonly reason?: string };
 }
 
+export interface TradePlanMissingEvidenceItem {
+  readonly code: string;
+  readonly label: string;
+  readonly impact: string;
+}
+
+export interface SwingLongTradePlan {
+  readonly strategy_id?: string;
+  readonly strategy_label?: string;
+  readonly production_enabled?: boolean;
+  readonly decision?: RecommendationDecision | string;
+  readonly setup_status?: 'READY' | 'APPROACHING' | 'BLOCKED' | 'INSUFFICIENT_DATA' | string;
+  readonly setup_quality?: {
+    readonly score?: number | null;
+    readonly label?: string;
+    readonly reason?: string;
+    readonly is_probability?: boolean;
+  };
+  readonly entry?: {
+    readonly status?: 'CONFIRMED' | 'PENDING' | 'UNAVAILABLE' | string;
+    readonly reference_price?: number | null;
+    readonly trigger?: string;
+    readonly confirmations?: readonly string[];
+  };
+  readonly invalidation?: {
+    readonly status?: 'AVAILABLE' | 'UNAVAILABLE' | string;
+    readonly reference_level?: number | null;
+    readonly condition?: string;
+  };
+  readonly stop_loss?: {
+    readonly status?: string;
+    readonly level?: number | null;
+    readonly reason?: string;
+  };
+  readonly target?: {
+    readonly status?: string;
+    readonly level?: number | null;
+    readonly exit_rule?: string;
+    readonly reason?: string;
+  };
+  readonly risk_reward?: {
+    readonly status?: string;
+    readonly ratio?: number | null;
+    readonly display?: string | null;
+    readonly reason?: string;
+  };
+  readonly holding_horizon?: {
+    readonly sessions?: number;
+    readonly label?: string;
+    readonly note?: string;
+  };
+  readonly supporting_evidence?: readonly string[];
+  readonly blocking_evidence?: readonly string[];
+  readonly missing_evidence?: readonly TradePlanMissingEvidenceItem[];
+  readonly data_freshness?: string;
+  readonly data_source?: string;
+  readonly session_date?: string | null;
+  readonly is_live?: boolean;
+  readonly beginner_summary?: string;
+  readonly explanation?: string;
+  readonly order_execution_enabled?: boolean;
+}
+
 export interface EquityRecommendationDetail {
   readonly symbol: string;
   readonly company_name?: string | null;
@@ -194,6 +257,10 @@ export interface EquityRecommendationDetail {
   readonly market_regime?: string;
   readonly entry_condition?: string | null;
   readonly invalidation_condition?: string | null;
+  readonly stop_loss_reference?: number | null;
+  readonly target_reference?: number | null;
+  readonly risk_reward_ratio?: number | null;
+  readonly trade_plan?: SwingLongTradePlan;
   readonly last_eod_close?: number | null;
   readonly daily_change_pct?: number | null;
   readonly turnover_cr?: number | null;

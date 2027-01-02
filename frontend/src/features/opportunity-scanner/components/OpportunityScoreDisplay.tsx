@@ -20,8 +20,11 @@ export function OpportunityScoreDisplay({
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="font-mono text-xs font-bold text-text-primary">
-          {hasScore ? score.toFixed(1) : 'Unavailable'}
+        <span
+          className="font-mono text-xs font-bold text-text-primary"
+          title="Relative priority score (0–100) including decision eligibility — not a win probability"
+        >
+          {hasScore ? `Priority: ${score.toFixed(1)}` : 'Priority: Unavailable'}
         </span>
         {typeof rank === 'number' && (
           <Badge variant="neutral">#{rank}</Badge>

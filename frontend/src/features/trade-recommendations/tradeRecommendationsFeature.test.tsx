@@ -226,13 +226,18 @@ describe('Chunk 5 Feature 5: Trade Recommendations & Vetoed Gatekeeper', () => {
     const inspectBtns = screen.getAllByRole('button', { name: 'Inspect Details' });
     fireEvent.click(inspectBtns[1]!);
     expect(screen.getByLabelText('Recommendation details for FINEORG')).toBeInTheDocument();
-    expect(screen.getByText('Why this stock is on the watchlist')).toBeInTheDocument();
-    expect(screen.getByText('What must happen before considering entry')).toBeInTheDocument();
-    expect(screen.getByText('What would invalidate this setup')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Why This Trade?' }));
+    expect(screen.getByRole('heading', { name: 'Why This Trade?' })).toBeInTheDocument();
+    expect(screen.getByText('In Simple Words:')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Trade Setup' }));
+    expect(screen.getByText('Entry Trigger')).toBeInTheDocument();
+    expect(screen.getByText('Invalidation')).toBeInTheDocument();
+    expect(screen.getByText('Stop Loss')).toBeInTheDocument();
+    expect(screen.getByText('Target')).toBeInTheDocument();
+    expect(screen.getByText('Risk / Reward')).toBeInTheDocument();
     expect(screen.getByText(/Data reference:/)).toBeInTheDocument();
-    expect(screen.queryByText('No pending entry upgrade conditions listed.')).not.toBeInTheDocument();
     expect(
-      screen.getByText('Stop-loss / target references: Unavailable (TradeLens does not fabricate order prices or win probabilities).'),
+      screen.getByText(/Risk\/reward cannot be calculated without valid entry, stop-loss, and target prices/i),
     ).toBeInTheDocument();
 
     // Verify no broker auth or subscriptions triggered
@@ -387,6 +392,7 @@ describe('Chunk 5 Feature 5: Trade Recommendations & Vetoed Gatekeeper', () => {
     expect(inspectButtons.length).toBeGreaterThan(1);
     fireEvent.click(inspectButtons[1]!);
     await waitFor(() => {
+      fireEvent.click(screen.getByRole('tab', { name: 'Missing Evidence' }));
       expect(screen.getByText(/Delivery participation: UNAVAILABLE/)).toBeInTheDocument();
     });
   });
@@ -764,6 +770,17 @@ describe('Chunk 5 Feature 5: Trade Recommendations & Vetoed Gatekeeper', () => {
     expect(screen.getByText('SHORT RESEARCH')).toBeInTheDocument();
     expect(screen.getByText('BLOCKED')).toBeInTheDocument();
     expect(screen.getByText('SWING SHORT (Research Only)')).toBeInTheDocument();
+    // Phase 2M tabbed view: switch to Why This Trade? and Missing Evidence tabs
+    fireEvent.click(screen.getByRole('tab', { name: 'Why This Trade?' }));
+    expect(screen.getByText('In Simple Words:')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Missing Evidence' }));
+    expect(screen.getByText('Data Freshness')).toBeInTheDocument();
+    expect(screen.getByText(/Intraday trading is not available in this session/i)).toBeInTheDocument();
+    // Return to Trade Setup tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Trade Setup' }));
+    expect(screen.getByText('Stop Loss')).toBeInTheDocument();
+    expect(screen.getByText('Target')).toBeInTheDocument();
+    expect(screen.getByText('Risk / Reward')).toBeInTheDocument();
     const validationLines = screen.getAllByText(/Validation:/);
     expect(validationLines.length).toBeGreaterThan(0);
     for (const line of validationLines) {

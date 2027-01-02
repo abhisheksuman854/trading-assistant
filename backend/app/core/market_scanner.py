@@ -2076,10 +2076,24 @@ def run_scanner_walkforward_evaluation(
             "disclosures": list(SCANNER_DISCLOSURES),
         }
 
-    # Chronological 50/50 split (descriptive in-sample vs out-of-sample, never random)
-    mid = n // 2
-    in_sample = trades[:mid] if mid > 0 else []
-    out_of_sample = trades[mid:] if mid < n else []
+    # Strict calendar-date chronological split: every trade from a given signal_date
+    # belongs to exactly one window, and first-half dates strictly precede second-half dates.
+    unique_signal_dates = sorted({str(tr["signal_date"]) for tr in trades})
+    if len(unique_signal_dates) >= 2:
+        date_mid = len(unique_signal_dates) // 2
+        first_half_dates = set(unique_signal_dates[:date_mid])
+        second_half_dates = set(unique_signal_dates[date_mid:])
+        in_sample = [tr for tr in trades if str(tr["signal_date"]) in first_half_dates]
+        out_of_sample = [tr for tr in trades if str(tr["signal_date"]) in second_half_dates]
+        in_sample_unres = [u for u in unresolved_records if str(u.get("signal_date") or "") in first_half_dates]
+        out_of_sample_unres = [u for u in unresolved_records if str(u.get("signal_date") or "") in second_half_dates]
+    else:
+        first_half_dates = set(unique_signal_dates)
+        second_half_dates = set()
+        in_sample = list(trades)
+        out_of_sample = []
+        in_sample_unres = list(unresolved_records)
+        out_of_sample_unres = []
     small_sample = len(ordered) < 60 or n < 30
     sample_warning = (
         f"Small sample ({len(ordered)} sessions, {n} resolved trades): descriptive only; "
@@ -2140,6 +2154,24 @@ def run_scanner_walkforward_evaluation(
         "overall_descriptive": overall_desc,
         "chronological_first_half": compute_trade_performance_metrics(in_sample),
         "chronological_second_half_oos": compute_trade_performance_metrics(out_of_sample),
+        "walkforward_split_metadata": {
+            "split_method": "STRICT_UNIQUE_SIGNAL_DATE_BOUNDARY",
+            "signal_date_overlap_count": len(first_half_dates & second_half_dates),
+            "first_half": {
+                "start_signal_date": min(first_half_dates) if first_half_dates else None,
+                "end_signal_date": max(first_half_dates) if first_half_dates else None,
+                "unique_signal_dates": len(first_half_dates),
+                "resolved_trades": len(in_sample),
+                "unresolved_trades": len(in_sample_unres),
+            },
+            "second_half_oos": {
+                "start_signal_date": min(second_half_dates) if second_half_dates else None,
+                "end_signal_date": max(second_half_dates) if second_half_dates else None,
+                "unique_signal_dates": len(second_half_dates),
+                "resolved_trades": len(out_of_sample),
+                "unresolved_trades": len(out_of_sample_unres),
+            },
+        },
         "decision_cohorts": decision_cohorts,
         "same_symbol_overlap": same_symbol_overlap,
         "portfolio_simulation": portfolio_simulation,

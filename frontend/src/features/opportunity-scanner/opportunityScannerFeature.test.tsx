@@ -453,7 +453,7 @@ describe('Chunk 5 Feature 4: Opportunity Scanner React Migration', () => {
       expect(screen.getAllByText('HARSHA').length).toBeGreaterThanOrEqual(1);
     });
 
-    expect(screen.getAllByText('64.5').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Priority: 64.5').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Developing Opportunities').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('DETERIORATING').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('INSUFFICIENT_EVIDENCE').length).toBeGreaterThanOrEqual(1);
