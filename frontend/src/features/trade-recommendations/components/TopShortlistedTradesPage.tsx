@@ -16,6 +16,13 @@ export function TopShortlistedTradesPage() {
     loadState,
     error,
     refresh,
+    searchTerm,
+    setSearchTerm,
+    searchResults,
+    searchStatus,
+    searchMatchCount,
+    searchLoading,
+    searchError,
   } = useTradeRecommendations();
 
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
@@ -24,12 +31,13 @@ export function TopShortlistedTradesPage() {
   const selectedItem = useMemo(() => {
     if (!selectedSymbol || !equityData) return null;
     const pool = [
+      ...searchResults,
       ...(equityData.buy_candidates ?? []),
       ...(equityData.watch_candidates ?? []),
       ...(equityData.rejected_samples ?? []),
     ];
     return pool.find((item) => item.symbol === selectedSymbol) ?? null;
-  }, [selectedSymbol, equityData]);
+  }, [selectedSymbol, equityData, searchResults]);
 
   useEffect(() => {
     if (selectedSymbol && detailPanelRef.current?.scrollIntoView) {
@@ -86,6 +94,13 @@ export function TopShortlistedTradesPage() {
             onSelectSymbol={setSelectedSymbol}
             includeWalkforward={includeWalkforward}
             onRunWalkforward={runHistoricalValidation}
+            searchTerm={searchTerm}
+            onSearchTermChange={setSearchTerm}
+            searchResults={searchResults}
+            searchStatus={searchStatus}
+            searchMatchCount={searchMatchCount}
+            searchLoading={searchLoading}
+            searchError={searchError}
           />
 
           {selectedItem && (

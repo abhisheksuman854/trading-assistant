@@ -454,8 +454,10 @@ def evaluate_nse_equity_recommendations(
     min_turnover_cr: float = 1.0,
     include_rejected: bool = True,
     include_walkforward: bool = False,
+    search: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Discover, classify, and rank NSE equity candidates from verified local EOD data."""
+    norm_search = (search or "").strip().upper() or None
     scan = scan_public_nse_eod(
         data_root=data_root,
         limit=100,
@@ -504,6 +506,10 @@ def evaluate_nse_equity_recommendations(
             "rejected_samples": [],
             "no_actionable_reason": "Verified local NSE EOD archive is unavailable.",
             "historical_validation": {"status": "INSUFFICIENT_HISTORY"},
+            "search_query": norm_search,
+            "search_status": "DATA_UNAVAILABLE" if norm_search else None,
+            "search_match_count": 0,
+            "search_results": [],
             "order_execution_enabled": False,
             "research_only": True,
         }
@@ -677,7 +683,36 @@ def evaluate_nse_equity_recommendations(
             eod_session_count=session_count,
         )
 
+    search_results: List[Dict[str, Any]] = []
+    search_status: Optional[str] = None
+    if norm_search:
+        search_results = [
+            c
+            for c in evaluated
+            if norm_search in str(c.get("symbol") or "").upper()
+            or norm_search in str(c.get("isin") or "").upper()
+        ]
+        search_results.sort(
+            key=lambda c: (
+                0 if str(c.get("symbol") or "").upper() == norm_search else 1,
+                int((c.get("opportunity_ranking") or {}).get("rank") or 999999),
+            )
+        )
+        if not search_results:
+            search_status = "NOT_IN_EVALUATED_UNIVERSE"
+        elif any(
+            str(c.get("decision") or "").upper() not in ("UNAVAILABLE", "INSUFFICIENT_HISTORY")
+            for c in search_results
+        ):
+            search_status = "FOUND"
+        else:
+            search_status = "DATA_UNAVAILABLE"
+
     return {
+        "search_query": norm_search,
+        "search_status": search_status,
+        "search_match_count": len(search_results),
+        "search_results": search_results,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "status": "AVAILABLE",
         "strategy_version": EQUITY_STRATEGY_VERSION,

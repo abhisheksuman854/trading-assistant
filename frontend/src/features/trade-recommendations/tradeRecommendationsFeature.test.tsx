@@ -764,9 +764,158 @@ describe('Chunk 5 Feature 5: Trade Recommendations & Vetoed Gatekeeper', () => {
     expect(screen.getByText('SHORT RESEARCH')).toBeInTheDocument();
     expect(screen.getByText('BLOCKED')).toBeInTheDocument();
     expect(screen.getByText('SWING SHORT (Research Only)')).toBeInTheDocument();
+    const validationLines = screen.getAllByText(/Validation:/);
+    expect(validationLines.length).toBeGreaterThan(0);
+    for (const line of validationLines) {
+      expect(line).toHaveClass('break-words', '[overflow-wrap:anywhere]');
+    }
     fireEvent.click(screen.getByRole('button', { name: `Hide details for ${firstWatch?.symbol ?? ''}` }));
     await waitFor(() => {
       expect(screen.queryByLabelText('Multi-Horizon Breakdown')).not.toBeInTheDocument();
+    });
+  });
+
+  it('searches full evaluated universe for stock outside initial slice and opens detail panel', async () => {
+    const baseEq = makeEquityPayload();
+    const aoneItem = {
+      symbol: 'AONESTEELS',
+      exchange: 'NSE',
+      decision: 'NO_TRADE',
+      decision_reason_code: 'SHORT_RESEARCH_ONLY',
+      data_freshness: 'HISTORICAL_EOD',
+      data_source: 'PUBLIC_NSE_EOD',
+      observation_date: '2027-01-01',
+      last_eod_close: 322.45,
+      market_regime: 'DOWNTREND',
+      breakout_status: 'REJECTED',
+      explanation: 'AONESTEELS is outside the initial 20 NO_TRADE slice.',
+      indicator_evidence: {
+        rs_vs_nifty_20d_pct: -37.88,
+        volume_ratio_vs_20d: 2.33,
+        delivery_pct: 52.57,
+      },
+      opportunity_ranking: {
+        ranking_score: 28.0,
+        rank: 150,
+        priority_group: 'Monitor Only',
+        lifecycle_state: 'INVALIDATED',
+      },
+    };
+
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('/api/brokers/status')) {
+        return new Response(JSON.stringify(makeBrokerStatus()), { status: 200 });
+      }
+      if (url.includes('/api/recommendations/nifty')) {
+        return new Response(JSON.stringify(makeNiftyPayload()), { status: 200 });
+      }
+      if (url.includes('/api/recommendations/equities')) {
+        if (url.includes('search=AONESTEELS')) {
+          return new Response(
+            JSON.stringify({
+              ...baseEq,
+              search_query: 'AONESTEELS',
+              search_status: 'FOUND',
+              search_match_count: 1,
+              search_results: [aoneItem],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes('search=MISSING99')) {
+          return new Response(
+            JSON.stringify({
+              ...baseEq,
+              search_query: 'MISSING99',
+              search_status: 'NOT_IN_EVALUATED_UNIVERSE',
+              search_match_count: 0,
+              search_results: [],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes('search=LOWHIST')) {
+          return new Response(
+            JSON.stringify({
+              ...baseEq,
+              search_query: 'LOWHIST',
+              search_status: 'DATA_UNAVAILABLE',
+              search_match_count: 1,
+              search_results: [
+                {
+                  ...aoneItem,
+                  symbol: 'LOWHIST',
+                  decision: 'INSUFFICIENT_HISTORY',
+                  explanation: 'Not enough EOD sessions.',
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes('search=ERRSYM')) {
+          return new Response(JSON.stringify({ error: 'Search backend error' }), { status: 500 });
+        }
+        if (url.includes('search=OLDBACKEND')) {
+          // Simulates a pre-2L backend that ignores ?search= and omits search_status
+          return new Response(JSON.stringify(baseEq), { status: 200 });
+        }
+        return new Response(JSON.stringify(baseEq), { status: 200 });
+      }
+      throw new Error(`Unexpected call: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<TopShortlistedTradesPage />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Filter equity recommendations')).toBeInTheDocument();
+    });
+
+    const input = screen.getByLabelText('Filter equity recommendations');
+
+    // 1. Found stock outside initial slice -> inspect details works
+    fireEvent.change(input, { target: { value: '  AONESTEELS  ' } });
+    await waitFor(() => {
+      expect(screen.getByText(/FOUND:/)).toBeInTheDocument();
+      expect(screen.getByText('AONESTEELS')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect Details' }));
+    await waitFor(() => {
+      expect(screen.getByText('Viewing details: AONESTEELS')).toBeInTheDocument();
+      expect(screen.getByLabelText('Trade setup for AONESTEELS')).toBeInTheDocument();
+    });
+
+    // 2. Unknown symbol -> explicit NOT_IN_EVALUATED_UNIVERSE
+    fireEvent.change(input, { target: { value: 'MISSING99' } });
+    await waitFor(() => {
+      expect(screen.getByText(/NOT_IN_EVALUATED_UNIVERSE:/)).toBeInTheDocument();
+    });
+
+    // 3. Insufficient history -> explicit DATA_UNAVAILABLE
+    fireEvent.change(input, { target: { value: 'LOWHIST' } });
+    await waitFor(() => {
+      expect(screen.getByText(/DATA_UNAVAILABLE:/)).toBeInTheDocument();
+    });
+
+    // 4. API failure -> explicit SEARCH_ERROR
+    fireEvent.change(input, { target: { value: 'ERRSYM' } });
+    await waitFor(() => {
+      expect(screen.getByText(/SEARCH_ERROR:/)).toBeInTheDocument();
+    });
+
+    // 4b. Pre-2L backend omitting search_status -> fail closed as SEARCH_ERROR (never NOT_IN_EVALUATED_UNIVERSE)
+    fireEvent.change(input, { target: { value: 'OLDBACKEND' } });
+    await waitFor(() => {
+      expect(screen.getByText(/SEARCH_ERROR:/)).toBeInTheDocument();
+      expect(screen.getAllByText(/Restart the TradeLens runtime/i).length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByText(/NOT_IN_EVALUATED_UNIVERSE:/)).not.toBeInTheDocument();
+
+    // 5. Clear search -> normal shortlist restored
+    fireEvent.change(input, { target: { value: '' } });
+    await waitFor(() => {
+      expect(screen.queryByText(/SEARCH_ERROR:/)).not.toBeInTheDocument();
     });
   });
 });

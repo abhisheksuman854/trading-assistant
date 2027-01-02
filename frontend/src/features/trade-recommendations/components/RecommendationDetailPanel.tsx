@@ -331,7 +331,7 @@ export function RecommendationDetailPanel({
                       <b>Exit:</b> {slot.exit_condition}
                     </p>
                   )}
-                  <p className="font-mono text-[10px] text-text-muted">
+                  <p className="font-mono text-[10px] text-text-muted break-words [overflow-wrap:anywhere]">
                     R:R: {typeof slot.risk_reward_ratio === 'number' ? slot.risk_reward_ratio : 'Unavailable'} ·{' '}
                     Validation: {slot.validation_status ?? 'Unavailable'} · Freshness:{' '}
                     {slot.data_freshness ?? 'Unavailable'}

@@ -391,6 +391,10 @@ export interface EquityRecommendationsPayload {
   readonly buy_candidates?: readonly EquityRecommendationDetail[];
   readonly watch_candidates?: readonly EquityRecommendationDetail[];
   readonly rejected_samples?: readonly EquityRecommendationDetail[];
+  readonly search_query?: string | null;
+  readonly search_status?: 'FOUND' | 'NOT_IN_EVALUATED_UNIVERSE' | 'DATA_UNAVAILABLE' | string | null;
+  readonly search_match_count?: number;
+  readonly search_results?: readonly EquityRecommendationDetail[];
   readonly no_actionable_reason?: string | null;
   readonly universe_summary?: {
     readonly coverage?: {

@@ -25,6 +25,7 @@ export const tradeRecommendationsApi = {
   getEquityRecommendations(params: {
     limit?: number;
     includeWalkforward?: boolean;
+    search?: string;
     signal?: AbortSignal;
   }): Promise<EquityRecommendationsPayload> {
     return recommendationApi.getEquityRecommendations(

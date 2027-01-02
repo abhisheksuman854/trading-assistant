@@ -1455,12 +1455,16 @@ class TradeLensAppRuntime:
         min_turnover_cr: float = 1.0,
         include_rejected: bool = True,
         include_walkforward: bool = False,
+        search: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Return deterministic, evidence-backed NSE equity recommendations from verified EOD data."""
         from backend.app.core.equity_recommendations import evaluate_nse_equity_recommendations
 
         lim = None if limit is None else max(1, min(50, int(limit)))
         min_turn = max(0.0, float(min_turnover_cr))
+        norm_search = None if search is None else (str(search).strip() or None)
+        if norm_search is not None and len(norm_search) > 64:
+            raise ValueError("search query must be at most 64 characters")
         svc = self.get_public_nse_eod_service(archive_source)
         payload = evaluate_nse_equity_recommendations(
             svc.data_root,
@@ -1469,6 +1473,7 @@ class TradeLensAppRuntime:
             min_turnover_cr=min_turn,
             include_rejected=include_rejected,
             include_walkforward=include_walkforward,
+            search=norm_search,
         )
         return redact_payload(
             payload,
@@ -2106,12 +2111,16 @@ class TradeLensAppRuntime:
         min_turnover_cr: float = 1.0,
         include_rejected: bool = True,
         include_walkforward: bool = False,
+        search: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Return deterministic, evidence-backed NSE equity recommendations from verified EOD data."""
         from backend.app.core.equity_recommendations import evaluate_nse_equity_recommendations
 
         lim = None if limit is None else max(1, min(50, int(limit)))
         min_turn = max(0.0, float(min_turnover_cr))
+        norm_search = None if search is None else (str(search).strip() or None)
+        if norm_search is not None and len(norm_search) > 64:
+            raise ValueError("search query must be at most 64 characters")
         svc = self.get_public_nse_eod_service(archive_source)
         payload = evaluate_nse_equity_recommendations(
             svc.data_root,
@@ -2120,6 +2129,7 @@ class TradeLensAppRuntime:
             min_turnover_cr=min_turn,
             include_rejected=include_rejected,
             include_walkforward=include_walkforward,
+            search=norm_search,
         )
         return redact_payload(
             payload,
@@ -2195,12 +2205,16 @@ class TradeLensAppRuntime:
         min_turnover_cr: float = 1.0,
         include_rejected: bool = True,
         include_walkforward: bool = False,
+        search: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Return deterministic, evidence-backed NSE equity recommendations from verified EOD data."""
         from backend.app.core.equity_recommendations import evaluate_nse_equity_recommendations
 
         lim = None if limit is None else max(1, min(50, int(limit)))
         min_turn = max(0.0, float(min_turnover_cr))
+        norm_search = None if search is None else (str(search).strip() or None)
+        if norm_search is not None and len(norm_search) > 64:
+            raise ValueError("search query must be at most 64 characters")
         svc = self.get_public_nse_eod_service(archive_source)
         payload = evaluate_nse_equity_recommendations(
             svc.data_root,
@@ -2209,6 +2223,7 @@ class TradeLensAppRuntime:
             min_turnover_cr=min_turn,
             include_rejected=include_rejected,
             include_walkforward=include_walkforward,
+            search=norm_search,
         )
         return redact_payload(
             payload,
@@ -2952,6 +2967,10 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                         raise ValueError("limit must be between 1 and 50")
                     min_turn = float(query.get("min_turnover_cr", ["1.0"])[0])
                     inc_wf = query.get("include_walkforward", ["0"])[0] in ("1", "true", "yes")
+                    raw_search = query.get("search", [None])[0]
+                    search_q = None if raw_search is None else (raw_search.strip() or None)
+                    if search_q is not None and len(search_q) > 64:
+                        raise ValueError("search query must be at most 64 characters")
                 except ValueError as ve:
                     self._send_json(400, {"error": str(ve)}, allowed_origin=dec.allowed_origin)
                     return
@@ -2962,6 +2981,7 @@ def make_api_handler(runtime: TradeLensAppRuntime) -> type[BaseHTTPRequestHandle
                         min_turnover_cr=min_turn,
                         include_rejected=True,
                         include_walkforward=inc_wf,
+                        search=search_q,
                     )
                 except ValueError as ve:
                     self._send_json(400, {"error": str(ve)}, allowed_origin=dec.allowed_origin)
