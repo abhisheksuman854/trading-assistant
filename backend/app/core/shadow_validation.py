@@ -399,3 +399,138 @@ def simulate_daily_equal_weight_portfolio(
             "trading performance, slippage curves, or brokerage margin rules."
         ),
     }
+
+
+def evaluate_sideways_counterfactual_shadow(
+    sideways_candidates_evaluated: Sequence[Mapping[str, Any]],
+    ordered_dates: Sequence[str],
+    bars_by_isin_date: Mapping[str, Mapping[str, Mapping[str, Any]]],
+    *,
+    round_trip_cost_bps: float = 20.0,
+) -> Dict[str, Any]:
+    """Read-only counterfactual evaluator for hypothetical SIDEWAYS BUY rules.
+
+    Evaluates what would have happened if the legacy RANGE-specific eligibility
+    thresholds were applied to canonical SIDEWAYS historical candidates, strictly
+    isolated from actual BUY cohorts.
+    """
+    thresholds = {
+        "breakout_status": "CONFIRMED_20D_HIGH_BREAKOUT",
+        "min_rs_20d_pct": 5.0,
+        "min_delivery_pct": 45.0,
+        "disqualifying_risk_flags_allowed": 0,
+    }
+    eligible_resolved: List[Mapping[str, Any]] = []
+    eligible_unresolved: List[Mapping[str, Any]] = []
+    total_sideways = len(sideways_candidates_evaluated)
+
+    for rec in sideways_candidates_evaluated:
+        if str(rec.get("market_regime") or "") != "SIDEWAYS":
+            continue
+        if str(rec.get("breakout_status") or "") != "CONFIRMED_20D_HIGH_BREAKOUT":
+            continue
+        risk_flags = rec.get("risk_flags") or []
+        if len(risk_flags) > 0:
+            continue
+        rs_20d = rec.get("rs_20d")
+        deliv_pct = rec.get("delivery_pct")
+        if rs_20d is None or float(rs_20d) < 5.0:
+            continue
+        if deliv_pct is None or float(deliv_pct) < 45.0:
+            continue
+        if rec.get("resolved"):
+            eligible_resolved.append(rec)
+        else:
+            eligible_unresolved.append(rec)
+
+    res_n = len(eligible_resolved)
+    unres_n = len(eligible_unresolved)
+    hyp_total = res_n + unres_n
+
+    if res_n == 0:
+        return {
+            "shadow_label": "SIDEWAYS_COUNTERFACTUAL_SHADOW",
+            "is_actual_buy_trade": False,
+            "disclaimer": "SHADOW ONLY — NOT A LIVE BUY SIGNAL",
+            "status": "INSUFFICIENT_HISTORY",
+            "thresholds": thresholds,
+            "total_sideways_candidates_evaluated": total_sideways,
+            "hypothetical_signals": hyp_total,
+            "resolved_signals": 0,
+            "unresolved_signals": unres_n,
+            "win_rate_pct": None,
+            "avg_gross_return_pct": None,
+            "median_gross_return_pct": None,
+            "avg_net_return_pct": None,
+            "median_net_return_pct": None,
+            "profit_factor": None,
+            "profit_factor_status": "NO_RESOLVED_TRADES",
+            "unique_symbols": len({str(r.get("symbol") or "") for r in eligible_unresolved if r.get("symbol")}),
+            "unique_signal_dates": len({str(r.get("signal_date") or "") for r in eligible_unresolved if r.get("signal_date")}),
+            "market_dates_covered": sorted({str(r.get("signal_date") or "") for r in eligible_unresolved if r.get("signal_date")}),
+            "regime_coverage": ["SIDEWAYS"] if total_sideways > 0 else [],
+            "same_symbol_overlap": None,
+            "portfolio_simulation": None,
+        }
+
+    grosses = [float(r["gross_return_pct"]) for r in eligible_resolved]
+    nets = [float(r["net_return_pct"]) for r in eligible_resolved]
+    wins = sum(1 for x in nets if x > 0)
+    gross_profit = sum(x for x in nets if x > 0)
+    gross_loss = abs(sum(x for x in nets if x < 0))
+    if gross_loss > 0:
+        pf: Optional[float] = round(gross_profit / gross_loss, 4)
+        pf_status = "CALCULATED"
+    elif gross_profit > 0:
+        pf = None
+        pf_status = "INFINITE_NO_LOSSES"
+    else:
+        pf = 0.0
+        pf_status = "ZERO_PROFIT_AND_LOSS"
+
+    all_hyp = list(eligible_resolved) + list(eligible_unresolved)
+    overlap = compute_same_symbol_overlap_diagnostics(eligible_resolved)
+    port = simulate_daily_equal_weight_portfolio(
+        eligible_resolved,
+        ordered_dates,
+        bars_by_isin_date,
+        round_trip_cost_bps=round_trip_cost_bps,
+        unresolved_records=eligible_unresolved,
+    )
+
+    return {
+        "shadow_label": "SIDEWAYS_COUNTERFACTUAL_SHADOW",
+        "is_actual_buy_trade": False,
+        "disclaimer": "SHADOW ONLY — NOT A LIVE BUY SIGNAL",
+        "status": "AVAILABLE",
+        "thresholds": thresholds,
+        "total_sideways_candidates_evaluated": total_sideways,
+        "hypothetical_signals": hyp_total,
+        "resolved_signals": res_n,
+        "unresolved_signals": unres_n,
+        "win_rate_pct": round((wins / res_n) * 100.0, 2),
+        "avg_gross_return_pct": round(statistics.mean(grosses), 4),
+        "median_gross_return_pct": round(statistics.median(grosses), 4),
+        "avg_net_return_pct": round(statistics.mean(nets), 4),
+        "median_net_return_pct": round(statistics.median(nets), 4),
+        "profit_factor": pf,
+        "profit_factor_status": pf_status,
+        "unique_symbols": len({str(r.get("symbol") or "") for r in all_hyp if r.get("symbol")}),
+        "unique_signal_dates": len({str(r.get("signal_date") or "") for r in all_hyp if r.get("signal_date")}),
+        "market_dates_covered": sorted({str(r.get("signal_date") or "") for r in all_hyp if r.get("signal_date")}),
+        "regime_coverage": ["SIDEWAYS"],
+        "same_symbol_overlap": {
+            "total_trade_windows": overlap["total_trade_windows"],
+            "unique_symbols": overlap["unique_symbols"],
+            "overlapping_same_symbol_pairs_count": overlap["overlapping_same_symbol_pairs_count"],
+            "max_concurrent_same_symbol_windows": overlap["max_concurrent_same_symbol_windows"],
+        },
+        "portfolio_simulation": {
+            "status": port.get("status"),
+            "max_drawdown_pct": port.get("max_drawdown_pct"),
+            "ending_equity_multiple": port.get("ending_equity_multiple"),
+            "max_simultaneous_positions": port.get("max_simultaneous_positions"),
+            "missing_price_marks": port.get("missing_price_marks"),
+        },
+    }
+

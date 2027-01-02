@@ -445,16 +445,7 @@ def assess_opportunity_lifecycle(
                 )
             else:
                 # 5. CONFIRMED vs 6. DEVELOPING
-                regime_ok = (
-                    market_regime == "UPTREND"
-                    or (
-                        market_regime == "RANGE"
-                        and rs_20d is not None
-                        and rs_20d >= 5.0
-                        and deliv_pct is not None
-                        and deliv_pct >= 45.0
-                    )
-                )
+                regime_ok = market_regime == "UPTREND"
                 volume_ok = (vol_ratio is not None and vol_ratio >= 1.2)
                 rs_ok = (rs_20d is not None and rs_20d > 0)
                 momentum_ok = (rsi_14 is None or rsi_14 >= 52.0)

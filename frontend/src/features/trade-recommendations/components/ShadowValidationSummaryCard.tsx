@@ -29,6 +29,7 @@ export function ShadowValidationSummaryCard({
   const ov = validation.same_symbol_overlap;
   const prov = validation.archive_provenance;
   const ctx = validation.context_diagnostics;
+  const scs = validation.sideways_counterfactual_shadow;
 
   const buyResolved = typeof buy?.resolved_signals === 'number' ? buy.resolved_signals : null;
   const buyTotal = typeof buy?.total_signals === 'number' ? buy.total_signals : null;
@@ -166,6 +167,48 @@ export function ShadowValidationSummaryCard({
           </p>
         </div>
       </div>
+
+      {scs && (
+        <div
+          className="space-y-1 rounded-lg border border-warning/30 bg-warning/5 p-2.5"
+          aria-label="SIDEWAYS Counterfactual Shadow"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-text-primary">
+              {scs.shadow_label ?? 'SIDEWAYS_COUNTERFACTUAL_SHADOW'}
+            </span>
+            <Badge variant="warning">
+              {scs.disclaimer ?? 'SHADOW ONLY — NOT A LIVE BUY SIGNAL'}
+            </Badge>
+          </div>
+          {scs.status === 'AVAILABLE' ? (
+            <div className="space-y-0.5 font-mono text-[11px] text-text-secondary">
+              <p>
+                Evaluated: {scs.total_sideways_candidates_evaluated ?? 'Unavailable'} · Hypothetical:{' '}
+                {scs.hypothetical_signals ?? 'Unavailable'} (Resolved:{' '}
+                {scs.resolved_signals ?? 'Unavailable'}, Unres.:{' '}
+                {scs.unresolved_signals ?? 'Unavailable'})
+              </p>
+              <p>
+                Win Rate:{' '}
+                {typeof scs.win_rate_pct === 'number' && Number.isFinite(scs.win_rate_pct)
+                  ? `${scs.win_rate_pct.toFixed(2)}%`
+                  : 'Unavailable'}{' '}
+                · Avg Net: {fmtPct(scs.avg_net_return_pct)} · Median Net:{' '}
+                {fmtPct(scs.median_net_return_pct)} · PF: {fmtNum(scs.profit_factor, 2)}
+              </p>
+            </div>
+          ) : (
+            <p className="text-xs text-text-secondary">
+              Insufficient historical SIDEWAYS counterfactual observations ({scs.status ?? 'UNAVAILABLE'}).
+            </p>
+          )}
+          <p className="text-[11px] text-text-muted">
+            Separate hypothetical diagnostic evaluating legacy RANGE rules on SIDEWAYS candidates.
+            Never counted in actual BUY, WATCH, or NO_TRADE cohorts.
+          </p>
+        </div>
+      )}
 
       {ov && (
         <details className="rounded-lg border border-border bg-surface/30 px-3 py-2 text-[11px] text-text-secondary">

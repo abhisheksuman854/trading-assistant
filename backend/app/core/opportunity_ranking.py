@@ -160,11 +160,14 @@ def score_opportunity(
         else 0.0
     )
 
-    # 7. Market Regime Alignment (10%)
+    # 7. Market Regime Alignment (10%) — aligned to canonical classify_nifty_pivot_regime() labels
     f_regime = {
         "UPTREND": 100.0,
-        "RANGE": 60.0,
+        "SIDEWAYS": 60.0,
         "DOWNTREND": 20.0,
+        "TRANSITION": 0.0,
+        "INSUFFICIENT_PIVOTS": 0.0,
+        "UNAVAILABLE": 0.0,
     }.get(market_regime, 0.0)
 
     # 8. Liquidity & Risk Penalty (5%)

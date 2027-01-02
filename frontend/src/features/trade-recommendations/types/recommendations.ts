@@ -221,6 +221,27 @@ export interface PortfolioSimulationPayload {
   readonly disclosure?: string;
 }
 
+export interface SidewaysCounterfactualShadowPayload {
+  readonly shadow_label?: string;
+  readonly is_actual_buy_trade?: boolean;
+  readonly disclaimer?: string;
+  readonly status?: string;
+  readonly total_sideways_candidates_evaluated?: number;
+  readonly hypothetical_signals?: number;
+  readonly resolved_signals?: number;
+  readonly unresolved_signals?: number;
+  readonly win_rate_pct?: number | null;
+  readonly avg_gross_return_pct?: number | null;
+  readonly median_gross_return_pct?: number | null;
+  readonly avg_net_return_pct?: number | null;
+  readonly median_net_return_pct?: number | null;
+  readonly profit_factor?: number | null;
+  readonly profit_factor_status?: string;
+  readonly unique_symbols?: number;
+  readonly unique_signal_dates?: number;
+  readonly regime_coverage?: readonly string[];
+}
+
 export interface WalkforwardContextDiagnostics {
   readonly methodology?: string;
   readonly by_market_regime?: Record<string, unknown>;
@@ -275,6 +296,7 @@ export interface EquityRecommendationsPayload {
     readonly decision_cohorts?: DecisionCohortsPayload;
     readonly same_symbol_overlap?: SameSymbolOverlapPayload;
     readonly portfolio_simulation?: PortfolioSimulationPayload;
+    readonly sideways_counterfactual_shadow?: SidewaysCounterfactualShadowPayload;
     readonly context_diagnostics?: WalkforwardContextDiagnostics;
   } | null;
   readonly order_execution_enabled: boolean;

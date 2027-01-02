@@ -473,6 +473,64 @@ describe('Chunk 5 Feature 5: Trade Recommendations & Vetoed Gatekeeper', () => {
     expect(screen.getByText('Max Drawdown: 99.5727%')).toBeInTheDocument();
   });
 
+  it('renders SIDEWAYS counterfactual shadow separately with SHADOW ONLY disclaimer', async () => {
+    const eqPayload = {
+      ...makeEquityPayload(),
+      historical_validation: {
+        status: 'AVAILABLE',
+        decision_cohorts: {
+          buy_history_status: 'INSUFFICIENT_BUY_HISTORY',
+          cohorts: {
+            BUY: { cohort: 'BUY', status: 'INSUFFICIENT_BUY_HISTORY', total_signals: 0, resolved_signals: 0, avg_net_return_pct: null },
+          },
+        },
+        sideways_counterfactual_shadow: {
+          shadow_label: 'SIDEWAYS_COUNTERFACTUAL_SHADOW',
+          is_actual_buy_trade: false,
+          disclaimer: 'SHADOW ONLY — NOT A LIVE BUY SIGNAL',
+          status: 'AVAILABLE',
+          total_sideways_candidates_evaluated: 158,
+          hypothetical_signals: 42,
+          resolved_signals: 40,
+          unresolved_signals: 2,
+          win_rate_pct: 42.5,
+          avg_net_return_pct: -0.95,
+          median_net_return_pct: -0.8,
+          profit_factor: 0.61,
+        },
+      },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.includes('/api/brokers/status')) {
+          return new Response(JSON.stringify(makeBrokerStatus()), { status: 200 });
+        }
+        if (url.includes('/api/recommendations/nifty')) {
+          return new Response(JSON.stringify(makeNiftyPayload()), { status: 200 });
+        }
+        if (url.includes('/api/recommendations/equities')) {
+          return new Response(JSON.stringify(eqPayload), { status: 200 });
+        }
+        throw new Error(`Unexpected call: ${url}`);
+      }),
+    );
+
+    render(<TopShortlistedTradesPage />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('SIDEWAYS Counterfactual Shadow')).toBeInTheDocument();
+    });
+    expect(screen.getByText('SIDEWAYS_COUNTERFACTUAL_SHADOW')).toBeInTheDocument();
+    expect(screen.getByText('SHADOW ONLY — NOT A LIVE BUY SIGNAL')).toBeInTheDocument();
+    expect(screen.getByText(/Evaluated: 158/)).toBeInTheDocument();
+    expect(screen.getByText(/Win Rate: 42\.50%/)).toBeInTheDocument();
+    expect(screen.queryByText(/\+42\.50%/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Avg Net: -0\.95%/)).toBeInTheDocument();
+    expect(screen.getByText(/Median Net: -0\.80%/)).toBeInTheDocument();
+    expect(screen.getByText('INSUFFICIENT_BUY_HISTORY')).toBeInTheDocument();
+  });
+
   it('shows explicit Unavailable when portfolio simulation is missing and never turns null into zero', async () => {
     const eqPayload = {
       ...makeEquityPayload(),

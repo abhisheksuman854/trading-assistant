@@ -133,13 +133,7 @@ def evaluate_swing_decision_timing(
         vol_ok = vol_ratio is not None and vol_ratio >= 1.2
         rs_ok = rs_20d is not None and rs_20d > 0
         rsi_ok = rsi_14 is None or rsi_14 >= 52.0
-        regime_ok = market_regime == "UPTREND" or (
-            market_regime == "RANGE"
-            and rs_20d is not None
-            and rs_20d >= 5.0
-            and deliv_pct is not None
-            and deliv_pct >= 45.0
-        )
+        regime_ok = market_regime == "UPTREND"
 
         if (
             lifecycle_state == "CONFIRMED"

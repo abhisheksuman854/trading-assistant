@@ -119,7 +119,7 @@ class TestEquityRecommendationScenarios(unittest.TestCase):
         self.assertEqual(rec["decision"], "WATCH")
         self.assertIn("Counter-Trend", rec["explanation"])
         self.assertIn("DOWNTREND", rec["entry_condition"])
-        self.assertIn("UPTREND or RANGE", rec["entry_condition"])
+        self.assertIn("shifts from DOWNTREND to UPTREND", rec["entry_condition"])
         _assert_no_fabricated_trade_levels(self, rec)
 
     def test_scenario_e_failed_breakout_invalidation(self) -> None:
@@ -182,33 +182,34 @@ class TestEquityRecommendationScenarios(unittest.TestCase):
         self.assertIn("Verified volume evidence", rec_up["entry_condition"])
         _assert_no_fabricated_trade_levels(self, rec_up)
 
-        # Contrast with RANGE regime: unchanged policy (delivery required >= 45%)
-        rec_range = classify_equity_candidate(
+        # Phase 2E contract: canonical SIDEWAYS regime remains WATCH-only in production (never BUY)
+        rec_sideways = classify_equity_candidate(
             _base_candidate(
                 relative_strength={"vs_nifty_20d_pct": 6.5, "vs_nifty_5d_pct": 2.0},
                 volume_confirmation={},
                 delivery_participation={},
                 missing_data_flags=["MISSING_VOLUME", "MISSING_DELIVERY"],
             ),
-            market_regime="RANGE",
+            market_regime="SIDEWAYS",
             freshness_status="HISTORICAL_EOD",
         )
-        self.assertEqual(rec_range["decision"], "WATCH")
-        self.assertIn("delivery participation", rec_range["entry_condition"].lower())
-        _assert_no_fabricated_trade_levels(self, rec_range)
+        self.assertEqual(rec_sideways["decision"], "WATCH")
+        self.assertIn("SIDEWAYS", rec_sideways["entry_condition"])
+        self.assertIn("WATCH-only", rec_sideways["entry_condition"])
+        _assert_no_fabricated_trade_levels(self, rec_sideways)
 
-        # RANGE regime BUY remains unchanged when rs_20d >= 5.0 and delivery >= 45%
-        rec_range_buy = classify_equity_candidate(
+        # Even with rs_20d >= 5.0 and delivery >= 45%, SIDEWAYS remains WATCH in production
+        rec_sideways_strong = classify_equity_candidate(
             _base_candidate(
                 relative_strength={"vs_nifty_20d_pct": 6.5, "vs_nifty_5d_pct": 2.0},
                 volume_confirmation={},
                 delivery_participation={"delivery_pct": 48.0},
             ),
-            market_regime="RANGE",
+            market_regime="SIDEWAYS",
             freshness_status="HISTORICAL_EOD",
         )
-        self.assertEqual(rec_range_buy["decision"], "BUY")
-        _assert_no_fabricated_trade_levels(self, rec_range_buy)
+        self.assertEqual(rec_sideways_strong["decision"], "WATCH")
+        _assert_no_fabricated_trade_levels(self, rec_sideways_strong)
 
     def test_scenario_h_stale_or_unavailable_data(self) -> None:
         rec_unavail = classify_equity_candidate(

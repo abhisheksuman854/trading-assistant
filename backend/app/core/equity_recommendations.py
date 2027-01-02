@@ -66,10 +66,12 @@ def _build_equity_ranking(
 
     if regime == "UPTREND":
         regime_alignment = 90.0
-    elif regime == "RANGE":
+    elif regime == "SIDEWAYS":
         regime_alignment = 60.0
     elif regime == "DOWNTREND":
         regime_alignment = 25.0
+    elif regime in ("TRANSITION", "INSUFFICIENT_PIVOTS", "UNAVAILABLE"):
+        regime_alignment = 0.0
     else:
         regime_alignment = 0.0
 
@@ -182,16 +184,10 @@ def classify_equity_candidate(
                 f"WATCH (Counter-Trend): {symbol} shows a confirmed 20D breakout (+{rs_20d:.2f}% vs NIFTY), "
                 "but broader NIFTY 50 regime is DOWNTREND — wait for market-regime confirmation or pullback support."
             )
-        elif market_regime == "RANGE" and rs_20d >= 5.0 and (deliv_pct is not None and deliv_pct >= 45.0):
-            decision = "BUY"
-            explanation = (
-                f"BUY (Research Signal, Historical EOD): {symbol} confirmed a 20D breakout with strong "
-                f"relative strength (+{rs_20d:.2f}%) and {deliv_pct:.1f}% delivery in a RANGE regime."
-            )
         else:
             decision = "WATCH"
             explanation = (
-                f"WATCH: {symbol} confirmed a 20D breakout, awaiting stronger regime/volume confirmation "
+                f"WATCH: {symbol} confirmed a 20D breakout, awaiting UPTREND regime/volume confirmation "
                 f"(regime={market_regime})."
             )
     elif breakout_status in ("APPROACHING_BREAKOUT", "APPROACHING_20D_HIGH", "EARLY_STRENGTH") and len(risk_flags) == 0:
@@ -223,14 +219,12 @@ def classify_equity_candidate(
     if decision == "WATCH":
         if breakout_status == "CONFIRMED_20D_HIGH_BREAKOUT":
             if market_regime == "DOWNTREND":
-                upgrade_reqs.append("Broader NIFTY 50 regime shifts from DOWNTREND to UPTREND or RANGE")
-            elif market_regime == "RANGE":
-                if rs_20d_val is None or rs_20d_val < 5.0:
-                    cur_rs = f"{rs_20d_val:+.2f}%" if rs_20d_val is not None else "unavailable"
-                    upgrade_reqs.append(f"20D relative strength vs NIFTY 50 >= +5.00% (currently {cur_rs})")
-                if deliv_pct_val is None or deliv_pct_val < 45.0:
-                    cur_deliv = f"{deliv_pct_val:.1f}%" if deliv_pct_val is not None else "unavailable"
-                    upgrade_reqs.append(f"Verified delivery participation >= 45.0% (currently {cur_deliv})")
+                upgrade_reqs.append("Broader NIFTY 50 regime shifts from DOWNTREND to UPTREND")
+            elif market_regime in ("SIDEWAYS", "TRANSITION", "INSUFFICIENT_PIVOTS", "UNAVAILABLE"):
+                upgrade_reqs.append(
+                    f"Broader NIFTY 50 regime shifts from {market_regime} to UPTREND "
+                    "(non-UPTREND breakouts remain WATCH-only)"
+                )
             elif market_regime == "UPTREND":
                 if rs_20d_val is None or rs_20d_val <= 0:
                     upgrade_reqs.append("20D relative strength vs NIFTY 50 turns positive (> 0.00%)")

@@ -1899,11 +1899,13 @@ def run_scanner_walkforward_evaluation(
     from backend.app.core.shadow_validation import (
         compute_decision_cohort_diagnostics,
         compute_same_symbol_overlap_diagnostics,
+        evaluate_sideways_counterfactual_shadow,
         simulate_daily_equal_weight_portfolio,
     )
 
     trades: List[Dict[str, Any]] = []
     unresolved_records: List[Dict[str, Any]] = []
+    sideways_shadow_pool: List[Dict[str, Any]] = []
     unresolved = 0
 
     for t_idx in range(DEFAULT_BREAKOUT_LOOKBACK, len(ordered) - holding_sessions):
@@ -1939,13 +1941,14 @@ def run_scanner_walkforward_evaluation(
             )
             sig_decision = str(eq_cls.get("decision") or OBS_UNAVAILABLE)
             sig_reason_code = eq_cls.get("decision_reason_code")
+            ind_ev = eq_cls.get("indicator_evidence") or {}
             isin = cand["isin"]
             bmap = bars_by_isin_date.get(isin, {})
             entry_bar = bmap.get(entry_date)
             exit_bar = bmap.get(exit_date)
             if not entry_bar or not exit_bar or not is_valid_ohlcv_bar(entry_bar) or not is_valid_ohlcv_bar(exit_bar):
                 unresolved += 1
-                unresolved_records.append({
+                unres_rec = {
                     "signal_date": sig_date,
                     "symbol": cand["symbol"],
                     "isin": isin,
@@ -1954,7 +1957,17 @@ def run_scanner_walkforward_evaluation(
                     "market_regime": scan_regime,
                     "breadth_regime": scan_breadth_regime,
                     "reason": "MISSING_OR_INVALID_ENTRY_EXIT_BAR",
-                })
+                }
+                unresolved_records.append(unres_rec)
+                if scan_regime == "SIDEWAYS":
+                    sideways_shadow_pool.append({
+                        **unres_rec,
+                        "breakout_status": eq_cls.get("breakout_status"),
+                        "risk_flags": eq_cls.get("risk_flags") or [],
+                        "rs_20d": ind_ev.get("rs_vs_nifty_20d_pct"),
+                        "delivery_pct": ind_ev.get("delivery_pct"),
+                        "resolved": False,
+                    })
                 continue
             # Check for CA discontinuity inside [entry_date..exit_date]
             window_bars = [bmap.get(ordered[k]) for k in range(t_idx, t_idx + holding_sessions + 1)]
@@ -1973,7 +1986,7 @@ def run_scanner_walkforward_evaluation(
                     break
             if ca_broken:
                 unresolved += 1
-                unresolved_records.append({
+                unres_rec = {
                     "signal_date": sig_date,
                     "symbol": cand["symbol"],
                     "isin": isin,
@@ -1982,14 +1995,24 @@ def run_scanner_walkforward_evaluation(
                     "market_regime": scan_regime,
                     "breadth_regime": scan_breadth_regime,
                     "reason": ca_reason,
-                })
+                }
+                unresolved_records.append(unres_rec)
+                if scan_regime == "SIDEWAYS":
+                    sideways_shadow_pool.append({
+                        **unres_rec,
+                        "breakout_status": eq_cls.get("breakout_status"),
+                        "risk_flags": eq_cls.get("risk_flags") or [],
+                        "rs_20d": ind_ev.get("rs_vs_nifty_20d_pct"),
+                        "delivery_pct": ind_ev.get("delivery_pct"),
+                        "resolved": False,
+                    })
                 continue
 
             entry_px = float(entry_bar["open"])
             exit_px = float(exit_bar["close"])
             if entry_px <= 0:
                 unresolved += 1
-                unresolved_records.append({
+                unres_rec = {
                     "signal_date": sig_date,
                     "symbol": cand["symbol"],
                     "isin": isin,
@@ -1998,11 +2021,21 @@ def run_scanner_walkforward_evaluation(
                     "market_regime": scan_regime,
                     "breadth_regime": scan_breadth_regime,
                     "reason": "NON_POSITIVE_ENTRY_OPEN",
-                })
+                }
+                unresolved_records.append(unres_rec)
+                if scan_regime == "SIDEWAYS":
+                    sideways_shadow_pool.append({
+                        **unres_rec,
+                        "breakout_status": eq_cls.get("breakout_status"),
+                        "risk_flags": eq_cls.get("risk_flags") or [],
+                        "rs_20d": ind_ev.get("rs_vs_nifty_20d_pct"),
+                        "delivery_pct": ind_ev.get("delivery_pct"),
+                        "resolved": False,
+                    })
                 continue
             gross_ret_pct = ((exit_px - entry_px) / entry_px) * 100.0
             net_ret_pct = gross_ret_pct - (round_trip_cost_bps / 100.0)
-            trades.append({
+            trade_rec = {
                 "signal_date": sig_date,
                 "entry_date": entry_date,
                 "exit_date": exit_date,
@@ -2017,7 +2050,17 @@ def run_scanner_walkforward_evaluation(
                 "breadth_regime": scan_breadth_regime,
                 "pct_above_20_sma": scan_pct_above_20,
                 "advance_decline_ratio": scan_ad_ratio,
-            })
+            }
+            trades.append(trade_rec)
+            if scan_regime == "SIDEWAYS":
+                sideways_shadow_pool.append({
+                    **trade_rec,
+                    "breakout_status": eq_cls.get("breakout_status"),
+                    "risk_flags": eq_cls.get("risk_flags") or [],
+                    "rs_20d": ind_ev.get("rs_vs_nifty_20d_pct"),
+                    "delivery_pct": ind_ev.get("delivery_pct"),
+                    "resolved": True,
+                })
 
     n = len(trades)
     if n == 0:
@@ -2064,6 +2107,12 @@ def run_scanner_walkforward_evaluation(
         unresolved_records=unresolved_records,
         sequential_trade_max_drawdown_pct=overall_desc.get("max_drawdown_pct"),
     )
+    sideways_counterfactual_shadow = evaluate_sideways_counterfactual_shadow(
+        sideways_shadow_pool,
+        ordered,
+        bars_by_isin_date,
+        round_trip_cost_bps=round_trip_cost_bps,
+    )
 
     return {
         "status": "AVAILABLE",
@@ -2094,6 +2143,7 @@ def run_scanner_walkforward_evaluation(
         "decision_cohorts": decision_cohorts,
         "same_symbol_overlap": same_symbol_overlap,
         "portfolio_simulation": portfolio_simulation,
+        "sideways_counterfactual_shadow": sideways_counterfactual_shadow,
         "context_diagnostics": {
             "methodology": "ENTRY_TIME_CAUSAL_MARKET_SCAN_ONLY",
             "by_market_regime": {
